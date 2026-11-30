@@ -1,0 +1,212 @@
+# Release notes
+
+What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
+
+## 30 November 2026
+
+### A demo with invented pull requests
+
+`npm run demo` serves the dashboard on a made-up company's pull requests, with stacks, Linear issues, agents, a merge queue, review threads and activity. It reads no token and asks GitHub, Linear and the agent providers nothing, so it is safe to show to anyone. `npm run capture` takes a screenshot or a short recording of it.
+
+### Release notes
+
+This page. A change you would see or do differently gets a note here on the day it lands.
+
+## 27 November 2026
+
+### Agents page
+
+A robot button in the top bar opens a page that lists every agent session on both lists: the ones waiting for your answer first, then the ones at work, then the failed and the finished. A line opens to its pull request, prompt, reply and links. The button counts the agents at work and shows a yellow mark when one is waiting for you.
+
+![The Agents page, with one agent waiting, one running and one finished](media/2026-11-27/agents-page.png)
+
+### Colour themes
+
+Settings → Appearance has five themes: Ember, Graphite, Ink, Moss and a light one, Paper. The choice is kept in the browser, and the desktop window follows it.
+
+![The theme choices in Settings, with Paper chosen](media/2026-11-27/themes.png)
+
+### Merges and agent tasks fly to where they are going
+
+Pressing Merge folds the button into a small parcel that flies to the merge queue button once the queue has taken the merge. Starting an agent sends the same parcel to the agents button. If the queue refuses the merge, the parcel fades where it is.
+
+![A merge folding into a parcel and flying to the queue button](media/2026-11-27/merge-send-off.gif)
+
+### One choice for everything that moves
+
+Settings → Appearance has an Animations choice of System, On and Off. System follows the computer's reduce motion setting. Off stops the flights, confetti, sliding rows, folding sections and spinners.
+
+### Settings in four tabs
+
+Settings is now Workspace, Agents, Appearance and Sync, one on screen at a time. The Sync card is one grid that stays the same height whether a sync is running or not. A yellow dot on Settings now means something needs fixing: an agent provider that is not ready, or list refreshes that are paused.
+
+![The Sync tab of Settings](media/2026-11-27/settings-sync.png)
+
+### T3 Code threads on another machine
+
+A repository can run its T3 Code agents on a machine T3 Code is linked to, such as a dev box. Settings → Agents chooses where threads start, for every repository or for each one, once PR Dash is connected to T3 Code. Pair, beside an environment, takes an SSH login and pairs the browser with the T3 Code there, so a thread on that machine opens in a tab.
+
+![The Agents tab of Settings, with one repository running on another machine](media/2026-11-27/agents-settings.png)
+
+### Group by issue, section by section
+
+Each Linear project, and the band of issues with no project, has its own Group by issue switch on its heading. A section now folds from its name or arrow only, so a stray click on the heading no longer closes it.
+
+### Also
+
+- A pull request that is behind its base, as well as missing its approval, is offered merge without approval.
+- A stack is refused by the queue when a branch is not built on the head of the one below it.
+- An agent appears in the list from the moment it is started.
+- A conflict agent is asked to restack the pull requests above the one it resolves.
+- Merge when ready is gone. Merge goes through the queue, which waits for checks.
+
+## 26 November 2026
+
+### Merge without the required approval
+
+With the option turned on in Settings, a pull request's menu offers "Merge #N without approval" when the approval is the only thing missing. It takes a second press, goes through the queue, and is never offered for a stack. The queue refuses if you are not allowed to bypass the review rule.
+
+### Copy a review chase for Slack
+
+A pull request's menu has "Copy review chase", and a stack's has one for the whole stack. It copies a message that lists each pull request with its number, size and what it is waiting for, with links that survive a paste into Slack.
+
+### One layout for every popup
+
+Every popup has a head with its title and a close button, then its body, then its actions, and they all close the same way.
+
+### Also
+
+- The merge queue rebases only the next pull request in a stack after each merge, so a stack of five no longer starts CI fifteen times.
+- An agent sent to a review thread checks the finding before fixing it.
+- Agent tabs stay out of the desktop tab strip and live in the Agents menu.
+
+## 25 November 2026
+
+### Activity page
+
+A third tab looks back at what you have merged and reviewed: this week against the same point last week, the median time from ready for review to merged and to your first review, a chart of each day or week, your records, and a split by repository. A notice with confetti says when a day or week beats your best.
+
+![The Activity page in the Paper theme](media/2026-11-25/activity.png)
+
+### Sounds
+
+Buttons click when pressed, a notice chimes when it appears, and a landed merge plays a chord and throws confetti. Button sounds in Settings turns them off.
+
+## 24 November 2026
+
+### Resolve a conversation comment
+
+GitHub cannot resolve a conversation comment or a review summary, so one you had not answered stayed highlighted. Resolve on that comment in the feedback drawer now settles it on the dashboard only.
+
+![The feedback drawer, open on two threads that are waiting for an answer](media/2026-11-24/feedback.png)
+
+## 20 November 2026
+
+### Agents in T3 Code
+
+Agents can start in T3 Code on this machine as well as in Cursor. Settings picks the default provider and lets a repository use the other one. Once the browser is paired with T3 Code, a thread opens in a tab.
+
+### A record of what merged
+
+The dashboard keeps the pull requests that merged or closed, and the header counts what you merged and reviewed today.
+
+### The dashboard moves
+
+A merge that lands turns its row green before it goes, and the rows under it slide up. Sections fold open and shut.
+
+### An icon that says whether to look
+
+The browser tab's icon and the desktop app's Dock icon take the list's most urgent colour: red for a failed required check or a held merge, amber with a count when something is waiting for you.
+
+### Desktop app
+
+- The sidebar can be resized, and has links to the merge queue and Settings with the queue's status beside its link.
+- Tabs in the sidebar follow the dashboard's order, with a rail drawn through a stack.
+- Linear pages stay in a tab instead of opening Linear's own app, grouped by project.
+- The tab strip has Copy link, and tabs have a right-click menu.
+
+### Also
+
+- The Agents column shows a count, which opens a list of sessions and a sidebar with the detail.
+- A pull request can be open on GitHub and in Graphite at once.
+
+## 19 November 2026
+
+### Desktop app for Mac
+
+PR Dash runs as a Mac app. The dashboard is the first tab, and a link it opens becomes another tab in the same window. An optional sidebar lists open tabs grouped as the dashboard groups pull requests, with each one's check status. The app updates itself from each push to `main`.
+
+### One way to merge
+
+Every Merge goes through the merge queue. The queue runs one line per repository, so a merge waiting in one does not hold up another, and a failed merge is held aside with a Retry while the ones behind it carry on. The queue page is laid out as now, next and earlier.
+
+### A quieter table
+
+Passed checks read as plain text, conflict and behind share one Branch column, drafts are dimmed, and a collapsed stack shows a segment for each pull request. The age colours with the time since a pull request became ready for review.
+
+### Filter bar
+
+Filters are labelled chips with counts, and the address keeps them, so a filtered list can be bookmarked. Initiatives are managed in Settings.
+
+### One feedback drawer
+
+Any feedback count opens the same drawer, with a filter for each count and All at the top. A stack row loads every pull request in it.
+
+### Also
+
+- The header is list tabs on the left and icon tools on the right, and the table heading stays in place while scrolling.
+- A stack with branches shows as one stack with a lane for each branch.
+- The server refuses requests from pages on another site.
+
+## 5–17 November 2026
+
+- Copy a pull request's id from the number column or its menu.
+- A collapsed stack shows as approved, and as ready to merge, only when every pull request in it is.
+- The open list stays fresh without rereading every check list.
+- A cancelled duplicate workflow run that blocks a queued merge is rerun.
+
+## 22–30 October 2026
+
+### Choose which repositories to sync
+
+Settings lists the repositories a refresh reads, picked by owner. Nothing is read until some are chosen. It also shows GitHub's GraphQL budget.
+
+### Fix a review thread with an agent
+
+A review thread can start an agent that fixes what was raised, replies on the thread, and resolves it when the fix is complete.
+
+### Also
+
+- Open links go to GitHub or Graphite, chosen in Settings.
+- Filters are remembered for each list, and the Review list can include or leave out pull requests you approved.
+- A draft has a Mark as ready button.
+- A pull request can be linked to a Linear issue from its menu.
+- A full sync or a ruleset sync waits its turn behind the one running.
+
+## 20–21 October 2026
+
+### The dashboard
+
+A local page for the pull requests you wrote, with stacks collapsed to one row and CI, review and review threads on the row. Pull requests are grouped by Linear project, initiative and issue, and an issue's status and assignee can be changed from its row.
+
+### Review list
+
+A second tab lists other people's pull requests that want your review.
+
+### Merge queue
+
+A ready pull request merges from its row, and a stack merges one pull request at a time through a local queue that waits for checks.
+
+### Agents for conflicts, CI and prompts
+
+A Cursor agent can be started from a pull request to resolve a merge conflict, fix a CI failure or follow a prompt. Every agent on a pull request is tracked in an Agents column.
+
+### Feedback in the dashboard
+
+Review threads open in the app, where they can be read, answered and resolved.
+
+### Also
+
+- An Up-to-date column rebases a pull request and restacks the ones above it.
+- Alerts are toasts that stack and dismiss.
+- The CI check list opens on click, with rerun actions above it.

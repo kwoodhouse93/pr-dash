@@ -3,9 +3,11 @@ name: Desktop payload
 # Publishes the server and web build the desktop app downloads. The newest
 # push wins: the asset on the rolling "payload" release is replaced each time.
 # Nothing is published unless the code is formatted and lints clean, the types check and the tests pass.
+# A push that only changes docs, such as release notes and their pictures, builds nothing.
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**']
 
 concurrency:
   group: desktop-payload

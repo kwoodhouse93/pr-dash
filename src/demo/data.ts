@@ -53,6 +53,7 @@ function issue(number: number, title: string, project: string | null, status: nu
 export const ISSUES = {
   guest: issue(412, 'Check out without an account', 'Checkout redesign', 2, 0),
   cards: issue(418, 'Save a card for next time', 'Checkout redesign', 1, 0),
+  address: issue(424, 'Remember the delivery address', 'Checkout redesign', 2, 0),
   summary: issue(421, 'Order summary beside the form', 'Checkout redesign', 2, 1),
   metering: issue(431, 'Meter API calls for each workspace', 'Usage billing', 1, 0),
   proration: issue(436, 'Prorate a plan change mid-cycle', 'Usage billing', 2, 3),
@@ -232,6 +233,20 @@ function minePulls(): PullRequest[] {
       ci: 'running',
       review: null,
       issues: [ISSUES.guest],
+      over: { initiativeIds: [LAUNCH] },
+    }),
+    pull({
+      repo: 'web',
+      number: 818,
+      title: 'Remember the delivery address',
+      head: 'ada/remember-address',
+      opened: 20,
+      updated: 1,
+      size: [84, 11, 4],
+      ci: 'pass',
+      review: 'APPROVED',
+      reviewers: [approval('barbara', 2)],
+      issues: [ISSUES.address],
       over: { initiativeIds: [LAUNCH] },
     }),
     pull({
