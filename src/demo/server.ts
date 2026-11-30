@@ -1,0 +1,276 @@
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { serve } from '@hono/node-server'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { type Context, Hono } from 'hono'
+import { parseAgentRequest } from '../shared/agents.ts'
+import type { MergeEntry } from '../shared/queue.ts'
+import { validRepoMark } from '../shared/repo-marks.ts'
+import type { AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
+import { activity, agentChecks, catalog, feedback, ISSUES, queue, snapshot, STATUSES, syncStatus, USERS } from './data.ts'
+
+// The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
+// it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
+
+const snap: Snapshot = snapshot()
+const merges = queue(snap)
+const events = activity()
+let made = 0
+
+const app = new Hono()
+
+async function body<T extends object>(c: Context): Promise<Partial<T>> {
+  const sent: unknown = await c.req.json().catch(() => null)
+  return sent && typeof sent === 'object' ? (sent as Partial<T>) : {}
+}
+
+function everyPull(): PullRequest[] {
+  return [...snap.pullRequests, ...snap.reviewPullRequests]
+}
+
+function pullAt(key: unknown): PullRequest | undefined {
+  return everyPull().find((pr) => pr.key === key)
+}
+
+const sameSnapshot = (c: Context) => c.json(snap)
+
+app.get('/api/snapshot', sameSnapshot)
+app.get('/api/status', (c) => c.json(syncStatus(snap)))
+app.get('/api/activity', (c) => c.json(events))
+app.get('/api/repos', (c) => c.json(catalog(snap)))
+app.get('/api/agents/checks', (c) => c.json(agentChecks(snap)))
+app.get('/api/merge-queue', (c) => c.json(merges))
+
+// Nothing is read from anywhere, so a refresh has nothing new to say.
+app.post('/api/refresh', sameSnapshot)
+app.post('/api/pulls/refresh', sameSnapshot)
+app.post('/api/rebase', sameSnapshot)
+app.post('/api/sync', (c) => c.json(syncStatus(snap)))
+app.post('/api/sync/:id/cancel', (c) => c.json(syncStatus(snap)))
+app.post('/api/feedback', (c) => c.json({ snapshot: snap, pending: 0, paused: false }))
+
+app.post('/api/pulls/ready', async (c) => {
+  const pr = pullAt((await body<{ key: string }>(c)).key)
+  if (pr) Object.assign(pr, { isDraft: false, readyAt: new Date().toISOString(), mergeMark: 'unmet', reviewDecision: 'REVIEW_REQUIRED' })
+  return c.json(snap)
+})
+
+app.post('/api/repos', async (c) => {
+  const { repo } = await body<{ repo: string }>(c)
+  if (repo && !snap.repos.includes(repo)) snap.repos = [...snap.repos, repo].sort()
+  return c.json(snap)
+})
+
+app.post('/api/repos/remove', async (c) => {
+  const { repo } = await body<{ repo: string }>(c)
+  snap.repos = snap.repos.filter((name) => name !== repo)
+  return c.json(snap)
+})
+
+app.post('/api/repos/mark', async (c) => {
+  const mark = await body<{ repo: string; icon: string; color: string }>(c)
+  const { repo } = mark
+  if (repo && validRepoMark(mark)) snap.repoMarks = { ...snap.repoMarks, [repo]: { icon: mark.icon, color: mark.color } }
+  return c.json(snap)
+})
+
+app.post('/api/initiatives', async (c) => {
+  const name = (await body<{ name: string }>(c)).name?.trim()
+  const now = new Date().toISOString()
+  if (name) snap.initiatives = [...snap.initiatives, { id: `initiative-${++made}`, name, createdAt: now, updatedAt: now }]
+  return c.json(snap)
+})
+
+app.patch('/api/initiatives/:id', async (c) => {
+  const name = (await body<{ name: string }>(c)).name?.trim()
+  const found = snap.initiatives.find((initiative) => initiative.id === c.req.param('id'))
+  if (found && name) found.name = name
+  return c.json(snap)
+})
+
+app.delete('/api/initiatives/:id', (c) => {
+  const id = c.req.param('id')
+  snap.initiatives = snap.initiatives.filter((initiative) => initiative.id !== id)
+  for (const pr of everyPull()) pr.initiativeIds = pr.initiativeIds.filter((held) => held !== id)
+  return c.json(snap)
+})
+
+app.post('/api/assignments', async (c) => {
+  const { initiativeId, prKeys, action } = await body<{ initiativeId: string; prKeys: string[]; action: 'add' | 'remove' }>(c)
+  for (const pr of everyPull()) {
+    if (!initiativeId || !prKeys?.includes(pr.key)) continue
+    const kept = pr.initiativeIds.filter((held) => held !== initiativeId)
+    pr.initiativeIds = action === 'add' ? [...kept, initiativeId] : kept
+  }
+  return c.json(snap)
+})
+
+app.post('/api/agents', async (c) => {
+  const { defaultProvider, defaultEnvironmentId } = await body<{ defaultProvider: 'cursor' | 't3'; defaultEnvironmentId: string | null }>(c)
+  if (!snap.agents) return c.json(snap)
+  if (defaultEnvironmentId !== undefined) snap.agents.defaultEnvironmentId = defaultEnvironmentId
+  else if (defaultProvider) snap.agents.defaultProvider = defaultProvider
+  return c.json(snap)
+})
+
+app.post('/api/agents/repo', async (c) => {
+  const { repo, provider, environmentId } = await body<{ repo: string; provider: 'cursor' | 't3' | null; environmentId: string | null }>(c)
+  if (!snap.agents || !repo) return c.json(snap)
+  const without = <T>(map: Record<string, T> | undefined) => Object.fromEntries(Object.entries(map ?? {}).filter(([name]) => name !== repo))
+  snap.agents.repos = provider ? { ...snap.agents.repos, [repo]: provider } : without(snap.agents.repos)
+  if (environmentId !== undefined)
+    snap.agents.environments = environmentId ? { ...snap.agents.environments, [repo]: environmentId } : without(snap.agents.environments)
+  return c.json(snap)
+})
+
+app.post('/api/agents/t3/disconnect', sameSnapshot)
+
+// An agent is listed as started and stays running, since there is nothing behind it to finish.
+app.post('/api/pulls/agents', async (c) => {
+  const sent = await body<{ key: string; provider: 'cursor' | 't3' }>(c)
+  const request = parseAgentRequest(sent)
+  const pr = pullAt(sent.key)
+  if (!pr || !request) return c.json({ error: 'A pull request and an agent kind are required.' }, 400)
+  const provider = sent.provider ?? snap.agents?.repos[pr.repo] ?? snap.agents?.defaultProvider ?? 't3'
+  const now = new Date().toISOString()
+  const agentId = `agent-demo-${++made}`
+  const session: AgentSession = {
+    provider,
+    agentId,
+    runId: `run-${agentId}`,
+    kind: request.kind,
+    prompt: request.kind === 'prompt' ? request.prompt : request.kind === 'thread' ? request.thread.path : null,
+    status: 'running',
+    result: null,
+    branch: pr.headRef,
+    environmentId: provider === 't3' ? (snap.agents?.environments?.[pr.repo] ?? null) : null,
+    url: null,
+    unreachableSince: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+  pr.agentSessions = [session, ...(pr.agentSessions ?? [])]
+  return c.json({ snapshot: snap, agentId, provider, url: null, environmentId: session.environmentId })
+})
+
+// A queued merge waits its turn and never gets one, since nothing here merges.
+app.post('/api/merge-queue', async (c) => {
+  const { key, scope } = await body<{ key: string; scope: 'pr' | 'downstack' | 'unapproved' }>(c)
+  const pr = pullAt(key)
+  if (!pr) return c.json({ error: 'That pull request is no longer on your lists.' }, 404)
+  const now = new Date().toISOString()
+  const id = `merge-demo-${++made}`
+  const entry: MergeEntry = {
+    id,
+    position: merges.entries.length,
+    kind: scope === 'unapproved' ? 'unapproved' : scope === 'downstack' ? 'stack' : 'pr',
+    repo: pr.repo,
+    trunk: pr.defaultBranch,
+    title: pr.title,
+    status: 'queued',
+    error: null,
+    createdAt: now,
+    updatedAt: now,
+    startedAt: null,
+    finishedAt: null,
+    steps: [
+      {
+        id: `step-${id}`,
+        position: 0,
+        prKey: pr.key,
+        number: pr.number,
+        title: pr.title,
+        url: pr.url,
+        headRef: pr.headRef,
+        headOid: `${pr.number}`.padEnd(40, 'a'),
+        baseRef: pr.baseRef,
+        baseOid: null,
+        role: 'merge',
+        status: 'queued',
+        detail: null,
+      },
+    ],
+    logs: [],
+  }
+  merges.entries.push(entry)
+  return c.json(merges)
+})
+
+app.post('/api/merge-queue/:id/cancel', (c) => {
+  merges.entries = merges.entries.filter((entry) => entry.id !== c.req.param('id'))
+  return c.json(merges)
+})
+
+app.post('/api/merge-queue/:id/retry', (c) => c.json(merges))
+
+app.post('/api/merge-queue/:id/move', async (c) => {
+  const { direction } = await body<{ direction: 'up' | 'down' }>(c)
+  const from = merges.entries.findIndex((entry) => entry.id === c.req.param('id'))
+  const to = direction === 'up' ? from - 1 : from + 1
+  if (from >= 0 && to >= 0 && to < merges.entries.length) {
+    const [moved] = merges.entries.splice(from, 1)
+    merges.entries.splice(to, 0, moved!)
+    merges.entries.forEach((entry, position) => {
+      entry.position = position
+    })
+  }
+  return c.json(merges)
+})
+
+app.post('/api/rerun', (c) => c.json({ reran: 1, errors: [], runs: [] }))
+
+app.get('/api/linear/statuses', (c) => c.json({ statuses: STATUSES }))
+app.get('/api/linear/users', (c) => c.json({ users: USERS }))
+
+app.get('/api/linear/issues', (c) => {
+  const asked = (c.req.query('q') ?? '').toLowerCase()
+  const issues = Object.values(ISSUES).filter((issue) => `${issue.identifier} ${issue.title}`.toLowerCase().includes(asked))
+  return c.json({ issues: issues.map(({ identifier, title, url }) => ({ identifier, title, url })) })
+})
+
+app.post('/api/linear/links', async (c) => {
+  const { key, identifier } = await body<{ key: string; identifier: string }>(c)
+  const pr = pullAt(key)
+  const issue = Object.values(ISSUES).find((known) => known.identifier === identifier)
+  if (pr && issue && !pr.linearIssues.some((linked) => linked.identifier === identifier)) pr.linearIssues = [...pr.linearIssues, issue]
+  return c.json(snap)
+})
+
+app.post('/api/linear/issues/:identifier', async (c) => {
+  const { statusId, assigneeId } = await body<{ statusId: string; assigneeId: string | null }>(c)
+  for (const pr of everyPull()) {
+    for (const issue of pr.linearIssues) {
+      if (issue.identifier !== c.req.param('identifier')) continue
+      if (statusId) issue.status = STATUSES.find((status) => status.id === statusId) ?? issue.status
+      if (assigneeId !== undefined) issue.assignee = USERS.find((user) => user.id === assigneeId) ?? null
+    }
+  }
+  return c.json(snap)
+})
+
+// The threads read the same after a reply or a resolve: the demo shows the drawer, and keeps no conversation.
+const threads = async (c: Context) => {
+  const key = c.req.method === 'GET' ? c.req.query('key') : (await body<{ key: string }>(c)).key
+  const pr = pullAt(key)
+  return pr ? c.json(feedback(pr)) : c.json({ error: 'That pull request is no longer on your lists.' }, 404)
+}
+app.get('/api/feedback', threads)
+app.post('/api/feedback/reply', threads)
+app.post('/api/feedback/note', threads)
+app.post('/api/feedback/resolve', threads)
+app.post('/api/feedback/local', threads)
+
+app.all('/api/*', (c) => c.json({ error: 'The demo does not do that.' }, 501))
+
+const webRoot = path.resolve('dist/web')
+if (!existsSync(path.join(webRoot, 'index.html'))) {
+  console.error('There is no built page in dist/web. Run `npm run demo`, which builds it first.')
+  process.exit(1)
+}
+app.use('/assets/*', serveStatic({ root: webRoot }))
+app.get('*', (c) => c.html(readFileSync(path.join(webRoot, 'index.html'), 'utf8')))
+
+const port = Number(process.env.DEMO_PORT ?? 4400)
+serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, () => {
+  console.log(`pr-dash demo on http://127.0.0.1:${port}`)
+})

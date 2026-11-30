@@ -1,0 +1,786 @@
+import type { Activity, ActivityEvent } from '../shared/activity.ts'
+import type { AgentChecks } from '../shared/agents.ts'
+import { mergeReview } from '../shared/approval.ts'
+import { ciLevel } from '../shared/ci.ts'
+import type { FeedbackPayload } from '../shared/feedback.ts'
+import type { MergeEntry, MergeStep, QueueSnapshot } from '../shared/queue.ts'
+import type { RepoCatalog } from '../shared/repos.ts'
+import type { SyncStatus } from '../shared/sync.ts'
+import type { AgentSession, Check, DepartedPull, LinearAssignee, LinearIssue, LinearStatus, PullRequest, Reviewer, Snapshot } from '../shared/types.ts'
+
+// An invented company's pull requests, for screenshots that show nobody's real work. Every time is counted back
+// from the moment the demo starts, so the ages on screen read the same whenever it is run.
+
+const HOUR = 60 * 60 * 1000
+const started = Date.now()
+
+/** The time `hours` before the demo started. */
+export function ago(hours: number): string {
+  return new Date(started - hours * HOUR).toISOString()
+}
+
+export const VIEWER = 'ada'
+const ORG = 'initech'
+
+export const STATUSES: LinearStatus[] = [
+  { id: 'status-todo', name: 'Todo', type: 'unstarted', color: '#e2e2e2' },
+  { id: 'status-progress', name: 'In Progress', type: 'started', color: '#f2c94c' },
+  { id: 'status-review', name: 'In Review', type: 'started', color: '#5e6ad2' },
+  { id: 'status-done', name: 'Done', type: 'completed', color: '#4cb782' },
+]
+
+export const USERS: LinearAssignee[] = [
+  { id: 'user-ada', name: 'Ada Marsh', avatarUrl: null },
+  { id: 'user-grace', name: 'Grace Okafor', avatarUrl: null },
+  { id: 'user-linus', name: 'Linus Berg', avatarUrl: null },
+  { id: 'user-margaret', name: 'Margaret Chen', avatarUrl: null },
+]
+
+function issue(number: number, title: string, project: string | null, status: number, assignee: number | null): LinearIssue {
+  const identifier = `ENG-${number}`
+  return {
+    identifier,
+    title,
+    url: `https://linear.app/${ORG}/issue/${identifier}`,
+    projectId: project ? `project-${project.toLowerCase().replaceAll(' ', '-')}` : null,
+    projectName: project,
+    teamId: 'team-eng',
+    status: STATUSES[status]!,
+    assignee: assignee === null ? null : USERS[assignee]!,
+  }
+}
+
+export const ISSUES = {
+  guest: issue(412, 'Check out without an account', 'Checkout redesign', 2, 0),
+  cards: issue(418, 'Save a card for next time', 'Checkout redesign', 1, 0),
+  summary: issue(421, 'Order summary beside the form', 'Checkout redesign', 2, 1),
+  metering: issue(431, 'Meter API calls for each workspace', 'Usage billing', 1, 0),
+  proration: issue(436, 'Prorate a plan change mid-cycle', 'Usage billing', 2, 3),
+  limits: issue(440, 'Rate limit the public API', null, 2, 0),
+  events: issue(447, 'Paginate the events endpoint', null, 2, 2),
+}
+
+const LAUNCH = 'initiative-launch'
+
+function check(name: string, state: 'pass' | 'fail' | 'running', required: boolean, endedHoursAgo: number, run: number): Check {
+  return {
+    name,
+    status: state === 'running' ? 'IN_PROGRESS' : 'COMPLETED',
+    conclusion: state === 'running' ? null : state === 'pass' ? 'SUCCESS' : 'FAILURE',
+    required,
+    url: null,
+    workflowName: 'CI',
+    workflowRunId: run,
+    startedAt: ago(endedHoursAgo + 0.2),
+    completedAt: state === 'running' ? null : ago(endedHoursAgo),
+  }
+}
+
+function checks(state: 'pass' | 'fail' | 'running' | 'flaky', hoursAgo: number, run: number): Check[] {
+  return [
+    check('Typecheck', 'pass', true, hoursAgo, run),
+    check('Unit tests', state === 'running' ? 'running' : 'pass', true, hoursAgo, run),
+    check('End to end', state === 'fail' ? 'fail' : state === 'running' ? 'running' : 'pass', true, hoursAgo, run),
+    check('Preview deploy', state === 'flaky' ? 'fail' : 'pass', false, hoursAgo, run),
+  ]
+}
+
+function approval(login: string, hoursAgo: number, state: Reviewer['state'] = 'APPROVED'): Reviewer {
+  return { login, avatarUrl: null, human: true, state, submittedAt: ago(hoursAgo) }
+}
+
+function session(over: Partial<AgentSession> & Pick<AgentSession, 'agentId' | 'kind' | 'status'>, hoursAgo: number): AgentSession {
+  return {
+    provider: 't3',
+    runId: `run-${over.agentId}`,
+    prompt: null,
+    result: null,
+    branch: null,
+    environmentId: null,
+    url: null,
+    unreachableSince: null,
+    createdAt: ago(hoursAgo),
+    updatedAt: ago(hoursAgo / 2),
+    ...over,
+  }
+}
+
+type Sketch = {
+  repo: string
+  number: number
+  title: string
+  author?: string
+  head: string
+  base?: string
+  /** Hours since it was opened, and since it last changed. */
+  opened: number
+  updated: number
+  size: [additions: number, deletions: number, files: number]
+  ci: 'pass' | 'fail' | 'running' | 'flaky'
+  review: PullRequest['reviewDecision']
+  reviewers?: Reviewer[]
+  draft?: boolean
+  issues?: LinearIssue[]
+  over?: Partial<PullRequest>
+}
+
+function pull(sketch: Sketch): PullRequest {
+  const repo = `${ORG}/${sketch.repo}`
+  const reviewers = sketch.reviewers ?? []
+  const isDraft = sketch.draft === true
+  const merge = mergeReview(sketch.review, isDraft)
+  const list = checks(sketch.ci, sketch.updated, sketch.number * 10)
+  return {
+    id: `pull-${sketch.repo}-${sketch.number}`,
+    key: `${repo}#${sketch.number}`,
+    repo,
+    repoName: sketch.repo,
+    number: sketch.number,
+    title: sketch.title,
+    url: `https://github.com/${repo}/pull/${sketch.number}`,
+    author: sketch.author ?? VIEWER,
+    authorAvatarUrl: null,
+    isDraft,
+    createdAt: ago(sketch.opened),
+    readyAt: isDraft ? null : ago(sketch.opened - 0.5),
+    updatedAt: ago(sketch.updated),
+    committedAt: ago(sketch.updated),
+    additions: sketch.size[0],
+    deletions: sketch.size[1],
+    changedFiles: sketch.size[2],
+    baseRef: sketch.base ?? 'main',
+    headRef: sketch.head,
+    defaultBranch: 'main',
+    squashMergeAllowed: true,
+    requiredApprovals: 1,
+    dismissStale: false,
+    requiredCheckNames: ['Typecheck', 'Unit tests', 'End to end'],
+    mergeable: 'MERGEABLE',
+    mergeStateStatus: sketch.review === 'APPROVED' && sketch.ci !== 'fail' && sketch.ci !== 'running' ? 'CLEAN' : 'BLOCKED',
+    reviewDecision: sketch.review,
+    mergeMark: merge.mark,
+    mergeDetail: merge.detail,
+    anyApproval: reviewers.some((reviewer) => reviewer.state === 'APPROVED'),
+    humanApproval: reviewers.some((reviewer) => reviewer.state === 'APPROVED' && reviewer.human),
+    changesRequested: reviewers.some((reviewer) => reviewer.state === 'CHANGES_REQUESTED'),
+    reviewers,
+    viewerReviewedAt: reviewers.find((reviewer) => reviewer.login === VIEWER)?.submittedAt ?? null,
+    conflict: false,
+    behind: false,
+    checks: list,
+    ci: ciLevel(list),
+    threadCount: 0,
+    unresolvedCount: 0,
+    awaitingYouCount: 0,
+    unreadCount: 0,
+    resolvedUnreadCount: 0,
+    commentAwaitingCount: 0,
+    reviewCommentAwaitingCount: 0,
+    reviewPending: false,
+    threadsTruncated: false,
+    feedbackAt: ago(sketch.updated),
+    linearIssues: sketch.issues ?? [],
+    initiativeIds: [],
+    agentSessions: [],
+    ...sketch.over,
+  }
+}
+
+/** The pull request whose review threads the demo can open. */
+export const THREADS_KEY = `${ORG}/web#806`
+
+function minePulls(): PullRequest[] {
+  return [
+    pull({
+      repo: 'web',
+      number: 812,
+      title: 'Add the guest checkout form',
+      head: 'ada/guest-checkout-form',
+      opened: 52,
+      updated: 3,
+      size: [318, 24, 9],
+      ci: 'pass',
+      review: 'APPROVED',
+      reviewers: [approval('grace', 5)],
+      issues: [ISSUES.guest],
+      over: { initiativeIds: [LAUNCH] },
+    }),
+    pull({
+      repo: 'web',
+      number: 813,
+      title: 'Check a guest’s email and address before paying',
+      head: 'ada/guest-checkout-validation',
+      base: 'ada/guest-checkout-form',
+      opened: 50,
+      updated: 3,
+      size: [142, 8, 5],
+      ci: 'pass',
+      review: null,
+      reviewers: [approval('grace', 4)],
+      issues: [ISSUES.guest],
+      over: { initiativeIds: [LAUNCH] },
+    }),
+    pull({
+      repo: 'web',
+      number: 814,
+      title: 'Show a confirmation page to a guest',
+      head: 'ada/guest-checkout-confirmation',
+      base: 'ada/guest-checkout-validation',
+      opened: 30,
+      updated: 0.3,
+      size: [96, 2, 4],
+      ci: 'running',
+      review: null,
+      issues: [ISSUES.guest],
+      over: { initiativeIds: [LAUNCH] },
+    }),
+    pull({
+      repo: 'web',
+      number: 806,
+      title: 'Save a card for next time',
+      head: 'ada/saved-cards',
+      opened: 75,
+      updated: 6,
+      size: [412, 61, 14],
+      ci: 'fail',
+      review: 'CHANGES_REQUESTED',
+      reviewers: [approval('grace', 20, 'CHANGES_REQUESTED')],
+      issues: [ISSUES.cards],
+      over: {
+        initiativeIds: [LAUNCH],
+        threadCount: 3,
+        unresolvedCount: 2,
+        awaitingYouCount: 2,
+        unreadCount: 1,
+        awaitingThreadUrl: `https://github.com/${ORG}/web/pull/806#discussion_r1`,
+        unresolvedThreadUrl: `https://github.com/${ORG}/web/pull/806#discussion_r1`,
+        unreadThreadUrl: `https://github.com/${ORG}/web/pull/806#discussion_r2`,
+        agentSessions: [
+          session({ agentId: 'agent-ci-806', kind: 'ci', status: 'running', branch: 'ada/saved-cards', url: 'https://t3.example/threads/agent-ci-806' }, 0.4),
+        ],
+      },
+    }),
+    pull({
+      repo: 'api',
+      number: 1290,
+      title: 'Count API calls for each workspace',
+      head: 'ada/usage-counters',
+      opened: 28,
+      updated: 9,
+      size: [264, 37, 11],
+      ci: 'pass',
+      review: 'REVIEW_REQUIRED',
+      issues: [ISSUES.metering],
+      over: {
+        mergeable: 'CONFLICTING',
+        mergeStateStatus: 'DIRTY',
+        conflict: true,
+        agentSessions: [
+          session(
+            {
+              agentId: 'agent-conflict-1290',
+              kind: 'conflict',
+              status: 'waiting',
+              branch: 'ada/usage-counters',
+              environmentId: 'env-studio',
+              url: 'https://t3.example/threads/agent-conflict-1290',
+              result: 'Both sides renamed `recordCall`. Should the counter keep the name from main, `trackCall`, or yours?',
+            },
+            1.5,
+          ),
+        ],
+      },
+    }),
+    pull({
+      repo: 'api',
+      number: 1284,
+      title: 'Rate limit requests by API key',
+      head: 'ada/rate-limit-by-key',
+      opened: 120,
+      updated: 26,
+      size: [187, 12, 6],
+      ci: 'pass',
+      review: 'APPROVED',
+      reviewers: [approval('linus', 30), approval('margaret', 27)],
+      issues: [ISSUES.limits],
+      over: { behind: true, mergeStateStatus: 'BEHIND' },
+    }),
+    pull({
+      repo: 'billing',
+      number: 233,
+      title: 'Put metered usage on the invoice',
+      head: 'ada/metered-invoice-lines',
+      opened: 16,
+      updated: 14,
+      size: [58, 3, 3],
+      ci: 'flaky',
+      review: null,
+      draft: true,
+      issues: [ISSUES.metering],
+    }),
+    pull({
+      repo: 'infra',
+      number: 77,
+      title: 'Build the CI images on Node 22',
+      head: 'ada/ci-node-22',
+      opened: 200,
+      updated: 44,
+      size: [12, 12, 4],
+      ci: 'pass',
+      review: 'APPROVED',
+      reviewers: [approval('alan', 46)],
+      over: {
+        agentSessions: [
+          session(
+            {
+              provider: 'cursor',
+              agentId: 'agent-prompt-77',
+              kind: 'prompt',
+              status: 'finished',
+              prompt: 'Update the Dockerfiles that still pin Node 20.',
+              result: 'Moved the three remaining images to Node 22 and pushed one commit.',
+              branch: 'ada/ci-node-22',
+              url: 'https://cursor.com/agents?id=agent-prompt-77',
+            },
+            47,
+          ),
+        ],
+      },
+    }),
+  ]
+}
+
+function reviewPulls(): PullRequest[] {
+  return [
+    pull({
+      repo: 'web',
+      number: 809,
+      title: 'Keep the order summary beside the form',
+      author: 'grace',
+      head: 'grace/order-summary',
+      opened: 9,
+      updated: 2,
+      size: [221, 40, 8],
+      ci: 'pass',
+      review: 'REVIEW_REQUIRED',
+      issues: [ISSUES.summary],
+      over: { initiativeIds: [LAUNCH] },
+    }),
+    pull({
+      repo: 'web',
+      number: 815,
+      title: 'Print receipts in dark mode',
+      author: 'barbara',
+      head: 'barbara/receipt-dark-mode',
+      opened: 60,
+      updated: 1,
+      size: [74, 19, 5],
+      ci: 'pass',
+      review: 'CHANGES_REQUESTED',
+      reviewers: [approval(VIEWER, 22, 'CHANGES_REQUESTED')],
+      over: { threadCount: 2, unresolvedCount: 1, awaitingYouCount: 1, unreadCount: 1 },
+    }),
+    pull({
+      repo: 'api',
+      number: 1288,
+      title: 'Paginate the events endpoint',
+      author: 'linus',
+      head: 'linus/events-pagination',
+      opened: 33,
+      updated: 18,
+      size: [156, 71, 7],
+      ci: 'pass',
+      review: 'APPROVED',
+      reviewers: [approval(VIEWER, 19)],
+      issues: [ISSUES.events],
+    }),
+    pull({
+      repo: 'billing',
+      number: 230,
+      title: 'Work out what a plan change costs mid-cycle',
+      author: 'margaret',
+      head: 'margaret/proration',
+      opened: 26,
+      updated: 4,
+      size: [340, 22, 10],
+      ci: 'pass',
+      review: 'REVIEW_REQUIRED',
+      issues: [ISSUES.proration],
+    }),
+    pull({
+      repo: 'billing',
+      number: 231,
+      title: 'Show the prorated amount before confirming',
+      author: 'margaret',
+      head: 'margaret/proration-preview',
+      base: 'margaret/proration',
+      opened: 25,
+      updated: 0.5,
+      size: [88, 6, 4],
+      ci: 'running',
+      review: null,
+      issues: [ISSUES.proration],
+    }),
+    pull({
+      repo: 'infra',
+      number: 79,
+      title: 'Rotate the staging database password',
+      author: 'alan',
+      head: 'alan/rotate-staging-password',
+      opened: 5,
+      updated: 4.5,
+      size: [9, 9, 2],
+      ci: 'fail',
+      review: 'REVIEW_REQUIRED',
+    }),
+  ]
+}
+
+function departed(): DepartedPull[] {
+  const gone = (repo: string, number: number, title: string, hoursAgo: number, list: DepartedPull['list'], author = VIEWER): DepartedPull => ({
+    key: `${ORG}/${repo}#${number}`,
+    repo: `${ORG}/${repo}`,
+    repoName: repo,
+    number,
+    title,
+    url: `https://github.com/${ORG}/${repo}/pull/${number}`,
+    author,
+    list,
+    outcome: 'merged',
+    at: ago(hoursAgo),
+    viewerReviewedAt: list === 'review' ? ago(hoursAgo + 3) : null,
+    readyAt: ago(hoursAgo + 20),
+    linearIssues: [],
+    initiativeIds: [],
+    agentSessions: [],
+  })
+  return [
+    gone('web', 801, 'Move the cart total into one component', 7, 'mine'),
+    gone('api', 1281, 'Return 429 with a Retry-After header', 21, 'mine'),
+    gone('web', 804, 'Fix the address form on narrow screens', 29, 'review', 'grace'),
+    gone('billing', 228, 'Round invoice totals once, at the end', 50, 'mine'),
+    gone('infra', 74, 'Cache node_modules between CI jobs', 70, 'review', 'alan'),
+  ]
+}
+
+export function snapshot(): Snapshot {
+  const repos = ['api', 'billing', 'infra', 'web'].map((name) => `${ORG}/${name}`)
+  return {
+    viewer: VIEWER,
+    syncedAt: ago(0.02),
+    mineSyncedAt: ago(0.02),
+    reviewSyncedAt: ago(0.02),
+    repos,
+    repoMarks: {
+      [`${ORG}/web`]: { icon: 'globe', color: '#7fa6c4' },
+      [`${ORG}/api`]: { icon: 'terminal', color: '#8fb07c' },
+      [`${ORG}/billing`]: { icon: 'layers', color: '#cdb065' },
+      [`${ORG}/infra`]: { icon: 'cloud', color: '#b79bd0' },
+    },
+    agents: {
+      defaultProvider: 't3',
+      repos: { [`${ORG}/infra`]: 'cursor' },
+      checkouts: {},
+      environments: { [`${ORG}/api`]: 'env-studio' },
+      defaultEnvironmentId: null,
+    },
+    pullRequests: minePulls(),
+    reviewPullRequests: reviewPulls(),
+    departed: departed(),
+    initiatives: [{ id: LAUNCH, name: 'Winter launch', createdAt: ago(600), updatedAt: ago(600) }],
+    linearConfigured: true,
+    warning: null,
+  }
+}
+
+export function catalog(snap: Snapshot): RepoCatalog {
+  const others = ['design-tokens', 'docs', 'mobile', 'status-page'].map((name) => `${ORG}/${name}`)
+  const selected = new Set(snap.repos)
+  return {
+    viewer: VIEWER,
+    repos: [...new Set([...snap.repos, ...others])].sort().map((name) => ({ name, selected: selected.has(name), stored: selected.has(name), busy: false })),
+    truncated: false,
+    warning: null,
+  }
+}
+
+export function syncStatus(snap: Snapshot): SyncStatus {
+  const resetAt = new Date(started + 0.6 * HOUR).toISOString()
+  return {
+    running: false,
+    message: 'Idle',
+    completed: 0,
+    total: 0,
+    activity: null,
+    queue: [],
+    history: [
+      { id: 'sync-3', kind: 'full', outcome: 'done', message: 'Read 14 pull requests', startedAt: ago(2.01), finishedAt: ago(2) },
+      { id: 'sync-2', kind: 'rules', outcome: 'done', message: 'Read the rules of 4 repositories', startedAt: ago(26.01), finishedAt: ago(26) },
+      { id: 'sync-1', kind: 'full', outcome: 'done', message: 'Read 13 pull requests', startedAt: ago(26.03), finishedAt: ago(26.02) },
+    ],
+    graphql: { paused: false, limit: 5000, remaining: 4312, resetAt, message: null, windows: [{ limit: 5000, remaining: 4312, resetAt }] },
+    rules: snap.repos.map((repo) => ({ repo, fetchedAt: ago(26) })),
+  }
+}
+
+export function agentChecks(snap: Snapshot): AgentChecks {
+  return {
+    t3Origin: 'http://127.0.0.1:3773',
+    providers: [
+      { id: 't3', health: { state: 'ready', detail: null } },
+      { id: 'cursor', health: { state: 'ready', detail: null } },
+    ],
+    t3: {
+      connectedUntil: new Date(started + 24 * 20 * HOUR).toISOString(),
+      environments: [{ id: 'env-studio', label: 'studio', host: 'studio.example.net', reachable: true, detail: null, ssh: 'ada@studio' }],
+      environmentsProblem: null,
+    },
+    repos: Object.fromEntries(
+      snap.repos.map((repo) => {
+        const environmentId = snap.agents?.environments?.[repo] ?? null
+        const folder = `${environmentId ? '/home/ada' : '/Users/ada'}/code/${repo.split('/')[1]}`
+        return [repo, { environmentId, project: { title: repo.split('/')[1]!, folder }, checkout: null, checkoutProblem: null }]
+      }),
+    ),
+  }
+}
+
+/** A small generator with a fixed seed, so the chart is the same shape on every run. */
+function dice(seed: number): () => number {
+  let state = seed
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 2 ** 32
+  }
+}
+
+export function activity(): Activity {
+  const roll = dice(7)
+  const repos = ['web', 'api', 'billing', 'infra']
+  const merged: ActivityEvent[] = []
+  const reviewed: ActivityEvent[] = []
+  let number = 300
+  for (let day = 110; day >= 0; day -= 1) {
+    const weekday = new Date(started - day * 24 * HOUR).getDay()
+    if (weekday === 0 || weekday === 6) continue
+    for (const [events, most] of [
+      [merged, 3],
+      [reviewed, 4],
+    ] as const) {
+      const count = Math.floor(roll() * roll() * (most + 1))
+      for (let index = 0; index < count; index += 1) {
+        const repo = repos[Math.floor(roll() * repos.length)]!
+        const hoursAgo = day * 24 + roll() * 8
+        number += 1
+        events.push({
+          key: `${ORG}/${repo}#${number}`,
+          repo: `${ORG}/${repo}`,
+          repoName: repo,
+          number,
+          title: `Change ${number}`,
+          url: `https://github.com/${ORG}/${repo}/pull/${number}`,
+          at: ago(hoursAgo),
+          readyAt: ago(hoursAgo + 2 + roll() * 40),
+        })
+      }
+    }
+  }
+  const byTime = (left: ActivityEvent, right: ActivityEvent) => Date.parse(left.at) - Date.parse(right.at)
+  return { merged: merged.sort(byTime), reviewed: reviewed.sort(byTime) }
+}
+
+function step(pr: PullRequest, position: number, role: MergeStep['role'], status: MergeStep['status'], detail: string | null): MergeStep {
+  return {
+    id: `step-${pr.number}`,
+    position,
+    prKey: pr.key,
+    number: pr.number,
+    title: pr.title,
+    url: pr.url,
+    headRef: pr.headRef,
+    headOid: `${pr.number}`.padEnd(40, 'a'),
+    baseRef: pr.baseRef,
+    baseOid: null,
+    role,
+    status,
+    detail,
+  }
+}
+
+function entry(id: string, position: number, kind: MergeEntry['kind'], status: MergeEntry['status'], hoursAgo: number, steps: MergeStep[]): MergeEntry {
+  const first = steps[0]!
+  const done = status === 'done'
+  return {
+    id,
+    position,
+    kind,
+    repo: first.prKey.split('#')[0]!,
+    trunk: 'main',
+    title: first.title,
+    status,
+    error: null,
+    createdAt: ago(hoursAgo),
+    updatedAt: ago(hoursAgo / 2),
+    startedAt: status === 'queued' ? null : ago(hoursAgo * 0.9),
+    finishedAt: done ? ago(hoursAgo / 2) : null,
+    steps,
+    logs: status === 'queued' ? [] : [{ id: position + 1, at: ago(hoursAgo * 0.9), level: 'info', message: `Started on #${first.number}` }],
+  }
+}
+
+/** One merge under way and one waiting behind it, with two that finished. */
+export function queue(snap: Snapshot): QueueSnapshot {
+  const find = (key: string) => snap.pullRequests.find((pr) => pr.key === key)!
+  const limits = find(`${ORG}/api#1284`)
+  const images = find(`${ORG}/infra#77`)
+  const past = (number: number, title: string, repo: string): PullRequest => ({
+    ...limits,
+    key: `${ORG}/${repo}#${number}`,
+    number,
+    title,
+    headRef: `ada/${number}`,
+  })
+  return {
+    entries: [
+      entry('merge-2', 0, 'pr', 'active', 0.2, [step(limits, 0, 'merge', 'rebasing', 'Bringing the branch up to date with main')]),
+      entry('merge-3', 1, 'pr', 'queued', 0.1, [step(images, 0, 'merge', 'queued', null)]),
+    ],
+    history: [
+      entry('merge-1', 0, 'pr', 'done', 7, [step(past(801, 'Move the cart total into one component', 'web'), 0, 'merge', 'merged', null)]),
+      entry('merge-0', 0, 'pr', 'done', 21, [step(past(1281, 'Return 429 with a Retry-After header', 'api'), 0, 'merge', 'merged', null)]),
+    ],
+  }
+}
+
+/** The review of the saved cards pull request: two threads that want an answer, one settled, and a closing note. */
+export function feedback(pr: PullRequest): FeedbackPayload {
+  const person = (login: string) => ({ __typename: 'User', login, avatarUrl: null })
+  const link = (id: string) => `${pr.url}#discussion_${id}`
+  const awaiting = pr.key === THREADS_KEY
+  return {
+    detail: {
+      pullId: pr.id,
+      title: pr.title,
+      url: pr.url,
+      number: pr.number,
+      threadsTruncated: false,
+      threads: !awaiting
+        ? []
+        : [
+            {
+              id: 'thread-1',
+              isResolved: false,
+              isOutdated: false,
+              resolvedBy: null,
+              path: 'src/checkout/saved-cards.ts',
+              line: 42,
+              startLine: 40,
+              url: link('r1'),
+              diffHunk: [
+                '@@ -38,6 +38,9 @@ export async function saveCard(customer: Customer, card: CardInput) {',
+                '   const token = await vault.tokenize(card)',
+                '+  if (customer.cards.length >= 5) {',
+                "+    throw new Error('Too many cards')",
+                '+  }',
+              ].join('\n'),
+              commentsTruncated: false,
+              comments: [
+                {
+                  id: 'comment-1',
+                  author: person('grace'),
+                  createdAt: ago(20),
+                  body: 'This charges the vault for a token before we know the card can be saved. Can the limit check come first?',
+                  url: link('r1'),
+                  diffHunk: null,
+                },
+              ],
+            },
+            {
+              id: 'thread-2',
+              isResolved: false,
+              isOutdated: false,
+              resolvedBy: null,
+              path: 'src/checkout/SavedCards.tsx',
+              line: 88,
+              startLine: null,
+              url: link('r2'),
+              diffHunk: [
+                '@@ -85,3 +85,4 @@ function CardRow({ card }: { card: SavedCard }) {',
+                '   return (',
+                '+    <li onClick={() => select(card.id)}>',
+              ].join('\n'),
+              commentsTruncated: false,
+              comments: [
+                {
+                  id: 'comment-2',
+                  author: person('grace'),
+                  createdAt: ago(20),
+                  body: 'A list item with a click handler cannot be reached from the keyboard. A `button` inside the row would do it.',
+                  url: link('r2'),
+                  diffHunk: null,
+                },
+                {
+                  id: 'comment-3',
+                  author: person(VIEWER),
+                  createdAt: ago(12),
+                  body: 'Agreed. Should the whole row stay clickable too?',
+                  url: link('r2'),
+                  diffHunk: null,
+                },
+                {
+                  id: 'comment-4',
+                  author: person('grace'),
+                  createdAt: ago(7),
+                  body: 'Yes, as long as the button is the thing with focus.',
+                  url: link('r2'),
+                  diffHunk: null,
+                },
+              ],
+            },
+            {
+              id: 'thread-3',
+              isResolved: true,
+              isOutdated: false,
+              resolvedBy: VIEWER,
+              path: 'src/checkout/saved-cards.test.ts',
+              line: 12,
+              startLine: null,
+              url: link('r3'),
+              diffHunk: null,
+              commentsTruncated: false,
+              comments: [
+                { id: 'comment-5', author: person('grace'), createdAt: ago(21), body: 'Worth a test for an expired card.', url: link('r3'), diffHunk: null },
+                { id: 'comment-6', author: person(VIEWER), createdAt: ago(13), body: 'Added.', url: link('r3'), diffHunk: null },
+              ],
+            },
+          ],
+      notes: !awaiting
+        ? []
+        : [
+            {
+              id: 'note-1',
+              author: person('grace'),
+              createdAt: ago(20),
+              body: 'Nearly there. Two things inline, and the end to end test for removing a card is failing on this branch.',
+              url: `${pr.url}#pullrequestreview-1`,
+              kind: 'review',
+            },
+          ],
+    },
+    counts: {
+      threadCount: pr.threadCount,
+      unresolvedCount: pr.unresolvedCount,
+      awaitingYouCount: pr.awaitingYouCount,
+      unreadCount: pr.unreadCount,
+      resolvedUnreadCount: pr.resolvedUnreadCount,
+      awaitingThreadUrl: pr.awaitingThreadUrl ?? null,
+      unresolvedThreadUrl: pr.unresolvedThreadUrl ?? null,
+      unreadThreadUrl: pr.unreadThreadUrl ?? null,
+      resolvedUnreadThreadUrl: pr.resolvedUnreadThreadUrl ?? null,
+      commentAwaitingCount: pr.commentAwaitingCount,
+      reviewCommentAwaitingCount: pr.reviewCommentAwaitingCount,
+      threadsTruncated: false,
+    },
+    local: {},
+  }
+}
