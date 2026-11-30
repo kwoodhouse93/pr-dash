@@ -12,6 +12,10 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 This page. A change you would see or do differently gets a note here on the day it lands.
 
+### Also
+
+- "Merge without approval" is offered for a pull request that has an approval but still needs one from a team its changed paths require.
+
 ## 27 November 2026
 
 ### Agents page

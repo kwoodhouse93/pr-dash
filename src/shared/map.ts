@@ -2,6 +2,7 @@ import { mergeReview, summarizeReviews, type ReviewDecision } from './approval.t
 import { applyRequired, checkPhase, ciLevel, selectChecks } from './ci.ts'
 import { summarizeNotes, summarizeThreads, threadPermalink, type LocalResolutions, type Note, type Thread } from './feedback.ts'
 import { parseLinear } from './linear.ts'
+import { type PathReview, teamReviewsFor } from './rules.ts'
 import type { Check, Mergeable, PullRequest } from './types.ts'
 
 export type GitHubComment = {
@@ -42,8 +43,11 @@ export type GitHubPull = {
       submittedAt: string | null
       body?: string | null
       author: { __typename: string; login: string; avatarUrl?: string | null } | null
+      onBehalfOf?: { nodes: Array<{ databaseId?: number | null } | null> | null } | null
     } | null> | null
   }
+  /** The first hundred changed paths. */
+  files?: { nodes: Array<{ path: string } | null> | null } | null
   /** The last time the pull request left draft. Empty when it was opened ready. */
   readyEvents?: { nodes: Array<{ createdAt?: string | null } | null> | null } | null
   reviewThreads: {
@@ -245,6 +249,7 @@ export function mapPullRequest(
     requiredNames: string[]
     requiredApprovals: number
     dismissStale: boolean
+    pathReviews?: PathReview[]
     committedAt: string | null
     checks: RawCheck[]
     suites?: RawCheckSuite[]
@@ -254,6 +259,10 @@ export function mapPullRequest(
   },
 ): PullRequest {
   const reviews = summarizeReviews((node.reviews.nodes ?? []).filter(present))
+  const teamReviews = teamReviewsFor(
+    extras.pathReviews ?? [],
+    (node.files?.nodes ?? []).filter(present).map((file) => file.path),
+  )
   const threadNodes = (node.reviewThreads.nodes ?? []).filter(present)
   const commentsLoaded = threadNodes.every((thread) => thread.comments !== undefined)
   const detail = feedbackFrom(threadNodes, node, extras.viewer, extras.local)
@@ -297,6 +306,7 @@ export function mapPullRequest(
     humanApproval: reviews.humanApproval,
     changesRequested: reviews.changesRequested,
     reviewers: reviews.reviewers,
+    ...(teamReviews.length > 0 ? { teamReviews } : {}),
     viewerReviewedAt: lastReviewBy((node.reviews.nodes ?? []).filter(present), extras.viewer),
     conflict: node.mergeable === 'CONFLICTING' || node.mergeStateStatus === 'DIRTY',
     behind: isBehindBase(node.mergeStateStatus, extras.behindBy),

@@ -15,7 +15,7 @@ import {
   type LivePull,
   type MergeStep,
 } from '../src/shared/queue.ts'
-import { reviewBypassBlock, reviewPolicy } from '../src/shared/rules.ts'
+import { pathReviews, reviewBypassBlock, reviewPolicy, teamReviewsFor } from '../src/shared/rules.ts'
 import type { Check, PullRequest } from '../src/shared/types.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { rebaseOnto, rebaseOntoTip } from '../src/server/git.ts'
@@ -159,6 +159,44 @@ describe('merging without approval', () => {
       action: 'wait',
       unexplained: true,
     })
+  })
+
+  it('is allowed when a team whose review the changed paths require has not approved', () => {
+    const bot = { login: 'cursor', human: false, state: 'APPROVED' as const, submittedAt: '2026-10-02T01:00:00Z' }
+    const member = { login: 'ada', human: true, state: 'APPROVED' as const, submittedAt: '2026-10-02T01:00:00Z', teams: [7] }
+    const teamReviews = [{ teamId: 7, approvals: 1 }]
+    expect(unapprovedMergeBlock(waiting({ reviewDecision: null, reviewers: [bot], teamReviews }))).toBeNull()
+    expect(unapprovedMergeBlock(waiting({ reviewDecision: null, reviewers: [member], teamReviews }))).toMatch(/not waiting on an approval/)
+    expect(unapprovedMergeBlock(waiting({ reviewDecision: null, reviewers: [member], teamReviews: [{ teamId: 7, approvals: 2 }] }))).toBeNull()
+    expect(unapprovedMergeBlock(waiting({ reviewDecision: 'APPROVED', reviewers: [bot], teamReviews }))).toMatch(/not waiting on an approval/)
+    const blocked = live({ mergeStateStatus: 'BLOCKED', reviewDecision: null, behindBy: 0, reviewers: [bot] })
+    expect(interpretWait(blocked, 'main', ['Check'], { requiredApprovals: 1, teamReviews }).action).toBe('ready')
+    expect(interpretWait(blocked, 'main', ['Check'], { requiredApprovals: 1 })).toMatchObject({ action: 'wait', unexplained: true })
+  })
+
+  it('reads which team reviews the changed paths require', () => {
+    const team = (id: number, file_patterns: string[], minimum_approvals = 1) => ({ file_patterns, minimum_approvals, reviewer: { id, type: 'Team' } })
+    const rules = pathReviews([
+      {
+        enforcement: 'active',
+        rules: [
+          {
+            type: 'pull_request',
+            parameters: { required_reviewers: [team(7, ['app/**/*fee*', 'infra/**', '!infra/docs/**']), team(8, ['app/*/wallet/**'], 2)] },
+          },
+        ],
+      },
+      { enforcement: 'active', rules: [{ type: 'pull_request', parameters: { required_reviewers: [team(7, ['prisma.config.ts'], 0)] } }] },
+      { enforcement: 'disabled', rules: [{ type: 'pull_request', parameters: { required_reviewers: [team(9, ['**'])] } }] },
+    ])
+    expect(rules.map((rule) => rule.teamId)).toEqual([7, 8])
+    expect(teamReviewsFor(rules, ['app/domain/deal/fees_test.go'])).toEqual([{ teamId: 7, approvals: 1 }])
+    expect(teamReviewsFor(rules, ['app/fees.go', 'app/domain/wallet/a/b.go'])).toEqual([
+      { teamId: 7, approvals: 1 },
+      { teamId: 8, approvals: 2 },
+    ])
+    expect(teamReviewsFor(rules, ['infra/main.tf'])).toEqual([{ teamId: 7, approvals: 1 }])
+    expect(teamReviewsFor(rules, ['infra/docs/readme.md', 'app/domain/deep/wallet/a.go', 'prisma.config.ts', 'README.md'])).toEqual([])
   })
 
   it('is allowed when the branch is also behind its base, which the queue updates', () => {

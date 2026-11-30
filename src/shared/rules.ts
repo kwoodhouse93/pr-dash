@@ -1,3 +1,5 @@
+import type { TeamReview } from './types.ts'
+
 export type Ruleset = {
   id?: number
   name?: string
@@ -12,7 +14,7 @@ export type Ruleset = {
       dismiss_stale_reviews_on_push?: boolean
       require_last_push_approval?: boolean
       require_code_owner_review?: boolean
-      required_reviewers?: unknown[]
+      required_reviewers?: { file_patterns?: string[]; minimum_approvals?: number; reviewer?: { id?: number; type?: string } }[]
     }
   }[]
 }
@@ -60,6 +62,67 @@ export function reviewPolicy(rulesets: Ruleset[]): ReviewPolicy {
     }
   }
   return { requiredApprovals, dismissStale }
+}
+
+/** A team whose approval a ruleset requires on pull requests that change matching paths. */
+export type PathReview = TeamReview & { patterns: string[] }
+
+export function pathReviews(rulesets: Ruleset[]): PathReview[] {
+  const found: PathReview[] = []
+  for (const ruleset of rulesets) {
+    if (ruleset.enforcement !== 'active') continue
+    for (const rule of ruleset.rules ?? []) {
+      if (rule.type !== 'pull_request') continue
+      for (const required of rule.parameters?.required_reviewers ?? []) {
+        const teamId = required.reviewer?.id
+        const approvals = required.minimum_approvals ?? 0
+        const patterns = required.file_patterns ?? []
+        if (required.reviewer?.type !== 'Team' || typeof teamId !== 'number' || approvals < 1 || patterns.length === 0) continue
+        found.push({ teamId, approvals, patterns })
+      }
+    }
+  }
+  return found
+}
+
+/** GitHub's path patterns: `*` stays inside a folder, `**` crosses them, and a leading `!` takes paths back out. */
+function pathPattern(pattern: string): RegExp {
+  let source = ''
+  for (let index = 0; index < pattern.length; ) {
+    if (pattern.startsWith('**/', index)) {
+      source += '(?:.*/)?'
+      index += 3
+    } else if (pattern.startsWith('**', index)) {
+      source += '.*'
+      index += 2
+    } else if (pattern[index] === '*') {
+      source += '[^/]*'
+      index += 1
+    } else if (pattern[index] === '?') {
+      source += '[^/]'
+      index += 1
+    } else {
+      source += pattern[index]!.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      index += 1
+    }
+  }
+  return new RegExp(`^${source}$`)
+}
+
+function touches(patterns: string[], paths: string[]): boolean {
+  const include = patterns.filter((pattern) => !pattern.startsWith('!')).map(pathPattern)
+  const exclude = patterns.filter((pattern) => pattern.startsWith('!')).map((pattern) => pathPattern(pattern.slice(1)))
+  return paths.some((path) => include.some((pattern) => pattern.test(path)) && !exclude.some((pattern) => pattern.test(path)))
+}
+
+/** The team reviews a pull request needs for the paths it changes, one for each team at its highest count. */
+export function teamReviewsFor(rules: PathReview[], paths: string[]): TeamReview[] {
+  const needed = new Map<number, number>()
+  for (const rule of rules) {
+    if (!touches(rule.patterns, paths)) continue
+    needed.set(rule.teamId, Math.max(needed.get(rule.teamId) ?? 0, rule.approvals))
+  }
+  return [...needed].map(([teamId, approvals]) => ({ teamId, approvals })).sort((a, b) => a.teamId - b.teamId)
 }
 
 /** Rules the merge queue checks itself, or that a squash merge of a pull request cannot break. */

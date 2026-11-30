@@ -6,7 +6,7 @@ import type { PullRequest } from '../shared/types.ts'
  * One step for each change to the tables. A database records how many steps it has had and is given the rest,
  * in order, when it is opened. A change to a table is a new step at the end; a step that has shipped is never edited.
  */
-const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment]
+const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment, pathReviews]
 
 export function migrate(db: DatabaseSync) {
   const { user_version: done } = db.prepare('PRAGMA user_version').get() as { user_version: number }
@@ -51,6 +51,14 @@ export function reviewLogger(db: DatabaseSync): (pr: Reviewed) => void {
 /** Where T3 Code threads start unless a repository says otherwise. Null is this machine. */
 function defaultEnvironment(db: DatabaseSync) {
   db.exec('ALTER TABLE agent_settings ADD COLUMN default_environment_id TEXT')
+}
+
+/** The saved rules are marked stale, so each repository's path rules are read on its next sync. */
+function pathReviews(db: DatabaseSync) {
+  db.exec(`
+    ALTER TABLE repo_rules ADD COLUMN path_reviews TEXT NOT NULL DEFAULT '[]';
+    UPDATE repo_rules SET fetched_at = '1970-01-01T00:00:00.000Z';
+  `)
 }
 
 function baseline(db: DatabaseSync) {

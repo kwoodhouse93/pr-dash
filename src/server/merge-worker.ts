@@ -436,7 +436,7 @@ async function waitUntilReady(entry: MergeEntry, step: MergeStep): Promise<{ hea
       live,
       entry.trunk,
       names,
-      entry.kind === 'unapproved' ? { requiredApprovals: savedPull(step)?.requiredApprovals ?? 1 } : null,
+      entry.kind === 'unapproved' ? { requiredApprovals: savedPull(step)?.requiredApprovals ?? 1, teamReviews: savedPull(step)?.teamReviews } : null,
     )
     if (decision.action === 'ready') return { headOid: live.headOid }
     if (decision.action === 'merged') {

@@ -105,12 +105,16 @@ export function upstackBlock(pr: PullRequest, bar: ReviewBar): string | null {
 }
 
 /**
- * Whether a required approval is missing. GitHub leaves the review decision empty on some pull requests
- * that its rulesets still block for want of a review, so those are judged by counting approvals.
+ * Whether a required approval is missing. GitHub leaves the review decision empty on a pull request whose
+ * changed paths need a team's review, so those are judged against the rulesets: an approval from each
+ * such team, and the count of approvals the trunk asks for.
  */
-export function awaitingApproval(pr: Pick<PullRequest, 'reviewDecision' | 'reviewers'>, requiredApprovals: number): boolean {
+export function awaitingApproval(pr: Pick<PullRequest, 'reviewDecision' | 'reviewers' | 'teamReviews'>, requiredApprovals: number): boolean {
   if (pr.reviewDecision === 'REVIEW_REQUIRED') return true
-  return pr.reviewDecision == null && pr.reviewers.filter((reviewer) => reviewer.state === 'APPROVED').length < requiredApprovals
+  if (pr.reviewDecision != null) return false
+  const approved = pr.reviewers.filter((reviewer) => reviewer.state === 'APPROVED')
+  const teamMissing = (pr.teamReviews ?? []).some((team) => approved.filter((reviewer) => reviewer.teams?.includes(team.teamId)).length < team.approvals)
+  return teamMissing || approved.length < requiredApprovals
 }
 
 /**

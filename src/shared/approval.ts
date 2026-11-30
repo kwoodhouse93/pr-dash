@@ -12,6 +12,12 @@ type RawReview = {
   state: string
   submittedAt: string | null
   author: { __typename: string; login: string; avatarUrl?: string | null } | null
+  /** The requested teams the reviewer answered for. */
+  onBehalfOf?: { nodes: Array<{ databaseId?: number | null } | null> | null } | null
+}
+
+function teamsOf(review: RawReview): number[] {
+  return (review.onBehalfOf?.nodes ?? []).flatMap((team) => (typeof team?.databaseId === 'number' ? [team.databaseId] : []))
 }
 
 export function mergeReview(decision: ReviewDecision, isDraft: boolean): { mark: MergeMark; detail: string } {
@@ -59,13 +65,17 @@ export function summarizeReviews(reviews: RawReview[]): {
     latest.set(review.author!.login, review)
   }
   const reviewers: Reviewer[] = [...latest.values()]
-    .map((review) => ({
-      login: review.author!.login,
-      avatarUrl: review.author!.avatarUrl ?? null,
-      human: review.author!.__typename === 'User',
-      state: review.state as Reviewer['state'],
-      submittedAt: review.submittedAt,
-    }))
+    .map((review) => {
+      const teams = teamsOf(review)
+      return {
+        login: review.author!.login,
+        avatarUrl: review.author!.avatarUrl ?? null,
+        human: review.author!.__typename === 'User',
+        state: review.state as Reviewer['state'],
+        submittedAt: review.submittedAt,
+        ...(teams.length > 0 ? { teams } : {}),
+      }
+    })
     .sort((a, b) => Date.parse(b.submittedAt ?? '') - Date.parse(a.submittedAt ?? ''))
   return {
     anyApproval: reviewers.some((reviewer) => reviewer.state === 'APPROVED'),

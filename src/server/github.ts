@@ -2,7 +2,7 @@ import type { LocalResolutions } from '../shared/feedback.ts'
 import { needsFreshBehind, planCheckReads, readsAfterProbe, reuseChecks } from '../shared/freshness.ts'
 import { type GitHubPull, mapPullRequest, type RawCheck, type RawCheckSuite, type ThreadDetail } from '../shared/map.ts'
 import { authoredSearchQueries, reviewSearchQueries } from '../shared/repos.ts'
-import { requiredCheckNames, reviewPolicy, RULES_MAX_AGE_MS, type Ruleset } from '../shared/rules.ts'
+import { type PathReview, pathReviews, requiredCheckNames, reviewPolicy, RULES_MAX_AGE_MS, type Ruleset } from '../shared/rules.ts'
 import type { CheckCursor, CheckRollup, PullRequest } from '../shared/types.ts'
 import { eachBatch, graphql, GraphqlPaused, rest } from './github-client.ts'
 
@@ -13,7 +13,8 @@ function pullFields(threadComments: boolean): string {
   baseRefName headRefName reviewDecision mergeStateStatus mergeable
   author { login avatarUrl }
   repository { nameWithOwner name squashMergeAllowed defaultBranchRef { name } }
-  reviews(last: 40) { nodes { id state submittedAt body author { __typename login avatarUrl } } }
+  reviews(last: 40) { nodes { id state submittedAt body author { __typename login avatarUrl } onBehalfOf(first: 10) { nodes { databaseId } } } }
+  files(first: 100) { nodes { path } }
   readyEvents: timelineItems(last: 1, itemTypes: [READY_FOR_REVIEW_EVENT]) { nodes { ... on ReadyForReviewEvent { createdAt } } }
   reviewThreads(first: 60) {
     pageInfo { hasNextPage }
@@ -361,7 +362,7 @@ export async function fetchBehind(token: string, pulls: { id: string; number: nu
   return found
 }
 
-export type RepoRules = { checks: string[]; requiredApprovals: number; dismissStale: boolean }
+export type RepoRules = { checks: string[]; requiredApprovals: number; dismissStale: boolean; pathReviews?: PathReview[] }
 
 export type RulesLoader = (repos: string[]) => Promise<Map<string, RepoRules>>
 
@@ -371,7 +372,7 @@ export async function fetchRepoRules(token: string, repos: string[], onProgress:
     onProgress(`Reading required checks for ${repo}`)
     const rulesets = await readRulesets(token, repo)
     const policy = reviewPolicy(rulesets)
-    rules.set(repo, { checks: requiredCheckNames(rulesets), ...policy })
+    rules.set(repo, { checks: requiredCheckNames(rulesets), ...policy, pathReviews: pathReviews(rulesets) })
   }
   return rules
 }
@@ -485,6 +486,7 @@ async function hydrate(
       requiredNames: rules?.checks ?? [],
       requiredApprovals: rules?.requiredApprovals ?? 0,
       dismissStale: rules?.dismissStale ?? false,
+      pathReviews: rules?.pathReviews,
       committedAt: bundle?.committedAt ?? prior?.committedAt ?? null,
       checks: bundle?.checks ?? [],
       suites: bundle?.suites ?? [],

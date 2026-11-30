@@ -235,7 +235,7 @@ async function rulesFor(
       repo,
       fresh ??
         (old
-          ? { checks: old.checks, requiredApprovals: old.requiredApprovals, dismissStale: old.dismissStale }
+          ? { checks: old.checks, requiredApprovals: old.requiredApprovals, dismissStale: old.dismissStale, pathReviews: old.pathReviews }
           : { checks: [], requiredApprovals: 0, dismissStale: false }),
     )
   }
@@ -600,6 +600,7 @@ function mapOne(
     requiredNames: rule?.checks ?? current.requiredCheckNames,
     requiredApprovals: rule?.requiredApprovals ?? current.requiredApprovals,
     dismissStale: rule?.dismissStale ?? current.dismissStale,
+    pathReviews: rule?.pathReviews,
     committedAt: loaded.committedAt,
     checks: loaded.checks,
     suites: loaded.suites,

@@ -19,6 +19,7 @@ import type {
   Snapshot,
   ListName,
 } from '../shared/types.ts'
+import type { PathReview } from '../shared/rules.ts'
 import { pullGone, Refused } from './errors.ts'
 import { attachQueue, type QueueStore } from './queue-store.ts'
 import { migrate, reviewLogger } from './schema.ts'
@@ -28,6 +29,7 @@ export type CachedRules = {
   checks: string[]
   requiredApprovals: number
   dismissStale: boolean
+  pathReviews?: PathReview[]
   fetchedAt: string
 }
 
@@ -44,7 +46,7 @@ export type DashboardDb = {
     reviewSyncedAt?: string | null
   }): Snapshot
   ruleCache(): CachedRules[]
-  saveRules(repo: string, rules: { checks: string[]; requiredApprovals: number; dismissStale: boolean }, fetchedAt: string): void
+  saveRules(repo: string, rules: { checks: string[]; requiredApprovals: number; dismissStale: boolean; pathReviews?: PathReview[] }, fetchedAt: string): void
   watchedRepos(): string[]
   watchRepo(repo: string): void
   storedRepos(): string[]
@@ -448,11 +450,12 @@ export function openDatabase(file = databasePath()): DashboardDb {
     },
     ruleCache() {
       return (
-        db.prepare('SELECT repo, checks, required_approvals, dismiss_stale, fetched_at FROM repo_rules ORDER BY repo').all() as {
+        db.prepare('SELECT repo, checks, required_approvals, dismiss_stale, path_reviews, fetched_at FROM repo_rules ORDER BY repo').all() as {
           repo: string
           checks: string
           required_approvals: number
           dismiss_stale: number
+          path_reviews: string
           fetched_at: string
         }[]
       ).map((row) => ({
@@ -460,19 +463,21 @@ export function openDatabase(file = databasePath()): DashboardDb {
         checks: JSON.parse(row.checks) as string[],
         requiredApprovals: row.required_approvals,
         dismissStale: row.dismiss_stale === 1,
+        ...(row.path_reviews === '[]' ? {} : { pathReviews: JSON.parse(row.path_reviews) as PathReview[] }),
         fetchedAt: row.fetched_at,
       }))
     },
     saveRules(repo, rules, fetchedAt) {
       db.prepare(
-        `INSERT INTO repo_rules (repo, checks, required_approvals, dismiss_stale, fetched_at)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO repo_rules (repo, checks, required_approvals, dismiss_stale, path_reviews, fetched_at)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(repo) DO UPDATE SET
            checks = excluded.checks,
            required_approvals = excluded.required_approvals,
            dismiss_stale = excluded.dismiss_stale,
+           path_reviews = excluded.path_reviews,
            fetched_at = excluded.fetched_at`,
-      ).run(repo, JSON.stringify(rules.checks), rules.requiredApprovals, rules.dismissStale ? 1 : 0, fetchedAt)
+      ).run(repo, JSON.stringify(rules.checks), rules.requiredApprovals, rules.dismissStale ? 1 : 0, JSON.stringify(rules.pathReviews ?? []), fetchedAt)
     },
     watchedRepos,
     watchRepo(repo) {

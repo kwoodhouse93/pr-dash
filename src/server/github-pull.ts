@@ -112,7 +112,7 @@ const LIVE_QUERY = `
             }
           }
         }
-        reviews(last: 40) { nodes { state submittedAt author { __typename login } } }
+        reviews(last: 40) { nodes { state submittedAt author { __typename login } onBehalfOf(first: 10) { nodes { databaseId } } } }
         reviewThreads(first: 60) {
           pageInfo { hasNextPage }
           nodes { isResolved }
@@ -145,7 +145,14 @@ type LiveData = {
           } | null
         } | null>
       }
-      reviews: { nodes: Array<{ state: string; submittedAt: string | null; author: { __typename: string; login: string } | null } | null> | null }
+      reviews: {
+        nodes: Array<{
+          state: string
+          submittedAt: string | null
+          author: { __typename: string; login: string } | null
+          onBehalfOf?: { nodes: Array<{ databaseId?: number | null } | null> | null } | null
+        } | null> | null
+      }
       reviewThreads: {
         pageInfo: { hasNextPage: boolean }
         nodes: Array<{ isResolved: boolean } | null> | null

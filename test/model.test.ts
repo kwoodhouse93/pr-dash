@@ -459,6 +459,17 @@ describe('approval', () => {
     expect(summary.humanApproval).toBe(false)
     expect(summary.changesRequested).toBe(true)
   })
+
+  it('keeps the teams a review counts for', () => {
+    const summary = summarizeReviews([
+      { state: 'APPROVED', submittedAt: '2026-10-20T11:00:00Z', author: { __typename: 'Bot', login: 'cursor' }, onBehalfOf: { nodes: [] } },
+      { state: 'APPROVED', submittedAt: '2026-10-20T09:00:00Z', author: { __typename: 'User', login: 'grace' }, onBehalfOf: { nodes: [{ databaseId: 7 }] } },
+    ])
+    expect(summary.reviewers.map((reviewer) => [reviewer.login, reviewer.teams])).toEqual([
+      ['cursor', undefined],
+      ['grace', [7]],
+    ])
+  })
 })
 
 describe('feedback', () => {

@@ -36,6 +36,14 @@ export type Reviewer = {
   human: boolean
   state: 'APPROVED' | 'CHANGES_REQUESTED'
   submittedAt: string | null
+  /** The teams GitHub counts this review for, by id. Absent when it counts for none. */
+  teams?: number[]
+}
+
+/** A review that a ruleset requires from a team, for the paths a pull request changes. */
+export type TeamReview = {
+  teamId: number
+  approvals: number
 }
 
 export type LinearStatus = {
@@ -97,6 +105,8 @@ export type PullRequest = {
   humanApproval: boolean
   changesRequested: boolean
   reviewers: Reviewer[]
+  /** The team reviews its changed paths require. Absent when none do, and on snapshots saved before this was read. */
+  teamReviews?: TeamReview[]
   /** When the signed-in viewer last submitted a review of any kind: an approval, a request for changes or comments. Missing on snapshots saved before this was read. */
   viewerReviewedAt?: string | null
   conflict: boolean
