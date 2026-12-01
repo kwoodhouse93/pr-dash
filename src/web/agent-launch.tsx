@@ -167,13 +167,13 @@ export function useAgentLaunch(): AgentLaunch {
       // unasked: it can cost money and run somewhere else. The button is a click of its
       // own, so that provider's tab is allowed to open.
       const fallback = (caught as { body?: { fallback?: unknown } }).body?.fallback
-      if (!override && (fallback === 'cursor' || fallback === 't3')) {
-        toastError(message, {
-          heading: `Could not start ${name}`,
-          onRetry: () => void launch(pr, request, fallback),
-          retryLabel: `Use ${providerLabel(fallback)} instead`,
-        })
-      }
+      const other = !override && (fallback === 'cursor' || fallback === 't3') ? fallback : null
+      // Starting again is always offered, since a failure can be brief. Another provider is offered too when one is ready.
+      toastError(message, {
+        heading: `Could not start ${name}`,
+        onRetry: () => void launch(pr, request, override),
+        alsoOffer: other ? { label: `Use ${providerLabel(other)} instead`, onClick: () => void launch(pr, request, other) } : undefined,
+      })
       return false
     } finally {
       setPending(null)
