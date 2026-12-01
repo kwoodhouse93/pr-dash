@@ -542,9 +542,9 @@ describe('agent settings and launch', () => {
     await act(async () => (document.querySelector('button') as HTMLElement).click())
     expect(document.querySelector('.error')?.textContent).toMatch(/not running/)
     expect(start).toHaveBeenCalledTimes(1)
-    const offer = toasts.toastError.mock.calls[0]?.[1] as { retryLabel: string; onRetry: () => void }
-    expect(offer.retryLabel).toBe('Use Cursor instead')
-    await act(async () => offer.onRetry())
+    const offer = toasts.toastError.mock.calls[0]?.[1] as { alsoOffer: { label: string; onClick: () => void } }
+    expect(offer.alsoOffer.label).toBe('Use Cursor instead')
+    await act(async () => offer.alsoOffer.onClick())
     expect(start).toHaveBeenLastCalledWith('acme/app#7', { kind: 'ci' }, 'cursor')
     expect(tab.location.replace).toHaveBeenCalledWith('https://cursor.com/agents/bc-1')
   })
