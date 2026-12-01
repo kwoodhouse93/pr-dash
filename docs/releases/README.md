@@ -2,6 +2,12 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 1 December 2026
+
+### Also
+
+- When an agent fails to start, the notice now has Retry, beside the choice to use another provider when one is ready.
+
 ## 30 November 2026
 
 ### A demo with invented pull requests
