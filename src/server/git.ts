@@ -240,6 +240,10 @@ async function replay(input: {
       await git(worktree, ['rebase', '--onto', input.onto, input.cutoffOid, input.branch], null)
     } catch (error) {
       await git(worktree, ['rebase', '--abort'], null).catch(() => undefined)
+      const stuck = error instanceof GitError ? /^Could not apply ([0-9a-f]{7,})/i.exec(error.message)?.[1] : null
+      if (stuck) {
+        throw new GitError(`${input.branch} conflicts with ${input.onto}: commit ${stuck.slice(0, 7)} does not apply. Resolve it on the branch and push.`)
+      }
       throw error
     }
     if (input.shouldStop?.()) throw new GitCancelled()

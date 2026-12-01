@@ -19,6 +19,7 @@ import { pathReviews, reviewBypassBlock, reviewPolicy, teamReviewsFor } from '..
 import type { Check, PullRequest } from '../src/shared/types.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { rebaseOnto, rebaseOntoTip } from '../src/server/git.ts'
+import { carriedCutoff } from '../src/server/github-pull.ts'
 import { pullRequest } from './support/pull.ts'
 
 function check(over: Partial<Check> & Pick<Check, 'name' | 'conclusion'>): Check {
@@ -778,6 +779,92 @@ describe('git rebase', { timeout: 30_000 }, () => {
       expect(git(['show', 'origin/child:file.txt'], work)).toBe('two')
       expect(git(['diff', '--name-only', 'origin/main', 'origin/parent'], work).split('\n').filter(Boolean)).toEqual(['parent.txt'])
       expect(git(['diff', '--name-only', 'origin/parent', 'origin/child'], work).split('\n').filter(Boolean)).toEqual(['child.txt'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('rebase past a squash-merged parent', { timeout: 30_000 }, () => {
+  beforeAll(() => {
+    for (const role of ['AUTHOR', 'COMMITTER']) {
+      vi.stubEnv(`GIT_${role}_NAME`, 'Test')
+      vi.stubEnv(`GIT_${role}_EMAIL`, 'test@example.com')
+    }
+  })
+  afterAll(() => vi.unstubAllEnvs())
+
+  const merged = { number: 1, state: 'MERGED', baseRef: 'main' }
+  const own = { number: 2, state: 'OPEN', baseRef: 'main' }
+
+  it('cuts at the last commit carried from a pull request merged into the same base', () => {
+    const commits = [
+      { oid: 'A1', pulls: [merged, own] },
+      { oid: 'A2', pulls: [merged, own] },
+      { oid: 'b1', pulls: [own] },
+    ]
+    expect(carriedCutoff(commits, 2, 'main')).toBe('a2')
+    expect(carriedCutoff([{ oid: 'b1', pulls: [own] }], 2, 'main')).toBeNull()
+    // Merged somewhere else, its commits are not in this base and must stay.
+    expect(carriedCutoff([{ oid: 'a1', pulls: [{ ...merged, baseRef: 'release' }, own] }], 2, 'main')).toBeNull()
+    // Its own commit under a carried one: no single cutoff keeps one and drops the other.
+    expect(
+      carriedCutoff(
+        [
+          { oid: 'b1', pulls: [own] },
+          { oid: 'a1', pulls: [merged, own] },
+        ],
+        2,
+        'main',
+      ),
+    ).toBeNull()
+  })
+
+  it('leaves the parent commits behind, where replaying them conflicts with the squash', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'pr-dash-squash-'))
+    const origin = path.join(root, 'origin.git')
+    const work = path.join(root, 'work')
+    const mirror = path.join(root, 'mirror.git')
+    try {
+      git(['init', '--bare', '-b', 'main', origin])
+      git(['clone', origin, work])
+      git(['config', 'user.email', 'test@example.com'], work)
+      git(['config', 'user.name', 'Test'], work)
+      write(work, 'file.txt', 'one\n')
+      git(['add', 'file.txt'], work)
+      git(['commit', '-m', 'trunk'], work)
+      git(['push', 'origin', 'HEAD:main'], work)
+      git(['checkout', '-b', 'parent'], work)
+      for (const text of ['two\n', 'three\n']) {
+        write(work, 'file.txt', text)
+        git(['commit', '-am', `parent ${text.trim()}`], work)
+      }
+      const parent = git(['rev-parse', 'HEAD'], work)
+      git(['checkout', '-b', 'child'], work)
+      write(work, 'child.txt', 'child\n')
+      git(['add', 'child.txt'], work)
+      git(['commit', '-m', 'child'], work)
+      const child = git(['rev-parse', 'HEAD'], work)
+      git(['push', 'origin', 'HEAD:child'], work)
+      // The parent lands as one commit, and the trunk moves on over the same lines.
+      git(['checkout', 'main'], work)
+      git(['merge', '--squash', 'parent'], work)
+      git(['commit', '-m', 'parent (#1)'], work)
+      write(work, 'file.txt', 'four\n')
+      git(['commit', '-am', 'trunk again'], work)
+      git(['push', 'origin', 'HEAD:main'], work)
+
+      await expect(rebaseOntoTip({ mirror, remote: origin, token: null, base: 'main', branch: 'child', expectedOid: child })).rejects.toThrow(
+        /child conflicts with main: commit [0-9a-f]{7} does not apply/,
+      )
+      git(['fetch', 'origin'], work)
+      expect(git(['rev-parse', 'origin/child'], work)).toBe(child)
+
+      const rebased = await rebaseOnto({ mirror, remote: origin, token: null, trunk: 'main', branch: 'child', cutoffOid: parent, expectedOid: child })
+      git(['fetch', 'origin'], work)
+      expect(git(['rev-parse', 'origin/child'], work)).toBe(rebased)
+      expect(git(['rev-list', '--count', 'origin/main..origin/child'], work)).toBe('1')
+      expect(git(['diff', '--name-only', 'origin/main', 'origin/child'], work).split('\n').filter(Boolean)).toEqual(['child.txt'])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

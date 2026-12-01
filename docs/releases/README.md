@@ -7,6 +7,7 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 ### Also
 
 - When an agent fails to start, the notice now has Retry, beside the choice to use another provider when one is ready.
+- Rebase now works on a pull request whose parent was squash-merged: only its own commits are moved onto the base. When a rebase does hit a conflict, the notice names the branch and the commit.
 
 ## 30 November 2026
 

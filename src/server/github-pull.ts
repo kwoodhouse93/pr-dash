@@ -243,3 +243,73 @@ export async function updatePullBranch(token: string, repo: string, number: numb
   if (response.status === 422 && /expected head sha/i.test(text)) return 'moved'
   throw new Error(messageFrom(text, response.status))
 }
+
+const CARRIED_QUERY = `
+  query Carried($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        baseRefName
+        commits(first: 100) {
+          totalCount
+          nodes {
+            commit {
+              oid
+              associatedPullRequests(first: 10) {
+                nodes { number state baseRefName }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`
+
+export type PullCommit = { oid: string; pulls: { number: number; state: string; baseRef: string }[] }
+
+/**
+ * The last commit a pull request still carries from one that has since merged into the same base, or
+ * null when it carries none. A branch stacked on a squash-merged pull request keeps that one's commits,
+ * and they are the ones to leave behind in a rebase. Null too when its own commits sit among them,
+ * since no single cutoff then separates the two.
+ */
+export function carriedCutoff(commits: PullCommit[], number: number, base: string): string | null {
+  const carried = commits.map((commit) => commit.pulls.some((pull) => pull.number !== number && pull.state === 'MERGED' && pull.baseRef === base))
+  const last = carried.lastIndexOf(true)
+  if (last === -1 || carried.slice(0, last).includes(false)) return null
+  return commits[last]!.oid.toLowerCase()
+}
+
+export async function fetchCarriedCutoff(token: string, repo: string, number: number): Promise<string | null> {
+  const [owner, name] = repo.split('/')
+  if (!owner || !name) return null
+  const data = await graphql<{
+    repository: {
+      pullRequest: {
+        baseRefName: string
+        commits: {
+          totalCount: number
+          nodes: Array<{
+            commit: { oid: string; associatedPullRequests: { nodes: Array<{ number: number; state: string; baseRefName: string } | null> | null } | null }
+          } | null> | null
+        }
+      } | null
+    } | null
+  }>(token, CARRIED_QUERY, { owner, name, number })
+  const pull = data.repository?.pullRequest
+  // Commits come oldest first, so the first hundred hold any carried ones; more than that is left to a plain rebase.
+  if (!pull || pull.commits.totalCount > 100) return null
+  const commits = (pull.commits.nodes ?? []).flatMap((node) =>
+    node
+      ? [
+          {
+            oid: node.commit.oid,
+            pulls: (node.commit.associatedPullRequests?.nodes ?? []).flatMap((item) =>
+              item ? [{ number: item.number, state: item.state, baseRef: item.baseRefName }] : [],
+            ),
+          },
+        ]
+      : [],
+  )
+  return carriedCutoff(commits, number, pull.baseRefName)
+}

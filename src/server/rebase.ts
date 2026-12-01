@@ -5,7 +5,7 @@ import type { DashboardDb } from './db.ts'
 import { AlreadyBased, mirrorPath, rebaseOnto, rebaseOntoTip } from './git.ts'
 import { PULL_GONE, Refused } from './errors.ts'
 import { loadGithubToken } from './github-client.ts'
-import { fetchLivePull } from './github-pull.ts'
+import { fetchCarriedCutoff, fetchLivePull } from './github-pull.ts'
 
 export class RebaseRejected extends Refused {
   constructor(message: string) {
@@ -63,14 +63,20 @@ export async function rebasePull(db: DashboardDb, key: string): Promise<Snapshot
     const onto = previous?.branch ?? item.baseRef
     try {
       if (item === root) {
-        await rebaseOntoTip({
-          mirror,
-          remote,
-          token,
-          base: item.baseRef,
-          branch: item.headRef,
-          expectedOid: current.headOid,
-        })
+        // A branch whose parent was squash-merged still carries the parent's commits, which conflict with the squash.
+        const carried = await fetchCarriedCutoff(token, item.repo, item.number).catch(() => null)
+        if (carried && carried !== current.headOid) {
+          await rebaseOnto({ mirror, remote, token, trunk: item.baseRef, branch: item.headRef, cutoffOid: carried, expectedOid: current.headOid })
+        } else {
+          await rebaseOntoTip({
+            mirror,
+            remote,
+            token,
+            base: item.baseRef,
+            branch: item.headRef,
+            expectedOid: current.headOid,
+          })
+        }
       } else {
         if (!previous) throw new RebaseRejected('The stack changed. Refresh and try again.')
         await rebaseOnto({
