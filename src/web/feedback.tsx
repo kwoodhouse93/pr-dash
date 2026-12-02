@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { PROMPT_LIMIT, type AgentRequest, type ThreadFix } from '../shared/agents.ts'
+import { PROMPT_LIMIT, type AgentRequest } from '../shared/agents.ts'
 import {
   asNote,
   asThread,
   summarizeNotes,
+  threadFix,
   threadKinds,
-  threadPermalink,
   unansweredNote,
   type FeedbackCounts,
   type FeedbackDetail,
@@ -342,6 +342,7 @@ function FeedbackDrawer({ mode, focus, targets, onClose }: { mode: ListName; foc
                 />
               ) : null}
               {notes && threadIds.length > 0 ? <p className="eyebrow">Review threads</p> : null}
+              {threadIds.length > 0 ? <FixAllThreads prKey={section.target.key} detail={section.detail} /> : null}
               {threadIds.length > 0 ? (
                 <ThreadList
                   prKey={section.target.key}
@@ -520,21 +521,33 @@ function ThreadCard({
   )
 }
 
-function threadFix(thread: FeedbackThread): ThreadFix {
-  return {
-    id: thread.id,
-    path: thread.path,
-    line: thread.line,
-    startLine: thread.startLine,
-    url: thread.url ?? threadPermalink(thread.comments),
-    outdated: thread.isOutdated,
-    diffHunk: thread.diffHunk,
-    truncated: thread.commentsTruncated,
-    comments: thread.comments.map((comment) => ({
-      author: comment.author?.login ?? null,
-      body: comment.body,
-    })),
-  }
+/** Offered once there is more than one unresolved thread: one agent works through them all. */
+function FixAllThreads({ prKey, detail }: { prKey: string; detail: FeedbackDetail }) {
+  const { launch, pending, error } = useAgentLaunch()
+  const name = useAgentName(pullKeyRepo(prKey))
+  const unresolved = detail.threads.filter((thread) => !thread.isResolved).length
+  if (unresolved < 2) return null
+  const busy = pending !== null
+  const more = detail.threadsTruncated ? '+' : ''
+  return (
+    <div className="fix-all">
+      <p>
+        {unresolved}
+        {more} unresolved threads
+      </p>
+      <button
+        type="button"
+        className="primary"
+        disabled={busy}
+        aria-busy={busy}
+        aria-label={`Fix all ${unresolved}${more} unresolved threads with ${name}`}
+        onClick={() => void launch({ key: prKey }, { kind: 'threads' })}
+      >
+        {busy ? `Starting ${name}…` : `Fix all with ${name}`}
+      </button>
+      {error ? <p className="launch-error">{error}</p> : null}
+    </div>
+  )
 }
 
 function FixWithCursor({ prKey, thread }: { prKey: string; thread: FeedbackThread }) {

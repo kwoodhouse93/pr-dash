@@ -209,6 +209,8 @@ export type AgentRequest =
   | { kind: 'ci' }
   | { kind: 'prompt'; prompt: string }
   | { kind: 'thread'; thread: ThreadFix; prompt: string | null }
+  /** Every unresolved review thread. The browser sends none: the server reads them from GitHub when the agent starts. */
+  | { kind: 'threads'; threads?: ThreadFix[] }
 
 export const PROMPT_LIMIT = 8000
 const THREAD_COMMENTS = 30
@@ -221,6 +223,7 @@ const KIND_LABEL: Record<AgentKind, string> = {
   ci: 'CI failure',
   prompt: 'Prompt',
   thread: 'Review thread',
+  threads: 'Review threads',
 }
 
 const KIND_WORK: Record<AgentKind, string> = {
@@ -228,6 +231,7 @@ const KIND_WORK: Record<AgentKind, string> = {
   ci: 'is investigating the failing checks on this pull request.',
   prompt: 'is working on this pull request.',
   thread: 'is fixing a review thread on this pull request.',
+  threads: 'is working through the unresolved review threads on this pull request.',
 }
 
 export function agentKindLabel(kind: AgentKind): string {
@@ -268,12 +272,20 @@ export function agentBlocker(pr: PullRequest, request: AgentRequest): string | n
       if (!request.thread.comments.some((comment) => comment.body.trim())) return 'That thread has nothing for an agent to fix.'
       if (request.prompt && request.prompt.length > PROMPT_LIMIT) return `Keep the prompt under ${PROMPT_LIMIT.toLocaleString('en-US')} characters.`
       return null
+    case 'threads':
+      if ((request.threads?.length ?? pr.unresolvedCount) === 0) return 'That pull request has no unresolved review threads.'
+      if (activeSession(pr, 'threads')) return 'An agent is already working through these threads.'
+      return null
   }
 }
 
 /** Text stored on the session so the Agents column can say what was asked. */
 export function sessionNote(request: AgentRequest): string | null {
   if (request.kind === 'prompt') return request.prompt.trim()
+  if (request.kind === 'threads') {
+    const count = request.threads?.length
+    return count ? `${count} unresolved thread${count === 1 ? '' : 's'}` : 'Unresolved threads'
+  }
   if (request.kind !== 'thread') return null
   const extra = request.prompt?.trim()
   const place = threadPlace(request.thread)
@@ -364,7 +376,7 @@ export function threadPlace(thread: ThreadFix): string {
 export function parseAgentRequest(body: unknown): AgentRequest | null {
   if (!body || typeof body !== 'object') return null
   const { kind, prompt, thread } = body as { kind?: unknown; prompt?: unknown; thread?: unknown }
-  if (kind === 'conflict' || kind === 'ci') return { kind }
+  if (kind === 'conflict' || kind === 'ci' || kind === 'threads') return { kind }
   if (kind === 'prompt' && typeof prompt === 'string') return { kind, prompt }
   if (kind === 'thread') {
     const parsed = parseThreadFix(thread)

@@ -1,6 +1,9 @@
 import { agentBlocker, isAgentProvider, LOCAL_ENVIRONMENT, parseAgentRequest, T3_CONNECTED_PATH } from '../../shared/agents.ts'
+import { threadFix } from '../../shared/feedback.ts'
 import { agentChecks, launchAgent } from '../agents.ts'
 import { messageOf, Refused } from '../errors.ts'
+import { loadGithubToken } from '../github-client.ts'
+import { fetchPullFeedback } from '../github-feedback.ts'
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes } from './http.ts'
@@ -8,10 +11,15 @@ import { listedPull, read, repoNamed, type Routes } from './http.ts'
 export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
   app.post('/api/pulls/agents', async (c) => {
     const body = await read<{ key: string; provider: unknown }>(c)
-    const request = parseAgentRequest(body)
-    if (!body.key || !request) throw new Refused('A pull request and an agent kind are required.')
+    const parsed = parseAgentRequest(body)
+    if (!body.key || !parsed) throw new Refused('A pull request and an agent kind are required.')
     if (body.provider != null && !isAgentProvider(body.provider)) throw new Refused('That is not an agent provider.')
     const pr = listedPull(db, body.key)
+    // Fixing every thread reads them as they stand now, not as the browser last saw them.
+    const request =
+      parsed.kind === 'threads'
+        ? { ...parsed, threads: (await fetchPullFeedback(loadGithubToken(), pr.repo, pr.number)).threads.filter((thread) => !thread.isResolved).map(threadFix) }
+        : parsed
     const blocked = agentBlocker(pr, request)
     if (blocked) throw new Refused(blocked, 409)
     const session = await launchAgent(db, pr, request, body.provider ?? null)

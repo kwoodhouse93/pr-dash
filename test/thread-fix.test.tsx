@@ -199,4 +199,27 @@ describe('fix a review thread with Cursor', () => {
     expect(opened).toEqual(['https://cursor.com/agents/bc-8'])
     expect(document.querySelector('.thread-fix')).toBeNull()
   })
+  it('offers to fix every unresolved thread once there is more than one', async () => {
+    const two = payload()
+    const first = two.detail.threads[0]!
+    two.detail.threads.push({ ...first, id: 'thread-2', path: 'src/web/table.tsx', comments: [{ ...first.comments[0]!, id: 'comment-2' }] })
+    two.detail.threads.push({ ...first, id: 'thread-3', isResolved: true })
+    vi.mocked(api.pullFeedback).mockResolvedValue(two)
+    const started: { key: string; request: AgentRequest }[] = []
+    await render(async (key, request) => {
+      started.push({ key, request })
+      return { url: 'https://cursor.com/agents/bc-7' }
+    })
+    await click(document.querySelector('.feedback-hit'))
+    expect(document.querySelector('.fix-all p')?.textContent).toBe('2 unresolved threads')
+    await click(document.querySelector('button[aria-label="Fix all 2 unresolved threads with Cursor"]'))
+    expect(started).toEqual([{ key: 'acme/app#7', request: { kind: 'threads' } }])
+    expect(opened).toEqual(['https://cursor.com/agents/bc-7'])
+  })
+
+  it('leaves a single unresolved thread to its own fix button', async () => {
+    await render(async () => ({ url: 'https://cursor.com/agents/unused' }))
+    await openThread()
+    expect(document.querySelector('.fix-all')).toBeNull()
+  })
 })

@@ -139,7 +139,8 @@ app.post('/api/pulls/agents', async (c) => {
     agentId,
     runId: `run-${agentId}`,
     kind: request.kind,
-    prompt: request.kind === 'prompt' ? request.prompt : request.kind === 'thread' ? request.thread.path : null,
+    prompt:
+      request.kind === 'prompt' ? request.prompt : request.kind === 'thread' ? request.thread.path : request.kind === 'threads' ? 'Unresolved threads' : null,
     status: 'running',
     result: null,
     branch: pr.headRef,

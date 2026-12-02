@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentRequest } from '../src/shared/agents.ts'
 import { summarize } from '../src/shared/stacks.ts'
 import type { PullRequest } from '../src/shared/types.ts'
 import type { Outline } from '../src/shared/view.ts'
@@ -71,6 +72,7 @@ describe('merge action', () => {
     options: {
       pr?: Partial<PullRequest>
       onMergeUnapproved?: (key: string) => Promise<void>
+      onStartAgent?: (key: string, request: AgentRequest) => Promise<{ url: string | null }>
     } = {},
   ) {
     const pr = { ...pull(), ...options.pr }
@@ -102,7 +104,7 @@ describe('merge action', () => {
             queueByKey={new Map()}
             holds={new Map()}
             onRerun={async () => ''}
-            onStartAgent={async () => ({ url: 'https://example.test' })}
+            onStartAgent={options.onStartAgent ?? (async () => ({ url: 'https://example.test' }))}
             onRebase={async () => {}}
             flat={new Set()}
             onToggleFlat={() => {}}
@@ -148,6 +150,29 @@ describe('merge action', () => {
     })
     return [...document.querySelectorAll<HTMLButtonElement>('button.menu-item')]
   }
+
+  it('does not offer to fix threads when none are unresolved', async () => {
+    await render(async () => {}, { pr: { unresolvedCount: 0 } })
+    expect((await openRowMenu()).some((item) => item.textContent?.includes('Fix all threads'))).toBe(false)
+  })
+
+  it('starts one agent on all the unresolved threads', async () => {
+    const started: { key: string; request: AgentRequest }[] = []
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    await render(async () => {}, {
+      pr: { unresolvedCount: 3 },
+      onStartAgent: async (key, request) => {
+        started.push({ key, request })
+        return { url: null }
+      },
+    })
+    await openRowMenu()
+    const item = document.querySelector<HTMLButtonElement>('button.menu-item[aria-label="Fix all 3 unresolved threads on #7 with Cursor"]')
+    expect(item?.textContent).toContain('3 unresolved')
+    await act(async () => item!.click())
+    expect(started).toEqual([{ key: 'acme/app#7', request: { kind: 'threads' } }])
+    vi.restoreAllMocks()
+  })
 
   it('offers to merge without approval only when that is turned on', async () => {
     await render(async () => {}, { pr: unapproved })

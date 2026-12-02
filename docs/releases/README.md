@@ -2,6 +2,16 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 2 December 2026
+
+### Fix all threads
+
+One agent can now work through every unresolved review thread on a pull request. It checks each finding, fixes the ones worth fixing, pushes back on the rest, and replies on and resolves each thread. Start it from **Fix all threads** in a row's ⋯ menu, under the agent beside **Work on this…**, or from **Fix all** at the top of the feedback drawer when a pull request has more than one unresolved thread.
+
+![Fix all threads in a row's menu](media/2026-12-02/fix-all-menu.png)
+
+![Fix all at the top of the feedback drawer](media/2026-12-02/fix-all-drawer.png)
+
 ## 1 December 2026
 
 ### Also

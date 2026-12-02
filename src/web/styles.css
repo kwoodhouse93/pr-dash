@@ -1862,6 +1862,20 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 }
 .feedback-section + .feedback-section { margin-top: 22px; }
 .feedback-section h3 { margin: 0 0 10px; font-size: 15px; font-weight: 650; }
+.fix-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-raised);
+}
+.fix-all > p { margin: 0; flex: 1; color: var(--muted); font-size: 14px; }
+.fix-all .primary { padding: 6px 12px; font-size: 14px; border-radius: 8px; }
+.fix-all .launch-error { flex: 1 0 100%; margin: 0; }
 .thread-card {
   border: 1px solid var(--line);
   border-radius: 10px;

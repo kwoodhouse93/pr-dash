@@ -82,6 +82,7 @@ function RowMenuBody(props: RowMenuProps) {
   const name = useAgentName(pr?.repo ?? props.prs[0]?.repo ?? null)
   const promptTargets = props.prs.length ? props.prs : pr ? [pr] : []
   const failing = props.prs.filter((item) => failingChecks(item).length > 0)
+  const unresolved = props.prs.filter((item) => item.unresolvedCount > 0)
   const copyTargets = downstackTargets(props.parents, props.primaryKey, prByKey, props.prs)
   const stack = props.stackKeys.length > 1 ? stackTargets(props.stackKeys, props.parents, prByKey) : []
   const chases = [
@@ -195,6 +196,33 @@ function RowMenuBody(props: RowMenuProps) {
             />
           </>
         ) : null}
+        {unresolved.map((item) => {
+          const request: AgentRequest = { kind: 'threads' }
+          const running = activeSession(item, 'threads')
+          const starting = agents.pending === launchTag(item.key, request)
+          const count = `${item.unresolvedCount}${item.threadsTruncated ? '+' : ''}`
+          return (
+            <MenuItem
+              key={`threads:${item.key}`}
+              icon="unresolved"
+              label={starting ? `Starting ${name}…` : running ? `${providerLabel(running.provider)} is fixing threads` : 'Fix all threads'}
+              name={
+                starting
+                  ? `Starting ${name}…`
+                  : running
+                    ? `${providerLabel(running.provider)} is fixing threads on #${item.number}`
+                    : `Fix all ${count} unresolved threads on #${item.number} with ${name}`
+              }
+              right={single ? `${count} unresolved` : `#${item.number} · ${count}`}
+              disabled={running !== null || agents.pending !== null}
+              onClick={() => {
+                void agents.launch(item, request).then((opened) => {
+                  if (opened) close()
+                })
+              }}
+            />
+          )
+        })}
         {failing.map((item) => {
           const request: AgentRequest = { kind: 'ci' }
           const running = activeSession(item, 'ci')

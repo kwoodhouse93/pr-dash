@@ -297,6 +297,36 @@ describe('agent shortcuts', () => {
     expect(sessionNote({ kind: 'thread', thread: thread(), prompt: '  Keep the public name.  ' })).toBe('src/web/queue.tsx:12-18\n\nKeep the public name.')
   })
 
+  it('asks one agent to work through every unresolved thread', () => {
+    expect(parseAgentRequest({ kind: 'threads', threads: [thread()] })).toEqual({ kind: 'threads' })
+
+    expect(agentBlocker(pull({ unresolvedCount: 0 }), { kind: 'threads' })).toMatch(/no unresolved review threads/)
+    expect(agentBlocker(pull({ unresolvedCount: 2 }), { kind: 'threads' })).toBeNull()
+    // Threads read just now win over the count the list last saw.
+    expect(agentBlocker(pull({ unresolvedCount: 2 }), { kind: 'threads', threads: [] })).toMatch(/no unresolved review threads/)
+    expect(agentBlocker(pull({ unresolvedCount: 0 }), { kind: 'threads', threads: [thread()] })).toBeNull()
+    expect(agentBlocker(pull({ unresolvedCount: 2, agentSessions: [session({ kind: 'threads' })] }), { kind: 'threads' })).toMatch(/already working through/)
+    expect(agentBlocker(pull({ unresolvedCount: 2, agentSessions: [session({ kind: 'thread' })] }), { kind: 'threads' })).toBeNull()
+
+    const second = thread({ id: 'PRRT_second', path: 'src/server/db.ts', line: 4, startLine: null, outdated: false, diffHunk: 'z'.repeat(5_000) })
+    const task = agentTask(pull(), { kind: 'threads', threads: [thread(), second] })
+    expect(task.name).toBe('Fix #1 review threads (2)')
+    expect(task.prompt).toContain('Address every unresolved review thread on pull request #1. There are 2, listed below.')
+    expect(task.prompt).toContain('Pushing back is a valid outcome.')
+    expect(task.prompt).toContain('Reply on each review thread itself')
+    expect(task.prompt).toContain('-f id=<thread id>')
+    expect(task.prompt).toContain('Thread 1 (node ID PRRT_kwDOabc123):\n- src/web/queue.tsx:12-18 (outdated)')
+    expect(task.prompt).toContain('Thread 2 (node ID PRRT_second):\n- src/server/db.ts:4')
+    expect(task.prompt).toContain('ada:\nPlease rename this.')
+    // Each diff is cut down so many threads still fit.
+    expect(task.prompt).not.toContain('z'.repeat(3_001))
+    expect(task.prompt).toContain('Part of this thread was left out.')
+    expect(task.prompt).toContain('Do not create a separate pull request.')
+
+    expect(sessionNote({ kind: 'threads', threads: [thread(), second] })).toBe('2 unresolved threads')
+    expect(sessionNote({ kind: 'threads' })).toBe('Unresolved threads')
+  })
+
   it('shortens a huge review thread before the agent sees it', () => {
     const parsed = parseAgentRequest({
       kind: 'thread',

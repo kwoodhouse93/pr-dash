@@ -1,3 +1,4 @@
+import type { ThreadFix } from './agents.ts'
 import type { PullRequest } from './types.ts'
 
 type Comment = {
@@ -279,4 +280,22 @@ export function quoteReply(note: { authorLogin: string | null; body: string; url
   const mention = note.authorLogin ? `@${note.authorLogin}` : ''
   const head = [mention, note.url ?? ''].filter((part) => part.length > 0).join('\n')
   return [head, quoted, text].filter((part) => part.length > 0).join('\n\n')
+}
+
+/** A review thread trimmed to what an agent needs in order to fix it. */
+export function threadFix(thread: FeedbackThread): ThreadFix {
+  return {
+    id: thread.id,
+    path: thread.path,
+    line: thread.line,
+    startLine: thread.startLine,
+    url: thread.url ?? threadPermalink(thread.comments),
+    outdated: thread.isOutdated,
+    diffHunk: thread.diffHunk,
+    truncated: thread.commentsTruncated,
+    comments: thread.comments.map((comment) => ({
+      author: comment.author?.login ?? null,
+      body: comment.body,
+    })),
+  }
 }
