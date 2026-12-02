@@ -14,9 +14,11 @@ One agent can now work through every unresolved review thread on a pull request.
 
 ### Fix all threads in a stack
 
-One agent can now work through every unresolved review thread across a stack. It reads the whole stack first, so it can reply that a finding is already handled by a pull request higher up, or push back on a change that would fight where the stack is going. It fixes each finding on the branch it belongs to, restacks the branches above, and replies on and resolves each thread. Start it from **Fix all threads in stack** in a stack row's ⋯ menu.
+One agent can now work through every unresolved review thread across a stack. It reads the whole stack first, so it can reply that a finding is already handled by a pull request higher up, or push back on a change that would fight where the stack is going. It fixes each finding on the branch it belongs to, restacks the branches above, and replies on and resolves each thread. Start it from **Fix all threads in stack** in a stack row's ⋯ menu. When more than one pull request on a row has unresolved threads, **Fix all threads on a pull request…** beside it opens a list to choose one from.
 
 ![Fix all threads in stack in a stack row's menu](media/2026-12-02/fix-stack-threads-menu.png)
+
+![Choosing a pull request to fix all its threads](media/2026-12-02/fix-threads-picker.png)
 
 ## 1 December 2026
 

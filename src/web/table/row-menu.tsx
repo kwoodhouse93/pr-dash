@@ -67,7 +67,7 @@ export function RowMenu(props: RowMenuProps) {
 }
 
 function RowMenuBody(props: RowMenuProps) {
-  const [view, setView] = useState<'menu' | 'initiative' | 'prompt' | 'issue'>('menu')
+  const [view, setView] = useState<'menu' | 'initiative' | 'prompt' | 'issue' | 'threads'>('menu')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -92,6 +92,8 @@ function RowMenuBody(props: RowMenuProps) {
     ...(stack.length > 1 ? [{ label: 'Copy review chase for stack', scope: 'stack', prs: stack }] : []),
   ]
   const back = () => setView('menu')
+  // The head says which row this is, so the lines under it need not repeat it.
+  const single = pr && !props.defaultWholeStack ? pr : null
 
   if (view === 'initiative') {
     return (
@@ -110,12 +112,51 @@ function RowMenuBody(props: RowMenuProps) {
   if (view === 'prompt') {
     return <AgentPromptForm prs={promptTargets} initialKey={props.primaryKey} text={prompt} onText={setPrompt} onStarted={close} onBack={back} />
   }
+  /** Starts one agent on every unresolved thread of one pull request. In the picker each line names its pull request. */
+  const fixThreads = (item: PullRequest, picker: boolean) => {
+    const request: AgentRequest = { kind: 'threads' }
+    const running = activeSession(item, 'threads')
+    const starting = agents.pending === launchTag(item.key, request)
+    const count = `${item.unresolvedCount}${item.threadsTruncated ? '+' : ''}`
+    const idle = picker ? `#${item.number} ${item.title}` : 'Fix all threads'
+    return (
+      <MenuItem
+        key={`threads:${item.key}`}
+        icon="unresolved"
+        label={starting ? `Starting ${name}…` : running ? `${providerLabel(running.provider)} is fixing threads${picker ? ` on #${item.number}` : ''}` : idle}
+        name={
+          starting
+            ? `Starting ${name}…`
+            : running
+              ? `${providerLabel(running.provider)} is fixing threads on #${item.number}`
+              : `Fix all ${count} unresolved thread${count === '1' ? '' : 's'} on #${item.number} with ${name}`
+        }
+        right={picker || single ? `${count} unresolved` : `#${item.number} · ${count}`}
+        disabled={running !== null || agents.pending !== null}
+        onClick={() => {
+          void agents.launch(item, request).then((opened) => {
+            if (opened) close()
+          })
+        }}
+      />
+    )
+  }
+
+  if (view === 'threads') {
+    return (
+      <>
+        <PopHead title="Fix all threads on a pull request" sub={`Choose one for ${name} to work through`} onBack={back} />
+        <PopBody list>
+          {unresolved.map((item) => fixThreads(item, true))}
+          {agents.error ? <p className="launch-error">{agents.error}</p> : null}
+        </PopBody>
+      </>
+    )
+  }
   if (view === 'issue') {
     return <LinkIssueForm prs={promptTargets} initialKey={props.primaryKey} onLink={onLinkIssue} onBack={back} />
   }
 
-  // The head says which row this is, so the lines under it need not repeat it.
-  const single = pr && !props.defaultWholeStack ? pr : null
   const depth = props.stackKeys.length
   const place = single && depth > 1 ? `${depth - props.stackKeys.indexOf(single.key)} of ${depth} in stack` : null
   const title = single ? `#${single.number} · ${single.title}` : `Stack of ${depth}`
@@ -198,33 +239,6 @@ function RowMenuBody(props: RowMenuProps) {
             />
           </>
         ) : null}
-        {unresolved.map((item) => {
-          const request: AgentRequest = { kind: 'threads' }
-          const running = activeSession(item, 'threads')
-          const starting = agents.pending === launchTag(item.key, request)
-          const count = `${item.unresolvedCount}${item.threadsTruncated ? '+' : ''}`
-          return (
-            <MenuItem
-              key={`threads:${item.key}`}
-              icon="unresolved"
-              label={starting ? `Starting ${name}…` : running ? `${providerLabel(running.provider)} is fixing threads` : 'Fix all threads'}
-              name={
-                starting
-                  ? `Starting ${name}…`
-                  : running
-                    ? `${providerLabel(running.provider)} is fixing threads on #${item.number}`
-                    : `Fix all ${count} unresolved threads on #${item.number} with ${name}`
-              }
-              right={single ? `${count} unresolved` : `#${item.number} · ${count}`}
-              disabled={running !== null || agents.pending !== null}
-              onClick={() => {
-                void agents.launch(item, request).then((opened) => {
-                  if (opened) close()
-                })
-              }}
-            />
-          )
-        })}
         {stackThreads
           ? (() => {
               // One agent for the whole stack. It runs on the bottom pull request, so a stack has one at a time.
@@ -254,6 +268,17 @@ function RowMenuBody(props: RowMenuProps) {
               )
             })()
           : null}
+        {unresolved.length === 1 ? fixThreads(unresolved[0]!, false) : null}
+        {unresolved.length > 1 ? (
+          <MenuItem
+            icon="unresolved"
+            label="Fix all threads on a pull request…"
+            name={`Fix all threads on a pull request with ${name}…`}
+            right={`${unresolved.length} with threads`}
+            opens
+            onClick={() => setView('threads')}
+          />
+        ) : null}
         {failing.map((item) => {
           const request: AgentRequest = { kind: 'ci' }
           const running = activeSession(item, 'ci')
