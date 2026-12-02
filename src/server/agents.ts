@@ -1,5 +1,5 @@
 import { AGENT_PROVIDERS, environmentFor, providerFor, type AgentRequest, type AgentChecks, type T3Environment } from '../shared/agents.ts'
-import { buildStacks, restackChain, stackOf } from '../shared/stacks.ts'
+import { buildStacks, downstackKeys, restackChain, type Stack, stackOf } from '../shared/stacks.ts'
 import type { AgentProviderId, AgentSession, PullRequest } from '../shared/types.ts'
 import { AgentUnavailable, type AgentProvider } from './agent-provider.ts'
 import { agentTask } from './agent-tasks.ts'
@@ -59,10 +59,19 @@ export async function launchAgent(db: DashboardDb, pr: PullRequest, request: Age
 
 /** Every open pull request stacked above this one on its own list, each after the one it is based on. */
 function upstackOf(db: DashboardDb, pr: PullRequest): PullRequest[] {
+  return chainFrom(db, pr, () => pr.key)?.slice(1) ?? []
+}
+
+/** Every open pull request in this one's stack, from the bottom up, each after the one it is based on. */
+export function wholeStackOf(db: DashboardDb, pr: PullRequest): PullRequest[] {
+  return chainFrom(db, pr, (stack) => downstackKeys(stack.parents, pr.key).at(-1) ?? pr.key) ?? [pr]
+}
+
+function chainFrom(db: DashboardDb, pr: PullRequest, start: (stack: Stack) => string): PullRequest[] | null {
   const snap = db.snapshot()
   const list = [snap.pullRequests, snap.reviewPullRequests].find((prs) => prs.some((item) => item.key === pr.key))
   const stack = list ? stackOf(buildStacks(list), pr.key) : null
-  return (stack ? restackChain(stack, pr.key) : null)?.slice(1) ?? []
+  return stack ? restackChain(stack, start(stack)) : null
 }
 
 async function readyOtherThan(id: AgentProviderId): Promise<AgentProviderId | null> {

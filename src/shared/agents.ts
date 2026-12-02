@@ -211,6 +211,14 @@ export type AgentRequest =
   | { kind: 'thread'; thread: ThreadFix; prompt: string | null }
   /** Every unresolved review thread. The browser sends none: the server reads them from GitHub when the agent starts. */
   | { kind: 'threads'; threads?: ThreadFix[] }
+  /**
+   * Every unresolved review thread across the stack, sent for its bottom pull request.
+   * The browser sends none: the server reads the stack and its threads when the agent starts.
+   */
+  | { kind: 'stack-threads'; stack?: StackThreads[] }
+
+/** One pull request of a stack, bottom first, with its unresolved threads. */
+export type StackThreads = { pr: PullRequest; threads: ThreadFix[] }
 
 export const PROMPT_LIMIT = 8000
 const THREAD_COMMENTS = 30
@@ -224,6 +232,7 @@ const KIND_LABEL: Record<AgentKind, string> = {
   prompt: 'Prompt',
   thread: 'Review thread',
   threads: 'Review threads',
+  'stack-threads': 'Stack review threads',
 }
 
 const KIND_WORK: Record<AgentKind, string> = {
@@ -232,6 +241,7 @@ const KIND_WORK: Record<AgentKind, string> = {
   prompt: 'is working on this pull request.',
   thread: 'is fixing a review thread on this pull request.',
   threads: 'is working through the unresolved review threads on this pull request.',
+  'stack-threads': 'is working through the unresolved review threads across this stack.',
 }
 
 export function agentKindLabel(kind: AgentKind): string {
@@ -276,6 +286,11 @@ export function agentBlocker(pr: PullRequest, request: AgentRequest): string | n
       if ((request.threads?.length ?? pr.unresolvedCount) === 0) return 'That pull request has no unresolved review threads.'
       if (activeSession(pr, 'threads')) return 'An agent is already working through these threads.'
       return null
+    case 'stack-threads':
+      if (request.stack && request.stack.length < 2) return 'That pull request is not part of a stack.'
+      if (request.stack && !request.stack.some((item) => item.threads.length)) return 'That stack has no unresolved review threads.'
+      if (activeSession(pr, 'stack-threads')) return 'An agent is already working through the threads on this stack.'
+      return null
   }
 }
 
@@ -285,6 +300,11 @@ export function sessionNote(request: AgentRequest): string | null {
   if (request.kind === 'threads') {
     const count = request.threads?.length
     return count ? `${count} unresolved thread${count === 1 ? '' : 's'}` : 'Unresolved threads'
+  }
+  if (request.kind === 'stack-threads') {
+    if (!request.stack) return 'Unresolved threads across the stack'
+    const count = request.stack.reduce((sum, item) => sum + item.threads.length, 0)
+    return `${count} unresolved thread${count === 1 ? '' : 's'} across ${request.stack.length} pull requests`
   }
   if (request.kind !== 'thread') return null
   const extra = request.prompt?.trim()
@@ -376,7 +396,7 @@ export function threadPlace(thread: ThreadFix): string {
 export function parseAgentRequest(body: unknown): AgentRequest | null {
   if (!body || typeof body !== 'object') return null
   const { kind, prompt, thread } = body as { kind?: unknown; prompt?: unknown; thread?: unknown }
-  if (kind === 'conflict' || kind === 'ci' || kind === 'threads') return { kind }
+  if (kind === 'conflict' || kind === 'ci' || kind === 'threads' || kind === 'stack-threads') return { kind }
   if (kind === 'prompt' && typeof prompt === 'string') return { kind, prompt }
   if (kind === 'thread') {
     const parsed = parseThreadFix(thread)

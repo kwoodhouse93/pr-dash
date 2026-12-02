@@ -219,7 +219,7 @@ function minePulls(): PullRequest[] {
       review: null,
       reviewers: [approval('grace', 4)],
       issues: [ISSUES.guest],
-      over: { initiativeIds: [LAUNCH] },
+      over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 1 },
     }),
     pull({
       repo: 'web',
@@ -233,7 +233,7 @@ function minePulls(): PullRequest[] {
       ci: 'running',
       review: null,
       issues: [ISSUES.guest],
-      over: { initiativeIds: [LAUNCH] },
+      over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 2 },
     }),
     pull({
       repo: 'web',

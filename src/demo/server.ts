@@ -3,7 +3,7 @@ import path from 'node:path'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
-import { parseAgentRequest } from '../shared/agents.ts'
+import { parseAgentRequest, sessionNote } from '../shared/agents.ts'
 import type { MergeEntry } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
@@ -140,7 +140,13 @@ app.post('/api/pulls/agents', async (c) => {
     runId: `run-${agentId}`,
     kind: request.kind,
     prompt:
-      request.kind === 'prompt' ? request.prompt : request.kind === 'thread' ? request.thread.path : request.kind === 'threads' ? 'Unresolved threads' : null,
+      request.kind === 'prompt'
+        ? request.prompt
+        : request.kind === 'thread'
+          ? request.thread.path
+          : request.kind === 'threads' || request.kind === 'stack-threads'
+            ? sessionNote(request)
+            : null,
     status: 'running',
     result: null,
     branch: pr.headRef,

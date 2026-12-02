@@ -1,6 +1,7 @@
 import { agentBlocker, isAgentProvider, LOCAL_ENVIRONMENT, parseAgentRequest, T3_CONNECTED_PATH } from '../../shared/agents.ts'
 import { threadFix } from '../../shared/feedback.ts'
-import { agentChecks, launchAgent } from '../agents.ts'
+import type { PullRequest } from '../../shared/types.ts'
+import { agentChecks, launchAgent, wholeStackOf } from '../agents.ts'
 import { messageOf, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
 import { fetchPullFeedback } from '../github-feedback.ts'
@@ -14,12 +15,19 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
     const parsed = parseAgentRequest(body)
     if (!body.key || !parsed) throw new Refused('A pull request and an agent kind are required.')
     if (body.provider != null && !isAgentProvider(body.provider)) throw new Refused('That is not an agent provider.')
-    const pr = listedPull(db, body.key)
+    const listed = listedPull(db, body.key)
+    // A stack's agent belongs to its bottom pull request, so only one runs on a stack at a time.
+    const stack = parsed.kind === 'stack-threads' ? wholeStackOf(db, listed) : null
+    const pr = stack?.[0] ?? listed
     // Fixing every thread reads them as they stand now, not as the browser last saw them.
+    const unresolved = async (item: PullRequest) =>
+      (await fetchPullFeedback(loadGithubToken(), item.repo, item.number)).threads.filter((thread) => !thread.isResolved).map(threadFix)
     const request =
       parsed.kind === 'threads'
-        ? { ...parsed, threads: (await fetchPullFeedback(loadGithubToken(), pr.repo, pr.number)).threads.filter((thread) => !thread.isResolved).map(threadFix) }
-        : parsed
+        ? { ...parsed, threads: await unresolved(pr) }
+        : parsed.kind === 'stack-threads' && stack
+          ? { ...parsed, stack: await Promise.all(stack.map(async (item) => ({ pr: item, threads: await unresolved(item) }))) }
+          : parsed
     const blocked = agentBlocker(pr, request)
     if (blocked) throw new Refused(blocked, 409)
     const session = await launchAgent(db, pr, request, body.provider ?? null)

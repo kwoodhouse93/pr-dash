@@ -327,6 +327,52 @@ describe('agent shortcuts', () => {
     expect(sessionNote({ kind: 'threads' })).toBe('Unresolved threads')
   })
 
+  it('asks one agent to work through the threads across a stack, judged against the whole of it', () => {
+    expect(parseAgentRequest({ kind: 'stack-threads', stack: [] })).toEqual({ kind: 'stack-threads' })
+
+    const bottom = pull({
+      headRef: 'one',
+      baseRef: 'main',
+      linearIssues: [{ identifier: 'ENG-1', title: 'Queue', url: null, projectId: null, projectName: null }],
+    })
+    const top = pull({
+      key: 'acme/app#2',
+      number: 2,
+      title: 'Two',
+      url: 'https://github.com/acme/app/pull/2',
+      headRef: 'two',
+      baseRef: 'one',
+      linearIssues: bottom.linearIssues,
+    })
+    const second = thread({ id: 'PRRT_second', path: 'src/server/db.ts', line: 4, startLine: null })
+    const stack = [
+      { pr: bottom, threads: [thread()] },
+      { pr: top, threads: [second] },
+    ]
+
+    expect(agentBlocker(bottom, { kind: 'stack-threads' })).toBeNull()
+    expect(agentBlocker(bottom, { kind: 'stack-threads', stack: [{ pr: bottom, threads: [thread()] }] })).toMatch(/not part of a stack/)
+    expect(agentBlocker(bottom, { kind: 'stack-threads', stack: stack.map((item) => ({ ...item, threads: [] })) })).toMatch(/no unresolved review threads/)
+    expect(agentBlocker(bottom, { kind: 'stack-threads', stack })).toBeNull()
+    expect(agentBlocker(pull({ agentSessions: [session({ kind: 'stack-threads' })] }), { kind: 'stack-threads', stack })).toMatch(/already working through/)
+
+    const task = agentTask(bottom, { kind: 'stack-threads', stack })
+    expect(task.name).toBe("Fix review threads across #1's stack (2)")
+    expect(task.prompt).toContain('across a stack of 2 pull requests. There are 2')
+    expect(task.prompt).toContain('Already handled higher up')
+    expect(task.prompt).toContain('Against the intent')
+    expect(task.prompt).toContain('- #1: One (head branch one, based on main) https://github.com/acme/app/pull/1\n- #2: Two (head branch two, based on one)')
+    expect(task.prompt).toContain('## #1: One\n\nThread 1 on #1 (node ID PRRT_kwDOabc123):')
+    expect(task.prompt).toContain('## #2: Two\n\nThread 2 on #2 (node ID PRRT_second):\n- src/server/db.ts:4')
+    expect(task.prompt).toContain('--force-with-lease')
+    expect(task.prompt).toContain('You start on the bottom branch, one.')
+    // An issue both pull requests link is listed once.
+    expect(task.prompt.match(/- ENG-1: Queue/g)).toHaveLength(1)
+
+    expect(sessionNote({ kind: 'stack-threads', stack })).toBe('2 unresolved threads across 2 pull requests')
+    expect(sessionNote({ kind: 'stack-threads' })).toBe('Unresolved threads across the stack')
+  })
+
   it('shortens a huge review thread before the agent sees it', () => {
     const parsed = parseAgentRequest({
       kind: 'thread',

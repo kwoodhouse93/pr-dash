@@ -138,7 +138,7 @@ export type PullRequest = {
 
 export type AgentSessionStatus = 'creating' | 'running' | 'waiting' | 'finished' | 'failed' | 'cancelled' | 'expired'
 
-export type AgentKind = 'conflict' | 'ci' | 'prompt' | 'thread' | 'threads'
+export type AgentKind = 'conflict' | 'ci' | 'prompt' | 'thread' | 'threads' | 'stack-threads'
 
 /** Where an agent runs. Each has a provider on the server. */
 export type AgentProviderId = 'cursor' | 't3'

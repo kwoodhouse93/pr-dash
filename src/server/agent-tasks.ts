@@ -1,5 +1,5 @@
-import { failingChecks, threadPlace, type AgentRequest, type ThreadFix } from '../shared/agents.ts'
-import type { PullRequest } from '../shared/types.ts'
+import { failingChecks, threadPlace, type AgentRequest, type StackThreads, type ThreadFix } from '../shared/agents.ts'
+import type { LinearIssue, PullRequest } from '../shared/types.ts'
 
 export type AgentTask = { name: string; prompt: string }
 
@@ -57,6 +57,14 @@ export function agentTask(pr: PullRequest, request: AgentRequest, upstack: PullR
       return {
         name: `Fix #${pr.number} review threads (${threads.length})`,
         prompt: threadsPrompt(pr, threads),
+      }
+    }
+    case 'stack-threads': {
+      const stack = request.stack ?? []
+      const count = stack.reduce((sum, item) => sum + item.threads.length, 0)
+      return {
+        name: `Fix review threads across #${pr.number}'s stack (${count})`,
+        prompt: stackThreadsPrompt(pr, stack),
       }
     }
   }
@@ -123,6 +131,57 @@ function threadsPrompt(pr: PullRequest, threads: ThreadFix[]): string {
   return lines.join('\n')
 }
 
+function stackThreadsPrompt(bottom: PullRequest, stack: StackThreads[]): string {
+  const count = stack.reduce((sum, item) => sum + item.threads.length, 0)
+  const lines = [
+    `Address every unresolved review thread across a stack of ${stack.length} pull requests. There ${count === 1 ? 'is 1' : `are ${count}`}, listed below under the pull request each is on.`,
+    '',
+    'Understand the stack before you touch a thread. Read the description and diff of each pull request, from the bottom up, and work out what the stack as a whole is for and where it is heading.',
+    `\`gh pr view <number> --repo ${bottom.repo}\` and \`gh pr diff <number> --repo ${bottom.repo}\` print them.`,
+    '',
+    'Then take each thread on its own merits, judged against the whole stack, not only the pull request it sits on.',
+    ...JUDGE_FINDING,
+    'Two outcomes only the stack shows:',
+    '- Already handled higher up: a pull request above it fixes the problem, or removes or replaces the code. Do not fix it again. Reply naming the pull request that handles it, and resolve the thread.',
+    '- Against the intent: the change would undo or fight what a later pull request does. Push back and say why, naming that pull request.',
+    'Where a finding is the same problem in more than one pull request, fix it once, in the lowest one it belongs to.',
+    '',
+    'Fix the findings that hold up on the branch of the pull request they belong to. Related threads on one branch can share a commit. Run the relevant checks.',
+    'Work from the bottom of the stack up. After changing a branch, rebase each branch stacked above it onto its updated tip, in the order listed, so each carries only its own commits, and resolve any conflict on the way.',
+    'Push each branch you changed or rebased with `--force-with-lease`. Do not change the base branch of any pull request, and do not merge or close one.',
+    'If a branch cannot be restacked cleanly, stop there, leave it and the branches above it as they are, and say which ones are left.',
+    'If a request is ambiguous, or a correct fix is not clear, leave that one alone and explain what is unclear on its thread.',
+    '',
+    'Reply on each review thread itself, not as a general pull request comment.',
+    ...REPLY_AND_RESOLVE,
+    '',
+    'With the GitHub CLI, using the node ID given for each thread:',
+    ...ghThreadCommands('<thread id>'),
+    '',
+    'End with a short summary: for each thread, whether you fixed it, found it handled elsewhere in the stack, pushed back, or left it for the reviewer, and which branches you pushed.',
+    '',
+    'The stack, from the bottom up:',
+    ...stack.map(({ pr }) => `- #${pr.number}: ${pr.title} (head branch ${pr.headRef}, based on ${pr.baseRef}) ${pr.url}`),
+  ]
+  let index = 0
+  for (const { pr, threads } of stack) {
+    if (!threads.length) continue
+    lines.push('', `## #${pr.number}: ${pr.title}`)
+    for (const thread of threads) {
+      index += 1
+      lines.push('', `Thread ${index} on #${pr.number}${thread.id ? ` (node ID ${thread.id})` : ''}:`, ...threadDetail(thread, THREAD_HUNK_EACH))
+    }
+  }
+  const issues = [...new Map(stack.flatMap(({ pr }) => pr.linearIssues).map((issue) => [issue.identifier, issue])).values()]
+  if (issues.length) lines.push('', 'Linked issues:', ...issues.map(issueLine))
+  lines.push(
+    '',
+    `You start on the bottom branch, ${bottom.headRef}. Check out each other branch from origin as you reach it, and push it to its own head branch.`,
+    'Work on the existing head branches named above and push only to them. Do not create a separate pull request.',
+  )
+  return lines.join('\n')
+}
+
 /** A diff hunk can be long. With many threads, each keeps less of it: the agent can read the code itself. */
 const THREAD_HUNK_ALONE = Number.POSITIVE_INFINITY
 const THREAD_HUNK_EACH = 3000
@@ -166,7 +225,7 @@ function restack(pr: PullRequest, upstack: PullRequest[]): string[] {
 }
 
 function context(pr: PullRequest, upstack: PullRequest[] = []): string[] {
-  const issues = pr.linearIssues.map((issue) => `- ${issue.identifier}${issue.title ? `: ${issue.title}` : ''}${issue.url ? ` (${issue.url})` : ''}`)
+  const issues = pr.linearIssues.map(issueLine)
   return [
     'Pull request:',
     `- #${pr.number} in ${pr.repo}: ${pr.title}`,
@@ -179,6 +238,10 @@ function context(pr: PullRequest, upstack: PullRequest[] = []): string[] {
       : `Work on the pull request's existing head branch (${pr.headRef}) and push any commits there.`,
     'Do not create a separate pull request.',
   ]
+}
+
+function issueLine(issue: LinearIssue): string {
+  return `- ${issue.identifier}${issue.title ? `: ${issue.title}` : ''}${issue.url ? ` (${issue.url})` : ''}`
 }
 
 function headline(prompt: string): string {

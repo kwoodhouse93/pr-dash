@@ -68,6 +68,7 @@ describe('copy pull request ids', () => {
   let root: Root | null = null
   const writeText = vi.fn(async (_text: string) => {})
   const toggled: string[] = []
+  const started: { key: string; kind: string }[] = []
 
   afterEach(() => {
     act(() => root?.unmount())
@@ -114,7 +115,10 @@ describe('copy pull request ids', () => {
             queueByKey={new Map()}
             holds={new Map()}
             onRerun={async () => ''}
-            onStartAgent={async () => ({ url: 'https://example.test' })}
+            onStartAgent={async (key, request) => {
+              started.push({ key, kind: request.kind })
+              return { url: null }
+            }}
             onRebase={async () => {}}
             flat={new Set()}
             onToggleFlat={() => {}}
@@ -297,6 +301,28 @@ describe('copy pull request ids', () => {
     await click(rowFor(1236).querySelector('button.row-menu'))
     await click(menuItem('Copy review chase for #1236'))
     expect(writeText.mock.calls.at(-1)?.[0]).toContain('👀 Still looking for review - #1236 Change 1236')
+  })
+
+  it('starts one agent on the unresolved threads across the stack, from its bottom pull request', async () => {
+    const top = { ...pull(1236), unresolvedCount: 2 }
+    const bottom = { ...pull(1234), unresolvedCount: 1, headRef: 'branch-1234' }
+    top.baseRef = 'branch-1234'
+    started.length = 0
+
+    await render([top, bottom], true)
+    await click(rowFor(1236).querySelector('button.row-menu'))
+    await click(menuItem('Fix all 3 unresolved threads across the stack of 2 with Cursor'))
+    expect(started).toEqual([{ key: bottom.key, kind: 'stack-threads' }])
+
+    await render(
+      [
+        { ...top, unresolvedCount: 0 },
+        { ...bottom, unresolvedCount: 0 },
+      ],
+      true,
+    )
+    await click(rowFor(1236).querySelector('button.row-menu'))
+    expect([...document.querySelectorAll('button.menu-item')].some((item) => item.textContent?.includes('threads in stack'))).toBe(false)
   })
 
   it('reports a clipboard failure', async () => {

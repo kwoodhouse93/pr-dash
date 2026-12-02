@@ -85,6 +85,8 @@ function RowMenuBody(props: RowMenuProps) {
   const unresolved = props.prs.filter((item) => item.unresolvedCount > 0)
   const copyTargets = downstackTargets(props.parents, props.primaryKey, prByKey, props.prs)
   const stack = props.stackKeys.length > 1 ? stackTargets(props.stackKeys, props.parents, prByKey) : []
+  const stackUnresolved = stack.reduce((sum, item) => sum + item.unresolvedCount, 0)
+  const stackThreads = stack.length > 1 && stackUnresolved > 0 ? { bottom: stack[0]!, request: { kind: 'stack-threads' } as AgentRequest } : null
   const chases = [
     ...(pr && !props.defaultWholeStack ? [{ label: `Copy review chase for #${pr.number}`, scope: 'this PR', prs: [pr] }] : []),
     ...(stack.length > 1 ? [{ label: 'Copy review chase for stack', scope: 'stack', prs: stack }] : []),
@@ -223,6 +225,35 @@ function RowMenuBody(props: RowMenuProps) {
             />
           )
         })}
+        {stackThreads
+          ? (() => {
+              // One agent for the whole stack. It runs on the bottom pull request, so a stack has one at a time.
+              const { bottom, request } = stackThreads
+              const running = activeSession(bottom, 'stack-threads')
+              const starting = agents.pending === launchTag(bottom.key, request)
+              const count = `${stackUnresolved}${stack.some((item) => item.threadsTruncated) ? '+' : ''}`
+              return (
+                <MenuItem
+                  icon="unresolved"
+                  label={starting ? `Starting ${name}…` : running ? `${providerLabel(running.provider)} is fixing stack threads` : 'Fix all threads in stack'}
+                  name={
+                    starting
+                      ? `Starting ${name}…`
+                      : running
+                        ? `${providerLabel(running.provider)} is fixing threads across the stack`
+                        : `Fix all ${count} unresolved threads across the stack of ${stack.length} with ${name}`
+                  }
+                  right={`stack · ${count}`}
+                  disabled={running !== null || agents.pending !== null}
+                  onClick={() => {
+                    void agents.launch(bottom, request).then((opened) => {
+                      if (opened) close()
+                    })
+                  }}
+                />
+              )
+            })()
+          : null}
         {failing.map((item) => {
           const request: AgentRequest = { kind: 'ci' }
           const running = activeSession(item, 'ci')
