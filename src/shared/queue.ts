@@ -210,6 +210,22 @@ export function cancelGrace(since: number | null, now: number, restarting: boole
   return { since: started, expired: now - started >= CANCEL_GRACE_MS }
 }
 
+/** How long the queue waits before each new try at a write GitHub turned down for a passing reason. */
+export const WRITE_RETRY_DELAYS_MS = [20_000, 40_000, 60_000]
+
+/**
+ * Whether a write GitHub turned down may work if tried again shortly. `status` is null when GitHub
+ * never answered. Right after a merge or a push GitHub can still be working out what a branch is
+ * behind or whether it can merge, and says so as a refusal. Anything else, such as a conflict, a
+ * missing pull request or a lack of permission, stays the same however long the queue waits.
+ */
+export function writeRetryable(status: number | null, message: string): boolean {
+  if (status === null || status >= 500 || status === 429 || status === 409) return true
+  if (status === 403) return /rate limit|abuse|secondary/i.test(message)
+  if (status === 405) return /base branch was modified|not mergeable|try the merge again/i.test(message)
+  return false
+}
+
 /**
  * `unapproved` lets a pull request through while its required review is the one thing missing, and carries
  * how many approvals the trunk asks for and the team reviews its paths need. GitHub only says such a pull request is blocked, so every other

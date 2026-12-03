@@ -4,6 +4,16 @@ import type { LivePull, RemotePullState } from '../shared/queue.ts'
 import { graphql, messageFrom, rest } from './github-client.ts'
 import { ACTION_SUITES, fetchBehind, readCommitChecks } from './github.ts'
 
+/** A write GitHub refused, with the status it answered so the merge queue can tell a passing state from a final one. */
+export class GitHubWriteError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 /**
  * Squash merges the pull request if its head is still `headSha`, the commit whose checks and reviews
  * were just read. `moved` means the branch has a different head, and nothing was merged.
@@ -12,7 +22,7 @@ export async function squashMergePullRequest(token: string, repo: string, number
   const response = await rest(token, `/repos/${repo}/pulls/${number}/merge`, 'PUT', { merge_method: 'squash', sha: headSha })
   const text = await response.text()
   if (response.status === 409 && /head branch was modified/i.test(text)) return 'moved'
-  if (!response.ok || /"merged"\s*:\s*false/.test(text)) throw new Error(messageFrom(text, response.status))
+  if (!response.ok || /"merged"\s*:\s*false/.test(text)) throw new GitHubWriteError(messageFrom(text, response.status), response.status)
   return 'merged'
 }
 
@@ -197,7 +207,7 @@ export async function updatePullBase(token: string, repo: string, number: number
   const response = await rest(token, `/repos/${repo}/pulls/${number}`, 'PATCH', { base })
   if (response.ok) return
   const text = await response.text()
-  throw new Error(messageFrom(text, response.status))
+  throw new GitHubWriteError(messageFrom(text, response.status), response.status)
 }
 
 /** Whether `head` has `ancestor` in its history. */
@@ -232,16 +242,18 @@ export async function markPullReadyForReview(token: string, pullRequestId: strin
 
 /**
  * Merges the base into the pull request's branch. `moved` means the branch head is no longer
- * `expectedHeadSha`, as when GitHub reported a head that a push had just replaced.
+ * `expectedHeadSha`, as when GitHub reported a head that a push had just replaced. `current` means
+ * the branch already has every commit on the base, though GitHub had just reported it behind.
  */
-export async function updatePullBranch(token: string, repo: string, number: number, expectedHeadSha: string): Promise<'updated' | 'moved'> {
+export async function updatePullBranch(token: string, repo: string, number: number, expectedHeadSha: string): Promise<'updated' | 'moved' | 'current'> {
   const response = await rest(token, `/repos/${repo}/pulls/${number}/update-branch`, 'PUT', {
     expected_head_sha: expectedHeadSha,
   })
   if (response.ok || response.status === 202) return 'updated'
   const text = await response.text()
   if (response.status === 422 && /expected head sha/i.test(text)) return 'moved'
-  throw new Error(messageFrom(text, response.status))
+  if (response.status === 422 && /no new commits/i.test(text)) return 'current'
+  throw new GitHubWriteError(messageFrom(text, response.status), response.status)
 }
 
 const CARRIED_QUERY = `

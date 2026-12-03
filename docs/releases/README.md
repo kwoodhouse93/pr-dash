@@ -6,6 +6,7 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ### Also
 
+- The merge queue no longer stops a stack when GitHub turns down an update or a merge only because it has not caught up, such as saying a branch is behind just after the one below it merged. It waits and tries again a few times, and still stops at once on a conflict or a missing permission.
 - Rebase now works on a pull request while a merge is running in the same repository. Only the pull requests in the merge queue still wait for it.
 - The desktop sidebar no longer names an agent “undefined” when the app is older than the dashboard it runs. An agent of a kind the app does not know is named by what was asked of it.
 

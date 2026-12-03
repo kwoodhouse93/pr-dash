@@ -2,13 +2,23 @@ import { ciLevel } from '../shared/ci.ts'
 import { isBehindBase } from '../shared/map.ts'
 import { canSquashMerge, sliceParts, stackReviewBar, unapprovedMergeBlock, upstackBlock } from '../shared/merge.ts'
 import { reviewBypassBlock } from '../shared/rules.ts'
-import { bootAction, cancelGrace, interpretWait, rebasesDue, type LivePull, type MergeEntry, type MergeStep } from '../shared/queue.ts'
+import {
+  bootAction,
+  cancelGrace,
+  interpretWait,
+  rebasesDue,
+  WRITE_RETRY_DELAYS_MS,
+  writeRetryable,
+  type LivePull,
+  type MergeEntry,
+  type MergeStep,
+} from '../shared/queue.ts'
 import { buildStacks, mergeLine, stackOf } from '../shared/stacks.ts'
 import type { PullRequest } from '../shared/types.ts'
 import type { DashboardDb } from './db.ts'
 import { abortRebases, GitCancelled, interruptGit, mirrorPath, rebaseOnto } from './git.ts'
 import { loadGithubToken } from './github-client.ts'
-import { commitContains, fetchLivePull, rerunWorkflows, squashMergePullRequest, updatePullBase, updatePullBranch } from './github-pull.ts'
+import { commitContains, fetchLivePull, GitHubWriteError, rerunWorkflows, squashMergePullRequest, updatePullBase, updatePullBranch } from './github-pull.ts'
 import { readRulesets } from './github.ts'
 
 import { PULL_GONE, Refused } from './errors.ts'
@@ -308,23 +318,37 @@ async function runEntry(entry: MergeEntry) {
 
 async function mergeOne(entry: MergeEntry, step: MergeStep): Promise<boolean> {
   const store = db().queue
+  let moved = 0
+  let refused = 0
   try {
-    for (let moved = 0; ; moved += 1) {
+    for (;;) {
       const ready = await waitUntilReady(entry, step)
       if (ready === 'stop') return false
       if (ready === 'merged') break
       if (stopped(entry.id)) return false
       store.setStep(step.id, 'merging', null)
       store.log(entry.id, 'info', `Squash merging #${step.number}.`)
-      // Only the commit that was just checked may merge. GitHub can report an old head for a while after a push.
-      if ((await squashMergePullRequest(loadGithubToken(), entry.repo, step.number, ready.headOid)) === 'merged') {
+      let result: 'merged' | 'moved'
+      try {
+        // Only the commit that was just checked may merge. GitHub can report an old head for a while after a push.
+        result = await squashMergePullRequest(loadGithubToken(), entry.repo, step.number, ready.headOid)
+      } catch (error) {
+        // Waiting again reads the pull request afresh, so a merge that went through after all is seen as merged.
+        const next = await tryAgain(entry.id, refused, error, `Could not merge #${step.number}.`)
+        if (next === 'stop') return !stopped(entry.id)
+        if (next === 'fail') throw error
+        refused += 1
+        continue
+      }
+      if (result === 'merged') {
         store.setStep(step.id, 'merged', null)
         store.log(entry.id, 'info', `Squash merged #${step.number}.`)
         const saved = savedPull(step)
         if (saved) store.retain(entry.id, saved)
         break
       }
-      if (moved + 1 >= STALE_HEAD_LIMIT) {
+      moved += 1
+      if (moved >= STALE_HEAD_LIMIT) {
         store.fail(entry.id, step.id, `#${step.number} kept getting a new head before it could merge.`)
         return false
       }
@@ -386,12 +410,17 @@ async function moveDue(entryId: string): Promise<boolean> {
 /** Points the pull request at the trunk. GitHub may already have, when the branch below it was deleted on merge. */
 async function retarget(entry: MergeEntry, step: MergeStep) {
   const token = loadGithubToken()
-  try {
-    await updatePullBase(token, entry.repo, step.number, entry.trunk)
-  } catch (error) {
-    const live = await fetchLivePull(token, entry.repo, step.number, namesFor(step)).catch(() => null)
-    if (live?.baseRef !== entry.trunk) throw error
-    return
+  for (let refused = 0; ; refused += 1) {
+    try {
+      await updatePullBase(token, entry.repo, step.number, entry.trunk)
+      break
+    } catch (error) {
+      const live = await fetchLivePull(token, entry.repo, step.number, namesFor(step)).catch(() => null)
+      if (live?.baseRef === entry.trunk) return
+      const next = await tryAgain(entry.id, refused, error, `Could not set #${step.number} to target ${entry.trunk}.`)
+      if (next === 'stop') throw new GitCancelled()
+      if (next === 'fail') throw error
+    }
   }
   db().queue.log(entry.id, 'info', `Set #${step.number} to target ${entry.trunk}.`)
 }
@@ -416,6 +445,8 @@ async function waitUntilReady(entry: MergeEntry, step: MergeStep): Promise<{ hea
   let unexplained = 0
   let updatedFor = ''
   let staleHeads = 0
+  let refused = 0
+  let upToDate = 0
   let lastReason = ''
   let cancelledSince: number | null = null
   const rerun = new Set<number>()
@@ -458,15 +489,34 @@ async function waitUntilReady(entry: MergeEntry, step: MergeStep): Promise<{ hea
       }
       updatedFor = decision.headOid
       store.log(entry.id, 'info', `Updating #${step.number} with ${entry.trunk}.`)
-      let result: 'updated' | 'moved'
+      let result: 'updated' | 'moved' | 'current'
       try {
         result = await updatePullBranch(loadGithubToken(), entry.repo, step.number, decision.headOid)
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Could not update the branch'
-        store.fail(entry.id, step.id, message)
-        return 'stop'
+        const next = await tryAgain(entry.id, refused, error, `Could not update #${step.number} with ${entry.trunk}.`)
+        if (next === 'fail') {
+          store.fail(entry.id, step.id, error instanceof Error ? error.message : 'Could not update the branch')
+          return 'stop'
+        }
+        if (next === 'stop') {
+          stopped(entry.id)
+          return 'stop'
+        }
+        refused += 1
+        updatedFor = ''
+        continue
       }
-      if (result === 'moved') {
+      refused = 0
+      if (result === 'current') {
+        // GitHub reports a branch behind for a short while after the trunk moves, such as the merge just before it.
+        updatedFor = ''
+        upToDate += 1
+        if (upToDate >= STALE_HEAD_LIMIT) {
+          store.fail(entry.id, step.id, `GitHub kept reporting #${step.number} behind ${entry.trunk}, though it has every commit on it.`)
+          return 'stop'
+        }
+        store.log(entry.id, 'info', `#${step.number} already has every commit on ${entry.trunk}. Waiting for GitHub to catch up.`)
+      } else if (result === 'moved') {
         // GitHub reads a branch's old head for a short while after a push, such as the rebase that just moved it onto the trunk.
         updatedFor = ''
         staleHeads += 1
@@ -560,13 +610,31 @@ function emptyEntry(id: string): MergeEntry {
   }
 }
 
-async function pause(entryId: string): Promise<boolean> {
+async function pause(entryId: string, ms = POLL_MS): Promise<boolean> {
   const start = Date.now()
-  while (Date.now() - start < POLL_MS) {
+  while (Date.now() - start < ms) {
     if (db().queue.isCancelRequested(entryId)) return false
-    await delay(Math.min(1_000, POLL_MS - (Date.now() - start)))
+    await delay(Math.min(1_000, ms - (Date.now() - start)))
   }
   return !db().queue.isCancelRequested(entryId)
+}
+
+/**
+ * After GitHub turns down a write, waits and says to try again when the refusal can pass and tries
+ * remain, says to fail when it cannot, and says to stop when the merge was cancelled while waiting.
+ */
+async function tryAgain(entryId: string, refused: number, error: unknown, what: string): Promise<'retry' | 'fail' | 'stop'> {
+  const wait = WRITE_RETRY_DELAYS_MS[refused]
+  if (wait === undefined || !retryable(error)) return 'fail'
+  const message = error instanceof Error ? error.message : 'GitHub request failed'
+  db().queue.log(entryId, 'info', `${what} ${message} Trying again in ${Math.round(wait / 1000)} seconds.`)
+  return (await pause(entryId, wait)) ? 'retry' : 'stop'
+}
+
+function retryable(error: unknown): boolean {
+  if (error instanceof GitHubWriteError) return writeRetryable(error.status, error.message)
+  // fetch throws a TypeError when GitHub cannot be reached, and a TimeoutError when it does not answer in time.
+  return error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')
 }
 
 function savedPull(step: MergeStep): PullRequest | undefined {

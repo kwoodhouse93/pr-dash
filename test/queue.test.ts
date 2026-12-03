@@ -11,6 +11,7 @@ import {
   landedMergeVisible,
   queueSummary,
   rebasesDue,
+  writeRetryable,
   CANCEL_GRACE_MS,
   type LivePull,
   type MergeStep,
@@ -440,6 +441,25 @@ describe('wait decisions', () => {
     expect(interpretWait(live({ reviewDecision: 'REVIEW_REQUIRED' }), 'main', ['Check']).action).toBe('fail')
     expect(interpretWait(live({ mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }), 'main', ['Check']).action).toBe('fail')
     expect(interpretWait(live({ checks: [check({ name: 'Check', conclusion: 'FAILURE', required: true })] }), 'main', ['Check']).action).toBe('fail')
+  })
+})
+
+describe('refused writes', () => {
+  it('tries again when GitHub has not caught up or did not answer', () => {
+    expect(writeRetryable(null, 'fetch failed')).toBe(true)
+    expect(writeRetryable(502, 'Bad Gateway')).toBe(true)
+    expect(writeRetryable(429, 'Too many requests')).toBe(true)
+    expect(writeRetryable(409, 'Base branch was modified. Review and try the merge again.')).toBe(true)
+    expect(writeRetryable(405, 'Pull Request is not mergeable')).toBe(true)
+    expect(writeRetryable(403, 'You have exceeded a secondary rate limit.')).toBe(true)
+  })
+
+  it('stops on a refusal that waiting will not change', () => {
+    expect(writeRetryable(422, 'merge conflict between base and head')).toBe(false)
+    expect(writeRetryable(404, 'Not Found')).toBe(false)
+    expect(writeRetryable(403, 'Resource not accessible by integration')).toBe(false)
+    expect(writeRetryable(405, 'Required status check "build" is expected.')).toBe(false)
+    expect(writeRetryable(401, 'Bad credentials')).toBe(false)
   })
 })
 
