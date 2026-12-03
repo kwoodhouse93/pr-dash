@@ -11,7 +11,7 @@ import { DEFAULT_FILTERS, type AgentSession, isListName, type Filters, type List
 import { type AgentChecks, providerFor, startingSession, withStartingSessions } from '../shared/agents.ts'
 import { pullKeyRepo } from '../shared/repos.ts'
 import { attentionOf, buildOutline, needsAttention, outlineEmpty, prMatches } from '../shared/view.ts'
-import { ActivityPage } from './activity.tsx'
+import { ActivityPage, type ActivityView } from './activity.tsx'
 import { api } from './api.ts'
 import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
@@ -232,6 +232,11 @@ export function App() {
   // The record is read again whenever the day's counts move, and a day or week that has just passed your best is celebrated.
   // The first read is where this starts from, so a record set while the dashboard was shut is not announced.
   const [activity, setActivity] = useState<Activity | null>(null)
+  const agentsToday = useMemo(() => {
+    const midnight = new Date(now).setHours(0, 0, 0, 0)
+    return (activity?.agents ?? []).filter((run) => Date.parse(run.at) >= midnight).length
+  }, [activity, now])
+  const openActivity = (activityView: ActivityView) => setPrefs((current) => ({ ...current, page: 'activity', activityView }))
   // Kept here so Settings shows the last answer at once on a return visit, and asks again behind it.
   const [agentChecks, setAgentChecks] = useState<AgentChecks | null>(null)
   const dashboardLoaded = data != null
@@ -265,6 +270,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.settingsAttention = settingsWants ?? ''
   }, [settingsWants])
+  const environmentNames = useMemo(
+    () => Object.fromEntries((agentChecks?.t3.environments ?? []).map((environment) => [environment.id, environment.label])),
+    [agentChecks],
+  )
   const activitySeen = useRef<Activity | null>(null)
   const loaded = data != null
   const onActivity = page === 'activity'
@@ -284,7 +293,7 @@ export function App() {
     return () => {
       stale = true
     }
-  }, [loaded, onActivity, mergedToday.length, reviewedToday.length])
+  }, [loaded, onActivity, mergedToday.length, reviewedToday.length, agents.length])
   // Say so when one of yours lands. The first snapshot is where this starts from, so old merges are not announced.
   const announced = useRef<Set<string> | null>(null)
   useEffect(() => {
@@ -417,37 +426,55 @@ export function App() {
                 </button>
               </nav>
               <div className="top-tools">
-                {listPage && mergedToday.length + reviewedToday.length > 0 ? (
-                  <button type="button" className="tally" aria-label="Activity" onClick={() => setPrefs((current) => ({ ...current, page: 'activity' }))}>
-                    {mergedToday.length > 0 ? (
-                      <span className="tally-part" title={`Your pull requests merged today: ${mergedToday.map((pr) => `#${pr.number}`).join(', ')}`}>
-                        <span className="ticks" aria-hidden="true">
-                          {mergedToday.slice(0, TICKS_SHOWN).map((pr) => (
-                            <i key={pr.key} />
-                          ))}
-                        </span>
-                        <span>
-                          <Roll value={mergedToday.length} /> merged
-                        </span>
-                      </span>
+                {listPage && mergedToday.length + reviewedToday.length + agentsToday > 0 ? (
+                  <div className="tally">
+                    {mergedToday.length + reviewedToday.length > 0 ? (
+                      <button type="button" aria-label="Pull request activity" onClick={() => openActivity('pulls')}>
+                        {mergedToday.length > 0 ? (
+                          <span className="tally-part" title={`Your pull requests merged today: ${mergedToday.map((pr) => `#${pr.number}`).join(', ')}`}>
+                            <span className="ticks" aria-hidden="true">
+                              {mergedToday.slice(0, TICKS_SHOWN).map((pr) => (
+                                <i key={pr.key} />
+                              ))}
+                            </span>
+                            <span>
+                              <Roll value={mergedToday.length} /> merged
+                            </span>
+                          </span>
+                        ) : null}
+                        {reviewedToday.length > 0 ? (
+                          <span
+                            className="tally-part reviewed"
+                            title={`Pull requests you reviewed today: ${reviewedToday.map((number) => `#${number}`).join(', ')}`}
+                          >
+                            <span className="ticks" aria-hidden="true">
+                              {reviewedToday.slice(0, TICKS_SHOWN).map((number) => (
+                                <i key={number} />
+                              ))}
+                            </span>
+                            <span>
+                              <Roll value={reviewedToday.length} /> reviewed
+                            </span>
+                          </span>
+                        ) : null}
+                      </button>
                     ) : null}
-                    {reviewedToday.length > 0 ? (
-                      <span
-                        className="tally-part reviewed"
-                        title={`Pull requests you reviewed today: ${reviewedToday.map((number) => `#${number}`).join(', ')}`}
-                      >
-                        <span className="ticks" aria-hidden="true">
-                          {reviewedToday.slice(0, TICKS_SHOWN).map((number) => (
-                            <i key={number} />
-                          ))}
+                    {agentsToday > 0 ? (
+                      <button type="button" aria-label="Agent activity" onClick={() => openActivity('agents')}>
+                        <span className="tally-part agents" title={`Agents you started today: ${agentsToday}`}>
+                          <span className="ticks" aria-hidden="true">
+                            {Array.from({ length: Math.min(agentsToday, TICKS_SHOWN) }, (_, index) => (
+                              <i key={index} />
+                            ))}
+                          </span>
+                          <span>
+                            <Roll value={agentsToday} /> {agentsToday === 1 ? 'agent' : 'agents'}
+                          </span>
                         </span>
-                        <span>
-                          <Roll value={reviewedToday.length} /> reviewed
-                        </span>
-                      </span>
+                      </button>
                     ) : null}
                     <span>today</span>
-                  </button>
+                  </div>
                 ) : null}
                 {page === 'settings' ? null : (
                   <RefreshControl
@@ -576,7 +603,15 @@ export function App() {
                   t3PairPrompt={prefs.t3PairPrompt}
                 />
               ) : null}
-              {page === 'activity' ? <ActivityPage activity={activity} now={now} /> : null}
+              {page === 'activity' ? (
+                <ActivityPage
+                  activity={activity}
+                  now={now}
+                  view={prefs.activityView}
+                  onView={(activityView) => setPrefs((current) => ({ ...current, activityView }))}
+                  environments={environmentNames}
+                />
+              ) : null}
               {page === 'agents' ? (
                 <AgentProvider
                   start={() => Promise.reject(new Error('Start an agent from its pull request.'))}

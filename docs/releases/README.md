@@ -4,6 +4,18 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 3 December 2026
 
+### Agents in Activity
+
+The Activity tab has a switch between Pull requests and Agents. Agents counts every agent you started from the dashboard: how many this week, the share that finished, the median time to finish, and how many pull requests they were started for. A chart shows each day's agents by how they ended, with your records beside a split by task, by where they ran and by repository.
+
+![The Agents side of the Activity tab](media/2026-12-03/agent-activity.png)
+
+### Agents started today
+
+The header counts the agents you started today beside your merges and reviews, with an amber tick for each. Click it for the Agents side of Activity; the merged and reviewed counts open the Pull requests side.
+
+![The header's counts for today](media/2026-12-03/agents-today.png)
+
 ### Also
 
 - The merge queue no longer stops a stack when GitHub turns down an update or a merge only because it has not caught up, such as saying a branch is behind just after the one below it merged. It waits and tries again a few times, and still stops at once on a conflict or a missing permission.

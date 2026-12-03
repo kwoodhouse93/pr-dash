@@ -6,7 +6,7 @@ import type { FeedbackCounts, LocalResolutions } from '../shared/feedback.ts'
 import { pullKeyRepo, repoKeyLike } from '../shared/repos.ts'
 import { ciLevel, selectChecks } from '../shared/ci.ts'
 import { mergeLinkedIssues } from '../shared/linear.ts'
-import type { Activity, ActivityEvent } from '../shared/activity.ts'
+import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type {
   AgentProviderId,
   AgentRouting,
@@ -589,6 +589,29 @@ export function openDatabase(file = databasePath()): DashboardDb {
           return { key: pr.key, repo: pr.repo, repoName: pr.repoName, number: pr.number, title: pr.title, url: pr.url, at: row.at, readyAt: pr.readyAt ?? null }
         }),
         reviewed: reviews.map((row) => JSON.parse(row.pull_request) as ActivityEvent),
+        agents: agentSessions()
+          .reverse()
+          .flatMap(({ prKey, session }): AgentRun[] => {
+            const repo = pullKeyRepo(prKey)
+            const number = Number(prKey.slice(prKey.lastIndexOf('#') + 1))
+            if (!repo || !Number.isInteger(number)) return []
+            return [
+              {
+                id: session.agentId,
+                key: prKey,
+                repo,
+                repoName: repo.slice(repo.indexOf('/') + 1),
+                number,
+                url: `https://github.com/${repo}/pull/${number}`,
+                kind: session.kind,
+                provider: session.provider,
+                environmentId: session.environmentId,
+                status: session.status,
+                at: session.createdAt,
+                changedAt: session.updatedAt,
+              },
+            ]
+          }),
       }
     },
     agentSessions,

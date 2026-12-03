@@ -67,6 +67,17 @@ describe('dashboard preferences', () => {
     expect(locationSearch(prefs)).toBe('?view=settings')
   })
 
+  it('keeps which side of Activity is open in the address', () => {
+    const prefs = loadPreferences()
+    prefs.page = 'activity'
+    expect(locationSearch(prefs)).toBe('?view=activity')
+    prefs.activityView = 'agents'
+    expect(locationSearch(prefs)).toBe('?view=activity&of=agents')
+    expect(withLocation(loadPreferences(), '?view=activity&of=agents')).toMatchObject({ page: 'activity', activityView: 'agents' })
+    // A link without it is the pull requests, whichever side was open last.
+    expect(withLocation(prefs, '?view=activity').activityView).toBe('pulls')
+  })
+
   it('opens the list an address describes, whatever was saved', () => {
     const saved = loadPreferences()
     saved.page = 'queue'

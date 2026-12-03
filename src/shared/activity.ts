@@ -1,3 +1,5 @@
+import type { AgentKind, AgentProviderId, AgentSessionStatus } from './types.ts'
+
 /** One merge of yours, or one review you submitted. */
 export type ActivityEvent = {
   key: string
@@ -12,7 +14,49 @@ export type ActivityEvent = {
 }
 
 /** Everything the dashboard has on record, oldest first. A pull request reviewed more than once has an event for each review. */
-export type Activity = { merged: ActivityEvent[]; reviewed: ActivityEvent[] }
+export type Activity = { merged: ActivityEvent[]; reviewed: ActivityEvent[]; agents: AgentRun[] }
+
+/** One agent started from the dashboard, on the pull request it was started for. */
+export type AgentRun = {
+  id: string
+  /** The pull request's key. */
+  key: string
+  repo: string
+  repoName: string
+  number: number
+  url: string
+  kind: AgentKind
+  provider: AgentProviderId
+  /** The T3 Code environment it ran in. Null is this machine, and every Cursor session. */
+  environmentId: string | null
+  status: AgentSessionStatus
+  /** When it was started. */
+  at: string
+  /** When its status last changed, which for one that ended is when it ended unless its thread was taken up again. */
+  changedAt: string
+}
+
+/** How an agent stands: the statuses that mean the same thing for a count are one outcome. */
+export type AgentOutcome = 'finished' | 'failed' | 'cancelled' | 'running'
+export const AGENT_OUTCOMES: { id: AgentOutcome; label: string }[] = [
+  { id: 'finished', label: 'Finished' },
+  { id: 'failed', label: 'Failed' },
+  { id: 'cancelled', label: 'Cancelled' },
+  { id: 'running', label: 'Running' },
+]
+export type Outcomes = Record<AgentOutcome, number>
+
+export function agentOutcome(status: AgentSessionStatus): AgentOutcome {
+  if (status === 'finished' || status === 'failed') return status
+  return status === 'cancelled' || status === 'expired' ? 'cancelled' : 'running'
+}
+
+/** What an agent was asked to do, with the three ways of fixing review threads as one. */
+export type AgentTask = 'threads' | 'ci' | 'conflict' | 'prompt'
+
+export function agentTask(kind: AgentKind): AgentTask {
+  return kind === 'ci' || kind === 'conflict' || kind === 'prompt' ? kind : 'threads'
+}
 
 export type ActivityKind = 'merged' | 'reviewed'
 export type ActivityRange = '6w' | '3m' | 'year'
@@ -32,6 +76,29 @@ export type RecordRow = {
   /** What the record was set on: a date, a week or a pull request. */
   detail: string
   url?: string
+}
+
+export type AgentBucket = Outcomes & { start: number; span: 'day' | 'week' }
+
+export type AgentSummary = {
+  /** Agents started this week so far, and by the same point of last week. */
+  week: number
+  lastWeek: number
+  total: number
+  /** When the first agent on record started, or null with none. */
+  since: number | null
+  buckets: AgentBucket[]
+  /** The share of agents started in the range and since ended that finished, from 0 to 1. Null when none has ended. */
+  finishedShare: number | null
+  /** Median time from start to finished, over the range. */
+  timeToFinish: number | null
+  /** Pull requests an agent was started for in the range, and how many of those have since merged. */
+  helped: number
+  helpedMerged: number
+  tasks: (Outcomes & { task: AgentTask })[]
+  places: (Outcomes & { provider: AgentProviderId; environmentId: string | null })[]
+  repos: (Outcomes & { repo: string; repoName: string })[]
+  records: RecordRow[]
 }
 
 export type ActivitySummary = {
@@ -74,7 +141,7 @@ function addDays(start: number, days: number): number {
 /**
  * How many pull requests fall in each period. A merge counts once; a pull request reviewed twice in one period counts once in it.
  */
-function tally(events: ActivityEvent[], period: (time: number) => number): Map<number, number> {
+function tally(events: Pick<ActivityEvent, 'key' | 'at'>[], period: (time: number) => number): Map<number, number> {
   const seen = new Map<number, Set<string>>()
   for (const event of events) {
     const time = Date.parse(event.at)
@@ -85,7 +152,7 @@ function tally(events: ActivityEvent[], period: (time: number) => number): Map<n
   return new Map([...seen].map(([start, keys]) => [start, keys.size]))
 }
 
-function countBetween(events: ActivityEvent[], from: number, to: number): number {
+function countBetween(events: Pick<ActivityEvent, 'key' | 'at'>[], from: number, to: number): number {
   const keys = new Set<string>()
   for (const event of events) {
     const time = Date.parse(event.at)
@@ -199,14 +266,17 @@ function records(activity: Activity): RecordRow[] {
   return rows
 }
 
+/** Where a range starts, and whether it is drawn a day or a week to a column. */
+function rangeOf(now: number, range: ActivityRange): { from: number; span: 'day' | 'week' } {
+  return range === 'year' ? { from: addDays(startOfWeek(now), -52 * 7), span: 'week' } : { from: addDays(startOfDay(now), 1 - RANGE_DAYS[range]), span: 'day' }
+}
+
 export function summarizeActivity(activity: Activity, now: number, range: ActivityRange): ActivitySummary {
-  const today = startOfDay(now)
   const monday = startOfWeek(now)
   const kinds = ['merged', 'reviewed'] as const
   const counts = (pick: (events: ActivityEvent[]) => number): Counts => ({ merged: pick(activity.merged), reviewed: pick(activity.reviewed) })
 
-  const from = range === 'year' ? addDays(monday, -52 * 7) : addDays(today, 1 - RANGE_DAYS[range])
-  const span = range === 'year' ? 'week' : 'day'
+  const { from, span } = rangeOf(now, range)
   const period = span === 'week' ? startOfWeek : startOfDay
   const perPeriod = { merged: tally(activity.merged, period), reviewed: tally(activity.reviewed, period) }
   const buckets: Bucket[] = []
@@ -245,6 +315,116 @@ export function summarizeActivity(activity: Activity, now: number, range: Activi
       .map(({ keys: _keys, ...row }) => row)
       .sort((a, b) => b.merged + b.reviewed - (a.merged + a.reviewed) || a.repoName.localeCompare(b.repoName)),
     records: records(activity),
+  }
+}
+
+const NO_OUTCOMES: Outcomes = { finished: 0, failed: 0, cancelled: 0, running: 0 }
+
+/** Runs counted by how they stand, in groups, the largest group first. */
+function grouped<Group extends object>(runs: AgentRun[], id: (run: AgentRun) => string, group: (run: AgentRun) => Group): (Outcomes & Group)[] {
+  const rows = new Map<string, Outcomes & Group>()
+  for (const run of runs) {
+    const row = rows.get(id(run)) ?? { ...NO_OUTCOMES, ...group(run) }
+    row[agentOutcome(run.status)] += 1
+    rows.set(id(run), row)
+  }
+  const size = (row: Outcomes) => row.finished + row.failed + row.cancelled + row.running
+  return [...rows.values()].sort((a, b) => size(b) - size(a))
+}
+
+function agentRecords(runs: AgentRun[]): RecordRow[] {
+  const rows: RecordRow[] = []
+  const agents = (count: number) => `${count} agent${count === 1 ? '' : 's'}`
+  const starts = runs.map((run) => ({ key: run.id, at: run.at }))
+  const day = best(tally(starts, startOfDay))
+  if (day) rows.push({ id: 'agents-day', label: 'Most in a day', value: agents(day.count), detail: formatDay(day.start) })
+  const week = best(tally(starts, startOfWeek))
+  if (week) rows.push({ id: 'agents-week', label: 'Most in a week', value: agents(week.count), detail: `Week of ${formatDay(week.start)}` })
+  let quickest: { run: AgentRun; span: number } | null = null
+  for (const run of runs) {
+    const span = took(run)
+    if (span != null && (!quickest || span < quickest.span)) quickest = { run, span }
+  }
+  if (quickest) {
+    rows.push({
+      id: 'agents-quickest',
+      label: 'Quickest to finish',
+      value: formatSpan(quickest.span),
+      detail: `${quickest.run.repoName} #${quickest.run.number}, ${TASK_NAMES[agentTask(quickest.run.kind)].toLowerCase()}`,
+      url: quickest.run.url,
+    })
+  }
+  const hours = new Map<number, number>()
+  for (const run of runs) {
+    const time = Date.parse(run.at)
+    if (!Number.isNaN(time)) hours.set(new Date(time).getHours(), (hours.get(new Date(time).getHours()) ?? 0) + 1)
+  }
+  const busiest = best(hours)
+  if (busiest) rows.push({ id: 'agents-hour', label: 'Busiest hour', value: formatHour(busiest.start), detail: 'agents started' })
+  return rows
+}
+
+export const TASK_NAMES: Record<AgentTask, string> = {
+  threads: 'Review threads',
+  ci: 'Failing checks',
+  conflict: 'Merge conflict',
+  prompt: 'Your own prompt',
+}
+
+/** How long a finished agent took, from start to its last change. */
+function took(run: AgentRun): number | null {
+  if (run.status !== 'finished') return null
+  const span = Date.parse(run.changedAt) - Date.parse(run.at)
+  return Number.isFinite(span) && span > 0 ? span : null
+}
+
+export function summarizeAgents(activity: Activity, now: number, range: ActivityRange): AgentSummary {
+  const monday = startOfWeek(now)
+  const { from, span } = rangeOf(now, range)
+  const period = span === 'week' ? startOfWeek : startOfDay
+  const runs = activity.agents.filter((run) => !Number.isNaN(Date.parse(run.at)))
+  const starts = runs.map((run) => ({ key: run.id, at: run.at }))
+  const recent = runs.filter((run) => Date.parse(run.at) >= from)
+
+  const perPeriod = new Map<number, Outcomes>()
+  for (const run of recent) {
+    const start = period(Date.parse(run.at))
+    const counts = perPeriod.get(start) ?? { ...NO_OUTCOMES }
+    counts[agentOutcome(run.status)] += 1
+    perPeriod.set(start, counts)
+  }
+  const buckets: AgentBucket[] = []
+  for (let start = from; start <= now; start = addDays(start, span === 'week' ? 7 : 1)) buckets.push({ start, span, ...(perPeriod.get(start) ?? NO_OUTCOMES) })
+
+  const ended = recent.filter((run) => agentOutcome(run.status) !== 'running')
+  const helped = new Set(recent.map((run) => run.key))
+  const merged = new Set(activity.merged.map((event) => event.key))
+  return {
+    week: countBetween(starts, monday, Infinity),
+    lastWeek: countBetween(starts, addDays(monday, -7), now - 7 * DAY),
+    total: runs.length,
+    since: runs.length > 0 ? Math.min(...runs.map((run) => Date.parse(run.at))) : null,
+    buckets,
+    finishedShare: ended.length > 0 ? ended.filter((run) => run.status === 'finished').length / ended.length : null,
+    timeToFinish: median(recent.map(took).filter((time): time is number => time != null)),
+    helped: helped.size,
+    helpedMerged: [...helped].filter((key) => merged.has(key)).length,
+    tasks: grouped(
+      recent,
+      (run) => agentTask(run.kind),
+      (run) => ({ task: agentTask(run.kind) }),
+    ),
+    places: grouped(
+      recent,
+      (run) => `${run.provider} ${run.environmentId ?? ''}`,
+      (run) => ({ provider: run.provider, environmentId: run.environmentId }),
+    ),
+    repos: grouped(
+      recent,
+      (run) => run.repo,
+      (run) => ({ repo: run.repo, repoName: run.repoName }),
+    ),
+    records: agentRecords(runs),
   }
 }
 

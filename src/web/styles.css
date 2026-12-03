@@ -2205,10 +2205,14 @@ tbody td { transition: background-color 110ms; }
 @keyframes roll-up { to { transform: translateY(-100%); } }
 
 /* Merges that landed today: a tick for each, then the count. */
-.tally { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; white-space: nowrap; }
-.tally:hover { background: var(--bg-hover); }
+/* Agents started today are counted beside them, and each half opens its own side of Activity. */
+.tally { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.tally button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 6px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+.tally button:hover { background: var(--bg-hover); }
+.tally > span { padding: 0 6px 0 2px; }
 .tally-part { display: inline-flex; align-items: center; gap: 6px; }
 .tally-part.reviewed .ticks i { background: var(--blue); }
+.tally-part.agents .ticks i { background: var(--amber); }
 .ticks { display: inline-flex; gap: 2px; }
 .ticks i { width: 3px; height: 11px; border-radius: 2px; background: var(--green); opacity: 0.8; animation: tick 500ms var(--ease) both; }
 @keyframes tick { from { transform: scaleY(0) translateY(6px); opacity: 0; } 60% { transform: scaleY(1.5); opacity: 1; } }
@@ -2231,8 +2235,13 @@ tbody td { transition: background-color 110ms; }
 /* Activity: merges and reviews over time. */
 .act-page { padding: 20px 22px 40px; max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .act-page i.merged { background: var(--green); }
-.act-page i.reviewed { background: var(--blue); }
-.act-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 4px; }
+.act-page i.reviewed, .act-page i.running { background: var(--blue); }
+.act-page i.agents { background: var(--amber); }
+.act-page i.finished { background: var(--green); }
+.act-page i.failed { background: var(--red); }
+.act-page i.cancelled { background: var(--faint); }
+.act-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.act-head { margin: 6px 0 4px; }
 .act-head h2 { margin: 0; font-family: "Source Serif 4", Georgia, serif; font-weight: 500; font-size: 26px; line-height: 1.2; }
 .act-since, .act-note { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
 .act-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -2244,10 +2253,11 @@ tbody td { transition: background-color 110ms; }
 .act-tile-detail { color: var(--muted); font-size: 13px; line-height: 1.35; }
 .act-panel { padding: 14px 16px 16px; min-width: 0; }
 .act-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.act-legend { display: flex; gap: 14px; color: var(--muted); font-size: 13px; }
+.act-legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; color: var(--muted); font-size: 13px; }
 .act-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .act-legend i { width: 9px; height: 9px; border-radius: 2px; }
 .act-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.act-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 .act-plot { position: relative; height: 190px; margin: 12px 0 24px 24px; }
 .act-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--chip); }

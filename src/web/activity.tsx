@@ -1,5 +1,33 @@
 import { useMemo, useState } from 'react'
-import { formatSpan, summarizeActivity, type Activity, type ActivityRange, type Bucket, type Counts } from '../shared/activity.ts'
+import {
+  AGENT_OUTCOMES,
+  formatSpan,
+  summarizeActivity,
+  summarizeAgents,
+  TASK_NAMES,
+  type Activity,
+  type ActivityRange,
+  type AgentSummary,
+  type ActivitySummary,
+  type Outcomes,
+} from '../shared/activity.ts'
+import { providerLabel } from '../shared/agents.ts'
+
+/** Activity shows one of two things: what became of pull requests, or the agents started on them. */
+export type ActivityView = 'pulls' | 'agents'
+
+const VIEWS: { id: ActivityView; label: string }[] = [
+  { id: 'pulls', label: 'Pull requests' },
+  { id: 'agents', label: 'Agents' },
+]
+
+/** One thing a chart or a bar counts. `id` is also the class that colours it. */
+type Series<Id extends string> = { id: Id; label: string }
+
+const PULL_SERIES: Series<'merged' | 'reviewed'>[] = [
+  { id: 'merged', label: 'Merged' },
+  { id: 'reviewed', label: 'Reviewed' },
+]
 
 const RANGES: { id: ActivityRange; label: string; phrase: string }[] = [
   { id: '6w', label: '6 weeks', phrase: 'last 6 weeks' },
@@ -24,7 +52,7 @@ function scale(peak: number): number[] {
 }
 
 /** Which columns carry a date under them: each Monday on the short range, otherwise the first of each month. */
-function labelled(buckets: Bucket[], range: ActivityRange): Set<number> {
+function labelled(buckets: { start: number; span: 'day' | 'week' }[], range: ActivityRange): Set<number> {
   const starts = new Set<number>()
   let month = -1
   for (const bucket of buckets) {
@@ -40,8 +68,19 @@ function labelled(buckets: Bucket[], range: ActivityRange): Set<number> {
   return starts
 }
 
-function Chart({ buckets, range, now }: { buckets: Bucket[]; range: ActivityRange; now: number }) {
-  const lines = scale(Math.max(...buckets.map((bucket) => bucket.merged + bucket.reviewed)))
+/** A column for each day or week, with the series stacked from the first at the bottom. */
+function Chart<Id extends string>({
+  buckets,
+  series,
+  range,
+  now,
+}: {
+  buckets: (Record<Id, number> & { start: number; span: 'day' | 'week' })[]
+  series: Series<Id>[]
+  range: ActivityRange
+  now: number
+}) {
+  const lines = scale(Math.max(...buckets.map((bucket) => series.reduce((sum, { id }) => sum + bucket[id], 0))))
   const top = lines.at(-1)!
   const labels = labelled(buckets, range)
   const current = buckets.at(-1)?.start
@@ -65,20 +104,19 @@ function Chart({ buckets, range, now }: { buckets: Bucket[]; range: ActivityRang
                 key={bucket.start}
                 className={`act-col${live ? ' now' : ''}${index > buckets.length * 0.6 ? ' late' : ''}`}
                 tabIndex={0}
-                aria-label={`${when}: ${bucket.merged} merged, ${bucket.reviewed} reviewed`}
+                aria-label={`${when}: ${series.map(({ id, label }) => `${bucket[id]} ${label.toLowerCase()}`).join(', ')}`}
               >
-                {bucket.reviewed > 0 ? <i className="reviewed" style={{ height: `${(bucket.reviewed / top) * 100}%` }} /> : null}
-                {bucket.merged > 0 ? <i className="merged" style={{ height: `${(bucket.merged / top) * 100}%` }} /> : null}
+                {[...series]
+                  .reverse()
+                  .map(({ id }) => (bucket[id] > 0 ? <i key={id} className={id} style={{ height: `${(bucket[id] / top) * 100}%` }} /> : null))}
                 <span className="act-tip" aria-hidden="true">
                   <b>{when}</b>
-                  <span>
-                    <i className="merged" />
-                    {bucket.merged} merged
-                  </span>
-                  <span>
-                    <i className="reviewed" />
-                    {bucket.reviewed} reviewed
-                  </span>
+                  {series.map(({ id, label }) => (
+                    <span key={id}>
+                      <i className={id} />
+                      {bucket[id]} {label.toLowerCase()}
+                    </span>
+                  ))}
                 </span>
                 {labels.has(bucket.start) ? (
                   <span className="act-date">
@@ -94,7 +132,75 @@ function Chart({ buckets, range, now }: { buckets: Bucket[]; range: ActivityRang
   )
 }
 
-function Tile({ label, kind, value, detail }: { label: string; kind?: keyof Counts; value: string; detail: string }) {
+function Legend<Id extends string>({ series }: { series: Series<Id>[] }) {
+  return (
+    <p className="act-legend">
+      {series.map(({ id, label }) => (
+        <span key={id}>
+          <i className={id} aria-hidden="true" />
+          {label}
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/** A named bar for each row, split by series, all to the scale of the longest. */
+function Bars<Id extends string>({
+  rows,
+  series,
+  phrase,
+}: {
+  rows: (Record<Id, number> & { id: string; name: string })[]
+  series: Series<Id>[]
+  phrase: string
+}) {
+  const total = (row: Record<Id, number>) => series.reduce((sum, { id }) => sum + row[id], 0)
+  const most = Math.max(1, ...rows.map(total))
+  if (rows.length === 0) return <p className="act-note">Nothing in the {phrase}.</p>
+  return (
+    <ul className="act-repos">
+      {rows.map((row) => (
+        <li
+          key={row.id}
+          title={`${row.name}: ${series
+            .filter(({ id }) => row[id] > 0)
+            .map(({ id, label }) => `${row[id]} ${label.toLowerCase()}`)
+            .join(', ')}`}
+        >
+          <span className="act-repo-name">{row.name}</span>
+          <span className="act-repo-bar" aria-hidden="true">
+            {series.map(({ id }) => (row[id] > 0 ? <i key={id} className={id} style={{ width: `${(row[id] / most) * 100}%` }} /> : null))}
+          </span>
+          <span className="act-repo-count">{total(row)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Records({ records }: { records: ActivitySummary['records'] }) {
+  return (
+    <div className="panel act-panel">
+      <div className="act-panel-head">
+        <h2>Records</h2>
+      </div>
+      <ul className="act-records">
+        {records.map((record) => (
+          <li key={record.id}>
+            <span>
+              {record.label}
+              <em>{record.url ? <a href={record.url}>{record.detail}</a> : record.detail}</em>
+            </span>
+            <b>{record.value}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Tile({ label, kind, value, detail }: { label: string; kind?: string; value: string; detail: string }) {
   return (
     <div className="act-tile">
       <p className="act-tile-label">
@@ -107,43 +213,9 @@ function Tile({ label, kind, value, detail }: { label: string; kind?: keyof Coun
   )
 }
 
-/** Your merges and reviews over time. `activity` is null until it has loaded. */
-export function ActivityPage({ activity, now }: { activity: Activity | null; now: number }) {
-  const [range, setRange] = useState<ActivityRange>('6w')
-  // The day decides every figure here, so the clock only matters when it changes the hour.
-  const hour = Math.floor(now / 3_600_000)
-  const summary = useMemo(() => (activity ? summarizeActivity(activity, now, range) : null), [activity, hour, range])
-  if (!summary) return <section className="act-page" aria-busy="true" />
-  if (summary.since == null) {
-    return (
-      <section className="act-page">
-        <div className="empty">
-          <h2>Nothing on record yet</h2>
-          <p>Your merges and the reviews you submit are counted here from now on.</p>
-        </div>
-      </section>
-    )
-  }
-  const phrase = RANGES.find((item) => item.id === range)!.phrase
-  const most = Math.max(1, ...summary.repos.map((repo) => repo.merged + repo.reviewed))
+function Pulls({ summary, range, phrase, now }: { summary: ActivitySummary; range: ActivityRange; phrase: string; now: number }) {
   return (
-    <section className="act-page">
-      <div className="act-head">
-        <div>
-          <h2>This week</h2>
-          <p className="act-since">
-            {summary.total.merged} merged and {summary.total.reviewed} reviewed since {day(summary.since, true)}
-          </p>
-        </div>
-        <div className="segmented" role="group" aria-label="Range">
-          {RANGES.map((item) => (
-            <button key={item.id} type="button" aria-pressed={range === item.id} onClick={() => setRange(item.id)}>
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
+    <>
       <div className="act-tiles">
         <Tile label="Merged" kind="merged" value={String(summary.week.merged)} detail={against(summary.week.merged, summary.lastWeek.merged)} />
         <Tile label="Reviewed" kind="reviewed" value={String(summary.week.reviewed)} detail={against(summary.week.reviewed, summary.lastWeek.reviewed)} />
@@ -162,57 +234,167 @@ export function ActivityPage({ activity, now }: { activity: Activity | null; now
       <div className="panel act-panel">
         <div className="act-panel-head">
           <h2>{range === 'year' ? 'Each week' : 'Each day'}</h2>
-          <p className="act-legend">
-            <span>
-              <i className="merged" aria-hidden="true" />
-              Merged
-            </span>
-            <span>
-              <i className="reviewed" aria-hidden="true" />
-              Reviewed
-            </span>
-          </p>
+          <Legend series={PULL_SERIES} />
         </div>
-        <Chart buckets={summary.buckets} range={range} now={now} />
+        <Chart buckets={summary.buckets} series={PULL_SERIES} range={range} now={now} />
       </div>
 
       <div className="act-pair">
-        <div className="panel act-panel">
-          <div className="act-panel-head">
-            <h2>Records</h2>
-          </div>
-          <ul className="act-records">
-            {summary.records.map((record) => (
-              <li key={record.id}>
-                <span>
-                  {record.label}
-                  <em>{record.url ? <a href={record.url}>{record.detail}</a> : record.detail}</em>
-                </span>
-                <b>{record.value}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Records records={summary.records} />
         <div className="panel act-panel">
           <div className="act-panel-head">
             <h2>By repository</h2>
             <p className="act-note">{phrase}</p>
           </div>
-          {summary.repos.length === 0 ? <p className="act-note">Nothing in the {phrase}.</p> : null}
-          <ul className="act-repos">
-            {summary.repos.map((repo) => (
-              <li key={repo.repo} title={`${repo.repo}: ${repo.merged} merged, ${repo.reviewed} reviewed`}>
-                <span className="act-repo-name">{repo.repoName}</span>
-                <span className="act-repo-bar" aria-hidden="true">
-                  {repo.merged > 0 ? <i className="merged" style={{ width: `${(repo.merged / most) * 100}%` }} /> : null}
-                  {repo.reviewed > 0 ? <i className="reviewed" style={{ width: `${(repo.reviewed / most) * 100}%` }} /> : null}
-                </span>
-                <span className="act-repo-count">{repo.merged + repo.reviewed}</span>
-              </li>
-            ))}
-          </ul>
+          <Bars rows={summary.repos.map((repo) => ({ ...repo, id: repo.repo, name: repo.repoName }))} series={PULL_SERIES} phrase={phrase} />
         </div>
       </div>
+    </>
+  )
+}
+
+function Agents({
+  summary,
+  range,
+  phrase,
+  now,
+  environments,
+}: {
+  summary: AgentSummary
+  range: ActivityRange
+  phrase: string
+  now: number
+  environments: Record<string, string>
+}) {
+  const place = (provider: Parameters<typeof providerLabel>[0], environmentId: string | null) =>
+    environmentId ? `${providerLabel(provider)} on ${environments[environmentId] ?? 'another machine'}` : providerLabel(provider)
+  const bars: { title: string; rows: (Outcomes & { id: string; name: string })[] }[] = [
+    { title: 'By task', rows: summary.tasks.map((row) => ({ ...row, id: row.task, name: TASK_NAMES[row.task] })) },
+    {
+      title: 'Where they ran',
+      rows: summary.places.map((row) => ({ ...row, id: `${row.provider} ${row.environmentId ?? ''}`, name: place(row.provider, row.environmentId) })),
+    },
+    { title: 'By repository', rows: summary.repos.map((row) => ({ ...row, id: row.repo, name: row.repoName })) },
+  ]
+  return (
+    <>
+      <div className="act-tiles">
+        <Tile label="Started" kind="agents" value={String(summary.week)} detail={against(summary.week, summary.lastWeek)} />
+        <Tile
+          label="Finished"
+          kind="finished"
+          value={summary.finishedShare == null ? 'None yet' : `${Math.round(summary.finishedShare * 100)}%`}
+          detail={summary.finishedShare == null ? `None has ended in the ${phrase}` : `Of those that ended, ${phrase}`}
+        />
+        <Tile
+          label="Time to finish"
+          value={summary.timeToFinish == null ? 'None yet' : formatSpan(summary.timeToFinish)}
+          detail={summary.timeToFinish == null ? `None finished in the ${phrase}` : `Median, ${phrase}`}
+        />
+        <Tile
+          label="Pull requests helped"
+          value={String(summary.helped)}
+          detail={summary.helped === 0 ? `No agents in the ${phrase}` : `${summary.helpedMerged} of them since merged, ${phrase}`}
+        />
+      </div>
+
+      <div className="panel act-panel">
+        <div className="act-panel-head">
+          <h2>{range === 'year' ? 'Each week' : 'Each day'}</h2>
+          <Legend series={AGENT_OUTCOMES} />
+        </div>
+        <Chart buckets={summary.buckets} series={AGENT_OUTCOMES} range={range} now={now} />
+      </div>
+
+      <div className="act-pair">
+        <Records records={summary.records} />
+        <div className="act-stack">
+          {bars.map(({ title, rows }) => (
+            <div key={title} className="panel act-panel">
+              <div className="act-panel-head">
+                <h2>{title}</h2>
+                <p className="act-note">{phrase}</p>
+              </div>
+              <Bars rows={rows} series={AGENT_OUTCOMES} phrase={phrase} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
+/**
+ * Your merges and reviews over time, or the agents you started. `activity` is null until it has loaded.
+ * `environments` names the T3 Code environments that are known, by id.
+ */
+export function ActivityPage({
+  activity,
+  now,
+  view,
+  onView,
+  environments = {},
+}: {
+  activity: Activity | null
+  now: number
+  view: ActivityView
+  onView: (view: ActivityView) => void
+  environments?: Record<string, string>
+}) {
+  const [range, setRange] = useState<ActivityRange>('6w')
+  // The day decides every figure here, so the clock only matters when it changes the hour.
+  const hour = Math.floor(now / 3_600_000)
+  const pulls = useMemo(() => (activity ? summarizeActivity(activity, now, range) : null), [activity, hour, range])
+  const agents = useMemo(() => (activity ? summarizeAgents(activity, now, range) : null), [activity, hour, range])
+  if (!pulls || !agents) return <section className="act-page" aria-busy="true" />
+  const phrase = RANGES.find((item) => item.id === range)!.phrase
+  const since = view === 'agents' ? agents.since : pulls.since
+  return (
+    <section className="act-page">
+      <div className="act-bar">
+        <div className="segmented" role="group" aria-label="Activity of">
+          {VIEWS.map((item) => (
+            <button key={item.id} type="button" aria-pressed={view === item.id} onClick={() => onView(item.id)}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {since == null ? null : (
+          <div className="segmented" role="group" aria-label="Range">
+            {RANGES.map((item) => (
+              <button key={item.id} type="button" aria-pressed={range === item.id} onClick={() => setRange(item.id)}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {since == null ? (
+        <div className="empty">
+          <h2>Nothing on record yet</h2>
+          <p>
+            {view === 'agents'
+              ? 'Agents you start from the dashboard are counted here from now on.'
+              : 'Your merges and the reviews you submit are counted here from now on.'}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="act-head">
+            <h2>This week</h2>
+            <p className="act-since">
+              {view === 'agents'
+                ? `${agents.total} agent${agents.total === 1 ? '' : 's'} started since ${day(since, true)}`
+                : `${pulls.total.merged} merged and ${pulls.total.reviewed} reviewed since ${day(since, true)}`}
+            </p>
+          </div>
+          {view === 'agents' ? (
+            <Agents summary={agents} range={range} phrase={phrase} now={now} environments={environments} />
+          ) : (
+            <Pulls summary={pulls} range={range} phrase={phrase} now={now} />
+          )}
+        </>
+      )}
     </section>
   )
 }

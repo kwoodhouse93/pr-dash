@@ -161,7 +161,40 @@ describe('departed pull requests', () => {
       ['acme/app#5', '2026-11-22T10:00:00.000Z', ready],
     ])
 
+    db.saveAgentSession('acme/app#5', {
+      provider: 't3',
+      agentId: 'thread-1',
+      runId: 'run-1',
+      kind: 'threads',
+      prompt: null,
+      status: 'finished',
+      result: null,
+      branch: null,
+      environmentId: 'env-1',
+      url: null,
+      unreachableSince: null,
+      createdAt: '2026-11-21T09:00:00.000Z',
+      updatedAt: '2026-11-21T09:12:00.000Z',
+    })
+    // An agent stays on record after its pull request has left the lists.
+    expect(db.activity().agents).toEqual([
+      {
+        id: 'thread-1',
+        key: 'acme/app#5',
+        repo: 'acme/app',
+        repoName: 'app',
+        number: 5,
+        url: 'https://github.com/acme/app/pull/5',
+        kind: 'threads',
+        provider: 't3',
+        environmentId: 'env-1',
+        status: 'finished',
+        at: '2026-11-21T09:00:00.000Z',
+        changedAt: '2026-11-21T09:12:00.000Z',
+      },
+    ])
+
     db.forgetRepo('acme/app')
-    expect(db.activity()).toEqual({ merged: [], reviewed: [] })
+    expect(db.activity()).toEqual({ merged: [], reviewed: [], agents: [] })
   })
 })

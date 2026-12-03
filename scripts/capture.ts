@@ -2,6 +2,7 @@
 //
 //   npm run capture -- docs/releases/media/agents.png --page agents
 //   npm run capture -- docs/releases/media/theme.png --page settings --tab appearance --theme paper
+//   npm run capture -- docs/releases/media/agent-activity.png --page activity --tab agents
 //   npm run capture -- docs/releases/media/menu.png --click '.row-menu-button >> nth=0' --only '.menu'
 //   npm run capture -- docs/releases/media/send-off.gif --record --click 'text=Merge' --hold 2500
 //
@@ -93,7 +94,7 @@ try {
     ([page, tab, theme]) => {
       localStorage.setItem(
         'pr-dash.preferences.v1',
-        JSON.stringify({ page, settingsTab: tab, theme, sounds: false, animations: 'on', t3PairPrompt: false, mergeUnapproved: true }),
+        JSON.stringify({ page, settingsTab: tab, activityView: tab, theme, sounds: false, animations: 'on', t3PairPrompt: false, mergeUnapproved: true }),
       )
     },
     [values.page, values.tab, values.theme],

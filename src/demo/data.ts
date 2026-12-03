@@ -1,4 +1,4 @@
-import type { Activity, ActivityEvent } from '../shared/activity.ts'
+import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type { AgentChecks } from '../shared/agents.ts'
 import { mergeReview } from '../shared/approval.ts'
 import { ciLevel } from '../shared/ci.ts'
@@ -600,8 +600,48 @@ export function activity(): Activity {
       }
     }
   }
-  const byTime = (left: ActivityEvent, right: ActivityEvent) => Date.parse(left.at) - Date.parse(right.at)
-  return { merged: merged.sort(byTime), reviewed: reviewed.sort(byTime) }
+  const byTime = (left: { at: string }, right: { at: string }) => Date.parse(left.at) - Date.parse(right.at)
+  merged.sort(byTime)
+  return { merged, reviewed: reviewed.sort(byTime), agents: agentRuns(roll, merged).sort(byTime) }
+}
+
+/** Agents over the last three weeks, most of them finished, some on pull requests that have since merged. */
+function agentRuns(roll: () => number, merged: ActivityEvent[]): AgentRun[] {
+  const kinds = ['threads', 'threads', 'thread', 'ci', 'ci', 'conflict', 'prompt', 'stack-threads'] as const
+  const repos = ['web', 'web', 'api', 'api', 'billing', 'infra']
+  const late = merged.slice(-12)
+  const runs: AgentRun[] = []
+  for (let day = 20; day >= 0; day -= 1) {
+    const weekday = new Date(started - day * 24 * HOUR).getDay()
+    const count = weekday === 0 || weekday === 6 ? Math.floor(roll() * 1.3) : 2 + Math.floor(roll() * 6)
+    for (let index = 0; index < count; index += 1) {
+      const kind = kinds[Math.floor(roll() * kinds.length)]!
+      const pull = roll() < 0.4 ? late[Math.floor(roll() * late.length)] : undefined
+      const repoName = pull?.repoName ?? repos[Math.floor(roll() * repos.length)]!
+      const number = pull?.number ?? 200 + Math.floor(roll() * 90)
+      // Today's are spread over the hours so far, so none starts in the future.
+      const hoursAgo = day === 0 ? roll() * Math.min(8, new Date(started).getHours()) : day * 24 + roll() * 8 - 4
+      const chance = roll()
+      const failing = kind === 'ci' ? 0.25 : 0.08
+      const status = day === 0 && index === 0 ? 'running' : chance < failing ? 'failed' : chance < failing + 0.05 ? 'cancelled' : 'finished'
+      const provider = roll() < 0.16 ? 'cursor' : 't3'
+      runs.push({
+        id: `run-${day}-${index}`,
+        key: `${ORG}/${repoName}#${number}`,
+        repo: `${ORG}/${repoName}`,
+        repoName,
+        number,
+        url: `https://github.com/${ORG}/${repoName}/pull/${number}`,
+        kind,
+        provider,
+        environmentId: provider === 't3' && repoName === 'api' ? 'env-studio' : null,
+        status,
+        at: ago(hoursAgo),
+        changedAt: ago(Math.max(0, hoursAgo - (3 + roll() * 25) / 60)),
+      })
+    }
+  }
+  return runs
 }
 
 function step(pr: PullRequest, position: number, role: MergeStep['role'], status: MergeStep['status'], detail: string | null): MergeStep {

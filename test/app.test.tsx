@@ -83,6 +83,8 @@ describe('the dashboard', () => {
     act(() => root?.unmount())
     root = null
     document.body.innerHTML = ''
+    // The app writes its page to the address, which outlives a test.
+    history.replaceState(null, '', '/')
   })
 
   async function open() {
@@ -104,6 +106,33 @@ describe('the dashboard', () => {
     const host = await open()
     expect(server.refresh).toHaveBeenCalledWith('mine', false, false)
     expect([...host.querySelectorAll('tr[data-row]')].map((row) => row.getAttribute('data-row'))).toEqual(['initech/frontend#2', 'initech/frontend#1'])
+  })
+
+  it('counts the agents started today in the header, and opens their side of Activity from the count', async () => {
+    server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
+    const run = (id: string, at: Date) => ({
+      id,
+      key: 'initech/frontend#1',
+      repo: 'initech/frontend',
+      repoName: 'frontend',
+      number: 1,
+      url: 'https://github.com/initech/frontend/pull/1',
+      kind: 'ci',
+      provider: 't3',
+      environmentId: null,
+      status: 'finished',
+      at: at.toISOString(),
+      changedAt: at.toISOString(),
+    })
+    const yesterday = new Date(new Date().setHours(0, 0, 0, 0) - 1000)
+    server.activity.mockResolvedValue({ merged: [], reviewed: [], agents: [run('old', yesterday), run('a', new Date()), run('b', new Date())] })
+    const host = await open()
+    const count = host.querySelector<HTMLButtonElement>('.tally button[aria-label="Agent activity"]')!
+    expect(count.textContent).toBe('2 agents')
+    expect(host.querySelector('.tally button[aria-label="Pull request activity"]')).toBeNull()
+    await act(async () => count.click())
+    expect(host.querySelector('.act-page [aria-label="Activity of"] [aria-pressed="true"]')?.textContent).toBe('Agents')
+    expect(host.querySelector('.act-since')?.textContent).toMatch(/^3 agents started since /)
   })
 
   it('does not ask GitHub for anything until a repository is chosen', async () => {
