@@ -31,6 +31,19 @@ describe('database steps', () => {
     expect(columns(db, 'merge_logs')).toEqual([])
   })
 
+  it('gives a database that has had the earlier steps the ones after them', () => {
+    openDatabase(file)
+    const db = new DatabaseSync(file)
+    const after = version(db)
+    // The shape a database had before agent sessions kept how they were filed.
+    db.exec(`ALTER TABLE agent_sessions DROP COLUMN organized; PRAGMA user_version = ${after - 1}`)
+    db.close()
+    expect(openDatabase(file).agentSessions()).toEqual([])
+    const reopened = new DatabaseSync(file)
+    expect(version(reopened)).toBe(after)
+    expect(columns(reopened, 'agent_sessions')).toContain('organized')
+  })
+
   it('brings a database from before the steps were counted up to date', () => {
     const old = new DatabaseSync(file)
     old.exec(`

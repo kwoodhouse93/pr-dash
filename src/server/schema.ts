@@ -6,7 +6,7 @@ import type { PullRequest } from '../shared/types.ts'
  * One step for each change to the tables. A database records how many steps it has had and is given the rest,
  * in order, when it is opened. A change to a table is a new step at the end; a step that has shipped is never edited.
  */
-const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment, pathReviews]
+const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment, pathReviews, sessionOrganized]
 
 export function migrate(db: DatabaseSync) {
   const { user_version: done } = db.prepare('PRAGMA user_version').get() as { user_version: number }
@@ -167,9 +167,6 @@ function baseline(db: DatabaseSync) {
       ALTER TABLE agent_sessions ADD COLUMN unreachable_since TEXT;
     `)
   }
-  if (!sessionColumns.some((column) => column.name === 'organized')) {
-    db.exec('ALTER TABLE agent_sessions ADD COLUMN organized TEXT')
-  }
 
   const columns = db.prepare('PRAGMA table_info(snapshot)').all() as { name: string }[]
   if (!columns.some((column) => column.name === 'review_pull_requests')) {
@@ -256,4 +253,9 @@ function baseline(db: DatabaseSync) {
       WHERE status NOT IN ('merged', 'restacked', 'cancelled');
     `)
   }
+}
+
+/** How each agent session is filed in its provider's own app, such as settled in T3 Code. */
+function sessionOrganized(db: DatabaseSync) {
+  db.exec('ALTER TABLE agent_sessions ADD COLUMN organized TEXT')
 }
