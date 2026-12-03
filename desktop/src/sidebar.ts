@@ -1,4 +1,4 @@
-import { agentKindLabel, sessionActive, sessionLinks, type StartingAgent } from '../../src/shared/agents.ts'
+import { agentKindLabel, isAgentKind, sessionActive, sessionLinks, type StartingAgent } from '../../src/shared/agents.ts'
 import { layoutRails } from '../../src/shared/rails.ts'
 import { buildStacks, type Stack } from '../../src/shared/stacks.ts'
 import {
@@ -275,6 +275,8 @@ function agentLabel(session: Pick<AgentSession, 'kind' | 'prompt'>): string {
   const first = session.prompt?.split('\n')[0]?.trim()
   if (session.kind === 'prompt' && first) return first
   if (session.kind === 'thread' && first) return first.split('/').at(-1)!
+  // The server can be newer than this app. For a kind it does not know, what was asked still names the agent.
+  if (!isAgentKind(session.kind) && first) return first
   return agentKindLabel(session.kind)
 }
 

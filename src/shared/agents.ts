@@ -244,8 +244,13 @@ const KIND_WORK: Record<AgentKind, string> = {
   'stack-threads': 'is working through the unresolved review threads across this stack.',
 }
 
+export function isAgentKind(value: unknown): value is AgentKind {
+  return typeof value === 'string' && Object.hasOwn(KIND_LABEL, value)
+}
+
+/** The desktop app is built with its own copy of this, so it can meet a kind from a newer server that it does not know. */
 export function agentKindLabel(kind: AgentKind): string {
-  return KIND_LABEL[kind]
+  return KIND_LABEL[kind] ?? 'Agent'
 }
 
 export function agentWork(kind: AgentKind, provider: AgentProviderId = 'cursor'): string {
@@ -373,11 +378,11 @@ export function startingAgent(url: string): StartingAgent | null {
   if (!url.startsWith(`about:blank#${STARTING}`)) return null
   try {
     const { key, kind, prompt, from } = JSON.parse(decodeURIComponent(url.slice(url.indexOf('=') + 1))) as Record<string, unknown>
-    if (typeof key !== 'string' || typeof kind !== 'string' || !(kind in KIND_LABEL)) return null
+    if (typeof key !== 'string' || !isAgentKind(kind)) return null
     const box = Array.isArray(from) && from.length === 4 && from.every((part) => typeof part === 'number' && Number.isFinite(part)) ? (from as number[]) : null
     return {
       key,
-      kind: kind as AgentKind,
+      kind,
       prompt: typeof prompt === 'string' ? prompt : null,
       from: box ? { x: box[0]!, y: box[1]!, width: box[2]!, height: box[3]! } : null,
     }

@@ -2,6 +2,12 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 3 December 2026
+
+### Also
+
+- The desktop sidebar no longer names an agent “undefined” when the app is older than the dashboard it runs. An agent of a kind the app does not know is named by what was asked of it.
+
 ## 2 December 2026
 
 ### Fix all threads

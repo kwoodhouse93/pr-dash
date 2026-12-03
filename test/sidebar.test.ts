@@ -454,6 +454,13 @@ describe('sidebar agents', () => {
     expect([model.running, model.unread]).toEqual([1, 2])
   })
 
+  it('names an agent of a kind this app does not know by what was asked', () => {
+    const newer = session('bc-new', { kind: 'later-kind' as AgentSession['kind'], prompt: '3 unresolved threads across 2 pull requests' })
+    const bare = session('bc-bare', { kind: 'later-kind' as AgentSession['kind'], prompt: null })
+    const model = build([], snapshot([pr(1, { agentSessions: [newer, bare] })]))
+    expect(model.agents.map((row) => row.label).sort()).toEqual(['3 unresolved threads across 2 pull requests', 'Agent'])
+  })
+
   it('moves an agent that was looked at, or dismissed, to earlier', () => {
     const state: AgentState = { ...QUIET, seen: { 'bc-done:run-1': '2026-11-19T10:30:00Z' }, dismissed: ['bc-run:run-1'] }
     const model = build([], data, { agentState: state })
