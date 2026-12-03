@@ -118,10 +118,9 @@ function mergeLineFor(pulls: PullRequest[], key: string): PullRequest[] | null {
 }
 
 export function cancelEntry(db: DashboardDb, id: string) {
-  const repo = db.queue.get(id)?.repo
   const when = db.queue.requestCancel(id)
   if (when === 'later') {
-    if (repo) interruptGit(mirrorFor(repo))
+    interruptGit(id)
   } else {
     const entry = db.queue.get(id)
     if (entry) settle(db, entry)
@@ -367,6 +366,7 @@ async function moveDue(entryId: string): Promise<boolean> {
         cutoffOid: item.cutoffOid,
         expectedOid: item.expectedOid,
         shouldStop: () => store.isCancelRequested(entry.id),
+        owner: entry.id,
       })
       store.setRebased(target.id, oid)
       if (item.finishRestack) {

@@ -27,7 +27,6 @@ export async function rebasePull(db: DashboardDb, key: string): Promise<Snapshot
   const family = stackOf(buildStacks(list), key)
   const stack = family ? restackChain(family, key) : null
   if (!stack) throw new RebaseRejected(PULL_GONE)
-  if (db.queue.repoActive(pr.repo)) throw new RebaseRejected('A merge is in progress for this repo.')
   for (const item of stack) {
     if (db.queue.blocksKey(item.key)) throw new RebaseRejected(`#${item.number} is in the merge queue.`)
   }

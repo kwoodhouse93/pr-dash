@@ -6,6 +6,7 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ### Also
 
+- Rebase now works on a pull request while a merge is running in the same repository. Only the pull requests in the merge queue still wait for it.
 - The desktop sidebar no longer names an agent “undefined” when the app is older than the dashboard it runs. An agent of a kind the app does not know is named by what was asked of it.
 
 ## 2 December 2026

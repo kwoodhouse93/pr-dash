@@ -23,23 +23,40 @@ export class GitCancelled extends Error {
 const REF = /^(?!@)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)[A-Za-z0-9._/-]+$/
 const OID = /^[0-9a-f]{40}$/
 
-/** Git work on one mirror. Repos run side by side, so a cancel must only reach its own mirror. */
+/** The git process an operation is running, so a cancel can stop it. */
 type Scope = { child: ReturnType<typeof execFile> | null; interruptible: boolean }
-const scopes = new Map<string, Scope>()
+/** Operations a cancel can reach, by the owner that started them, such as a merge queue entry. */
+const owned = new Map<string, Scope>()
 const running = new AsyncLocalStorage<Scope>()
+/** The tail of the work queued on each mirror. Every operation on a mirror runs alone, so a fetch never meets another's ref locks or worktree. */
+const tails = new Map<string, Promise<unknown>>()
 
-function scoped<T>(mirror: string, work: () => Promise<T>): Promise<T> {
+function exclusive<T>(mirror: string, work: () => Promise<T>): Promise<T> {
   const key = path.resolve(mirror)
-  let scope = scopes.get(key)
-  if (!scope) {
-    scope = { child: null, interruptible: true }
-    scopes.set(key, scope)
-  }
-  return running.run(scope, work)
+  const result = (tails.get(key) ?? Promise.resolve()).then(work)
+  const tail = result.catch(() => undefined)
+  tails.set(key, tail)
+  void tail.then(() => {
+    if (tails.get(key) === tail) tails.delete(key)
+  })
+  return result
 }
 
-export function interruptGit(mirror: string) {
-  const scope = scopes.get(path.resolve(mirror))
+function scoped<T>(mirror: string, owner: string | undefined, work: () => Promise<T>): Promise<T> {
+  return exclusive(mirror, async () => {
+    const scope: Scope = { child: null, interruptible: true }
+    if (owner) owned.set(owner, scope)
+    try {
+      return await running.run(scope, work)
+    } finally {
+      if (owner && owned.get(owner) === scope) owned.delete(owner)
+    }
+  })
+}
+
+/** Stop the git process the owner is running. Work still waiting for its mirror checks `shouldStop` when it starts. */
+export function interruptGit(owner: string) {
+  const scope = owned.get(owner)
   if (scope?.interruptible) scope.child?.kill('SIGTERM')
 }
 
@@ -94,7 +111,11 @@ async function ensureMirror(dir: string, remote: string, token: string | null) {
   await git(null, ['clone', '--bare', remote, dir], token)
 }
 
-export async function abortRebases(mirror: string) {
+export function abortRebases(mirror: string): Promise<void> {
+  return exclusive(mirror, () => abortAll(mirror))
+}
+
+async function abortAll(mirror: string) {
   if (!existsSync(path.join(mirror, 'HEAD'))) return
   const listed = await git(mirror, ['worktree', 'list', '--porcelain'], null).catch(() => '')
   const trees = listed
@@ -146,7 +167,7 @@ async function fetchHeads(mirror: string, token: string | null, refs: string[]) 
 
 /** Replay `branch` onto the latest tip of `base`, using their merge base as the cutoff. */
 export function rebaseOntoTip(input: Parameters<typeof ontoTip>[0]): Promise<string> {
-  return scoped(input.mirror, () => ontoTip(input))
+  return scoped(input.mirror, input.owner, () => ontoTip(input))
 }
 
 async function ontoTip(input: {
@@ -157,6 +178,7 @@ async function ontoTip(input: {
   branch: string
   expectedOid: string
   shouldStop?: () => boolean
+  owner?: string
 }): Promise<string> {
   assertRef(input.base)
   assertRef(input.branch)
@@ -185,7 +207,7 @@ async function ontoTip(input: {
 }
 
 export function rebaseOnto(input: Parameters<typeof onto>[0]): Promise<string> {
-  return scoped(input.mirror, () => onto(input))
+  return scoped(input.mirror, input.owner, () => onto(input))
 }
 
 async function onto(input: {
@@ -197,6 +219,7 @@ async function onto(input: {
   cutoffOid: string
   expectedOid: string
   shouldStop?: () => boolean
+  owner?: string
 }): Promise<string> {
   assertRef(input.trunk)
   assertRef(input.branch)

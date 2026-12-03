@@ -18,7 +18,7 @@ import {
 import { pathReviews, reviewBypassBlock, reviewPolicy, teamReviewsFor } from '../src/shared/rules.ts'
 import type { Check, PullRequest } from '../src/shared/types.ts'
 import { openDatabase } from '../src/server/db.ts'
-import { rebaseOnto, rebaseOntoTip } from '../src/server/git.ts'
+import { GitCancelled, interruptGit, rebaseOnto, rebaseOntoTip } from '../src/server/git.ts'
 import { carriedCutoff } from '../src/server/github-pull.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -780,6 +780,57 @@ describe('git rebase', { timeout: 30_000 }, () => {
       expect(git(['diff', '--name-only', 'origin/main', 'origin/parent'], work).split('\n').filter(Boolean)).toEqual(['parent.txt'])
       expect(git(['diff', '--name-only', 'origin/parent', 'origin/child'], work).split('\n').filter(Boolean)).toEqual(['child.txt'])
     } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+  it('rebases branches on one mirror at once, and cancelling a merge leaves the others alone', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'pr-dash-both-'))
+    const origin = path.join(root, 'origin.git')
+    const work = path.join(root, 'work')
+    const mirror = path.join(root, 'mirror.git')
+    const timer = setInterval(() => interruptGit('merge-1'), 2)
+    try {
+      git(['init', '--bare', '-b', 'main', origin])
+      git(['clone', origin, work])
+      write(work, 'file.txt', 'one\n')
+      git(['add', 'file.txt'], work)
+      git(['commit', '-m', 'trunk'], work)
+      git(['push', 'origin', 'HEAD:main'], work)
+      const heads: Record<string, string> = {}
+      for (const name of ['left', 'right', 'merging']) {
+        git(['checkout', '-b', name, 'main'], work)
+        write(work, `${name}.txt`, `${name}\n`)
+        git(['add', `${name}.txt`], work)
+        git(['commit', '-m', name], work)
+        heads[name] = git(['rev-parse', 'HEAD'], work)
+        git(['push', 'origin', `HEAD:${name}`], work)
+      }
+      git(['checkout', 'main'], work)
+      write(work, 'file.txt', 'two\n')
+      git(['add', 'file.txt'], work)
+      git(['commit', '-m', 'trunk again'], work)
+      git(['push', 'origin', 'HEAD:main'], work)
+
+      const tip = (branch: string, owner?: string) =>
+        rebaseOntoTip({ mirror, remote: origin, token: null, base: 'main', branch, expectedOid: heads[branch]!, owner, shouldStop: () => owner !== undefined })
+      // The mirror does not exist yet, so all three would clone it at once if they were not taken in turn.
+      // The merge is cancelled throughout, and interrupting it must not stop the rebases beside it.
+      const [left, merging, right] = await Promise.allSettled([tip('left'), tip('merging', 'merge-1'), tip('right')])
+
+      expect(merging.status).toBe('rejected')
+      expect((merging as PromiseRejectedResult).reason).toBeInstanceOf(GitCancelled)
+      git(['fetch', 'origin'], work)
+      for (const [name, result] of [
+        ['left', left],
+        ['right', right],
+      ] as const) {
+        expect(result.status).toBe('fulfilled')
+        expect(git(['rev-parse', `origin/${name}`], work)).toBe((result as PromiseFulfilledResult<string>).value)
+        expect(git(['merge-base', '--is-ancestor', 'origin/main', `origin/${name}`], work)).toBe('')
+      }
+      expect(git(['rev-parse', 'origin/merging'], work)).toBe(heads.merging)
+    } finally {
+      clearInterval(timer)
       rmSync(root, { recursive: true, force: true })
     }
   })
