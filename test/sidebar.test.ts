@@ -8,6 +8,7 @@ import {
   prRef,
   pruneAgentState,
   runsShownAt,
+  unreadRuns,
   shareUrl,
   type AgentState,
   type Grouping,
@@ -466,6 +467,19 @@ describe('sidebar agents', () => {
     const model = build([], data, { agentState: state })
     expect(model.agents.map((row) => row.key)).toEqual(['bc-fail:run-1'])
     expect(model.earlier.map((row) => row.key)).toEqual(['bc-run:run-1', 'bc-done:run-1', 'bc-old:run-1'])
+  })
+
+  it('counts an agent settled or snoozed in T3 Code as read, and leaves out one archived there', () => {
+    const filed = (settled: boolean, snoozed: boolean, archived: boolean) => ({ settled, snoozed, archived })
+    const settled = session('t3-settled', { provider: 't3', status: 'finished', updatedAt: '2026-11-19T10:00:00Z', organized: filed(true, false, false) })
+    const snoozed = session('t3-snoozed', { provider: 't3', status: 'failed', updatedAt: '2026-11-19T10:00:00Z', organized: filed(false, true, false) })
+    const archived = session('t3-archived', { provider: 't3', status: 'finished', updatedAt: '2026-11-19T10:00:00Z', organized: filed(true, false, true) })
+    const open = session('t3-open', { provider: 't3', status: 'finished', updatedAt: '2026-11-19T10:00:00Z', organized: filed(false, false, false) })
+    const filedData = snapshot([pr(1, { agentSessions: [settled, snoozed, archived, open] })])
+    const model = build([], filedData)
+    expect(model.agents.map((row) => [row.key, row.mark])).toEqual([['t3-open:run-1', 'unread']])
+    expect(model.earlier.map((row) => row.key).sort()).toEqual(['t3-settled:run-1', 't3-snoozed:run-1'])
+    expect(unreadRuns(filedData, QUIET)).toEqual(['t3-open:run-1'])
   })
 
   it('keeps an agent read in the open tab in its row until another tab is chosen', () => {

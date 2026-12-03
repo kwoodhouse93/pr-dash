@@ -10,7 +10,7 @@ import { openDatabase } from '../src/server/db.ts'
 import { t3Origin } from '../src/server/t3-home.ts'
 import { parseRpc, readConnection, readPending, saveConnection, savePending } from '../src/server/t3-mcp.ts'
 import { readRemotes, saveRemote } from '../src/server/t3-remotes.ts'
-import { originRepo, remoteThread, remoteThreadLink, t3Projects, t3Session, worktreeNote } from '../src/server/t3.ts'
+import { originRepo, remoteThread, remoteThreadLink, t3Organized, t3Projects, t3Session, worktreeNote } from '../src/server/t3.ts'
 
 function session(patch: Partial<AgentSession> = {}): AgentSession {
   return {
@@ -75,6 +75,14 @@ describe('agent routing', () => {
       url: 'https://t3.example/thread',
       unreachableSince: '2026-11-20T10:05:00Z',
     })
+  })
+
+  it('keeps how a saved session is filed in its provider’s app', () => {
+    const db = openDatabase(path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-agents-')), 'db.sqlite'))
+    db.saveAgentSession('acme/app#1', session())
+    expect(db.agentSessions()[0]?.session.organized).toBeNull()
+    db.saveAgentSession('acme/app#1', session({ organized: { settled: true, snoozed: false, archived: false } }))
+    expect(db.agentSessions()[0]?.session.organized).toEqual({ settled: true, snoozed: false, archived: false })
   })
 })
 
@@ -174,6 +182,21 @@ describe('refreshing sessions', () => {
       const still = provider('t3', async (current) => ({ ...current, updatedAt: '2026-11-21T10:00:00Z' }))
       await refreshSessions({ t3: still, cursor: still }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
       expect(saved).toHaveLength(0)
+    })
+
+    it('is saved when it is settled in the provider’s app, keeping the time it last changed', async () => {
+      const saved: AgentSession[] = []
+      const settled = provider('t3', async (current) => ({
+        ...current,
+        organized: { settled: true, snoozed: false, archived: false },
+        updatedAt: '2026-11-21T10:00:00Z',
+      }))
+      await refreshSessions({ t3: settled, cursor: settled }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
+      expect(saved).toHaveLength(1)
+      expect(saved[0]).toMatchObject({ organized: { settled: true }, updatedAt: ended.updatedAt })
+      const again: AgentSession[] = []
+      await refreshSessions({ t3: settled, cursor: settled }, [{ prKey: 'acme/app#1', session: saved[0]! }], (_key, next) => again.push(next), at)
+      expect(again).toHaveLength(0)
     })
 
     it('is not read once it is a week old, or once its thread is gone', async () => {
@@ -291,6 +314,30 @@ describe('T3 Code threads', () => {
     state.exec('CREATE TABLE something_else (id TEXT)')
     state.close()
     expect(t3Projects(home)).toEqual([])
+  })
+})
+
+describe('how a T3 Code thread is filed', () => {
+  const now = '2026-11-21T10:00:00Z'
+
+  it('reads settled, snoozed and archived from the thread', () => {
+    const next = t3Session(session(), { thread: { status: 'completed', settled: true, snoozed: false, archived: false } }, now)
+    expect(next.organized).toEqual({ settled: true, snoozed: false, archived: false })
+    expect(t3Session(session(), { thread: { status: 'completed', archived: true } }, now).organized).toEqual({ settled: false, snoozed: false, archived: true })
+  })
+
+  it('goes by when a snooze ends, so one that has run out no longer counts', () => {
+    expect(t3Organized({ snoozed: true, snoozedUntil: '2026-11-21T12:00:00Z' }, now)?.snoozed).toBe(true)
+    expect(t3Organized({ snoozed: true, snoozedUntil: '2026-11-21T09:00:00Z' }, now)?.snoozed).toBe(false)
+  })
+
+  it('is unknown from a T3 Code that does not say', () => {
+    expect(t3Session(session(), { thread: { status: 'completed' } }, now).organized).toBeNull()
+  })
+
+  it('comes through from another environment', () => {
+    const shown = remoteThread({ thread: { status: 'completed', settled: true, snoozed: false, snoozedUntil: null, archived: false } })
+    expect(t3Session(session(), shown, now).organized).toEqual({ settled: true, snoozed: false, archived: false })
   })
 })
 

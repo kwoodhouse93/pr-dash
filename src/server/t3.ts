@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { environmentName, sessionNote, type AgentHealth, type T3Environment } from '../shared/agents.ts'
-import type { AgentSession, AgentSessionStatus } from '../shared/types.ts'
+import type { AgentSession, AgentSessionStatus, SessionOrganized } from '../shared/types.ts'
 import { AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
 import { T3_HOME, t3Origin } from './t3-home.ts'
 import { T3ToolError, t3ConnectedUntil, t3Tool } from './t3-mcp.ts'
@@ -19,9 +19,12 @@ export type T3Thread = {
     latestRunId?: string
     activeRunId?: string | null
     pendingRequestCount?: number
-  }
+  } & T3Filing
   messages?: { role?: string; runId?: string; text?: string }[]
 }
+
+/** How the user has filed a thread in T3 Code. Both `t3 thread show` and the `/mcp` read give these. */
+type T3Filing = { settled?: boolean; snoozed?: boolean; snoozedUntil?: string | null; archived?: boolean }
 
 const NOT_RUNNING = /No running T3 Code server/
 const NO_PROJECT = /No T3 Code project matches/
@@ -135,8 +138,17 @@ export function t3Session(session: AgentSession, shown: T3Thread, now = new Date
     status,
     result,
     url: thread.link ?? session.url,
+    organized: t3Organized(thread, now),
     updatedAt: now,
   }
+}
+
+/** How the thread is filed in T3 Code. Null from a T3 Code too old to say. */
+export function t3Organized(thread: T3Filing, now: string): SessionOrganized | null {
+  if (thread.settled === undefined && thread.snoozed === undefined && thread.archived === undefined) return null
+  // The snooze's end decides, so one that has run out stops counting at the next read.
+  const snoozed = thread.snoozedUntil ? thread.snoozedUntil > now : thread.snoozed === true
+  return { settled: thread.settled === true, snoozed, archived: thread.archived === true }
 }
 
 function t3Status(thread: NonNullable<T3Thread['thread']>): AgentSessionStatus {
@@ -342,7 +354,7 @@ async function startRemoteThread({ pr, request, task }: AgentStart, environmentI
 }
 
 type RemoteThread = {
-  thread?: { status?: string; latestRunId?: string | null; activeRunId?: string | null; pendingRequestCount?: number }
+  thread?: { status?: string; latestRunId?: string | null; activeRunId?: string | null; pendingRequestCount?: number } & T3Filing
   /** Newest first. */
   items?: { type?: string; runId?: string | null; text?: string | null }[]
 }
@@ -356,6 +368,10 @@ export function remoteThread(shown: RemoteThread): T3Thread {
       latestRunId: thread.latestRunId ?? undefined,
       activeRunId: thread.activeRunId,
       pendingRequestCount: thread.pendingRequestCount,
+      settled: thread.settled,
+      snoozed: thread.snoozed,
+      snoozedUntil: thread.snoozedUntil,
+      archived: thread.archived,
     },
     messages: [...(shown.items ?? [])]
       .reverse()

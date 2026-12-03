@@ -264,8 +264,10 @@ function collectRuns(known: Map<string, Known>): Run[] {
 }
 
 function isUnread(run: Run, state: AgentState): boolean {
-  const { status, updatedAt } = run.session
+  const { status, updatedAt, organized } = run.session
   if (status !== 'finished' && status !== 'failed') return false
+  // Filed away in the provider's own app, so it has been dealt with there.
+  if (organized?.settled || organized?.snoozed || organized?.archived) return false
   if (updatedAt <= state.since) return false
   const seen = state.seen[run.key]
   return !seen || seen < updatedAt
@@ -547,7 +549,8 @@ export function buildSidebar(input: {
     }
   }
   const dismissed = new Set(agentState.dismissed)
-  const rows = runs.map(agentRow)
+  // One archived in the provider's own app is put away here too.
+  const rows = runs.filter((run) => !run.session.organized?.archived).map(agentRow)
   const stamp = new Map(runs.map((run) => [run.key, sessionActive(run.session.status) ? run.session.createdAt : run.session.updatedAt]))
   const newest = (a: AgentRow, b: AgentRow) => stamp.get(b.key)!.localeCompare(stamp.get(a.key)!)
   const listed = (row: AgentRow) => (row.mark !== 'read' || held.has(row.key)) && !dismissed.has(row.key)

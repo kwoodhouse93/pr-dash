@@ -16,6 +16,10 @@ The header counts the agents you started today beside your merges and reviews, w
 
 ![The header's counts for today](media/2026-12-03/agents-today.png)
 
+### Agents follow T3 Code's inbox
+
+A T3 Code agent you settle or snooze in T3 Code no longer shows as unread in the desktop sidebar's Agents list, and one you archive there leaves the list. The sidebar picks this up within a refresh. It reads from T3 Code only: nothing you do in PR Dash changes a thread in T3 Code.
+
 ### Also
 
 - The merge queue no longer stops a stack when GitHub turns down an update or a merge only because it has not caught up, such as saying a branch is behind just after the one below it merged. It waits and tries again a few times, and still stops at once on a conflict or a missing permission.

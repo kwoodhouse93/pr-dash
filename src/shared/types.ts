@@ -159,8 +159,20 @@ export type AgentSession = {
   url: string | null
   /** When the provider stopped answering. While set, the status may be out of date. */
   unreachableSince: string | null
+  /** How the provider's own app has filed the session. Absent when it keeps no such thing, as Cursor does not. */
+  organized?: SessionOrganized | null
   createdAt: string
   updatedAt: string
+}
+
+/** What the user did with a session in the provider's own app. Changing it is not news, so `updatedAt` stays. */
+export type SessionOrganized = {
+  /** Marked done there, so it is no longer unread here. */
+  settled: boolean
+  /** Put off until later there. It counts as read until the snooze ends. */
+  snoozed: boolean
+  /** Put away there, so it is not listed here either. */
+  archived: boolean
 }
 
 /** Which provider starts agents: the default, and the repositories that use another. */

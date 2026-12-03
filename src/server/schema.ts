@@ -167,6 +167,9 @@ function baseline(db: DatabaseSync) {
       ALTER TABLE agent_sessions ADD COLUMN unreachable_since TEXT;
     `)
   }
+  if (!sessionColumns.some((column) => column.name === 'organized')) {
+    db.exec('ALTER TABLE agent_sessions ADD COLUMN organized TEXT')
+  }
 
   const columns = db.prepare('PRAGMA table_info(snapshot)').all() as { name: string }[]
   if (!columns.some((column) => column.name === 'review_pull_requests')) {

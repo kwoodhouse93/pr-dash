@@ -86,7 +86,11 @@ export async function refreshSessions(
       const ended = !sessionActive(session.status)
       try {
         const next = await providers[session.provider].read(session)
-        if (ended && same(session, next)) return
+        if (ended && same(session, next)) {
+          // Settling or archiving it in the provider's app is not news, so it keeps when it last changed.
+          if (!sameOrganized(session.organized, next.organized)) save(prKey, { ...session, organized: next.organized ?? null })
+          return
+        }
         save(prKey, { ...next, unreachableSince: null })
       } catch (error) {
         // What an ended session last said still stands when its provider is out of reach.
@@ -106,5 +110,13 @@ function same(before: AgentSession, after: AgentSession): boolean {
     before.result === after.result &&
     before.branch === after.branch &&
     before.url === after.url
+  )
+}
+
+function sameOrganized(before: AgentSession['organized'], after: AgentSession['organized']): boolean {
+  return (
+    (before?.settled ?? false) === (after?.settled ?? false) &&
+    (before?.snoozed ?? false) === (after?.snoozed ?? false) &&
+    (before?.archived ?? false) === (after?.archived ?? false)
   )
 }
