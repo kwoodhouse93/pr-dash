@@ -45,9 +45,9 @@ describe('sidebar scene', () => {
   })
 
   it('draws nothing when off, and nothing a strict content security policy refuses', () => {
-    expect(sceneSvg({ ...SCENE_DEFAULTS, show: 'off' }, 'multi')).toBe('')
+    expect(sceneSvg({ ...SCENE_DEFAULTS, show: 'off' })).toBe('')
     for (const show of ['fireplace', 'tree', 'both'] as const) {
-      const svg = sceneSvg({ ...SCENE_DEFAULTS, show }, 'accent')
+      const svg = sceneSvg({ ...SCENE_DEFAULTS, show, lightColours: 'multi' })
       expect(svg.startsWith('<svg')).toBe(true)
       expect(svg).not.toMatch(/\sstyle=|<style|<script|\son[a-z]+=/i)
     }

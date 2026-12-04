@@ -21,6 +21,7 @@ export const TOPPERS = ['star', 'angel', 'bow', 'snowflake', 'none'] as const
 export const BEADS = ['none', 'gold', 'silver', 'red', 'blue', 'pearl'] as const
 export const STANDS = ['basket', 'tub', 'pot'] as const
 export const SCENE_LIGHTS = ['off', 'steady', 'twinkle'] as const
+export const LIGHT_COLOURS = ['warm', 'multi'] as const
 export const BAUBLE_COLOURS = ['red', 'gold', 'silver', 'blue', 'green', 'purple', 'pink', 'white'] as const
 
 export type BaubleColour = (typeof BAUBLE_COLOURS)[number]
@@ -48,11 +49,10 @@ export type Scene = {
   stand: (typeof STANDS)[number]
   presents: boolean
   lights: (typeof SCENE_LIGHTS)[number]
+  /** The colours of the lights on the tree and in the garland. */
+  lightColours: (typeof LIGHT_COLOURS)[number]
   baubles: Bauble[]
 }
-
-/** The colours the scene's lights take: the same choice as the fairy lights. */
-export type SceneLightColours = 'multi' | 'warm' | 'accent'
 
 // ---------------------------------------------------------------- The tree's shape, which baubles must sit inside.
 
@@ -106,6 +106,7 @@ export const SCENE_DEFAULTS: Scene = {
   stand: 'basket',
   presents: true,
   lights: 'twinkle',
+  lightColours: 'warm',
   baubles: decorate(16, ['red', 'gold', 'red', 'silver'], 7),
 }
 
@@ -157,6 +158,7 @@ export function sceneOf(raw: unknown, fireplace?: unknown): Scene {
     stand: pick(STANDS, value.stand, d.stand),
     presents: typeof value.presents === 'boolean' ? value.presents : d.presents,
     lights: pick(SCENE_LIGHTS, value.lights, d.lights),
+    lightColours: pick(LIGHT_COLOURS, value.lightColours, d.lightColours),
     baubles,
   }
 }
@@ -230,11 +232,11 @@ ${BAUBLE_COLOURS.map((c) => `<radialGradient id="hs-b-${c}" cx=".35" cy=".3" r="
 /** A class that sets a moving thing's start a little apart from its neighbours, so they do not move as one. */
 const delay = (i: number) => `hs-d${i % 9}`
 
-function bulbs(points: { x: number; y: number }[], lights: Scene['lights'], colours: SceneLightColours, size: number) {
+function bulbs(points: { x: number; y: number }[], lights: Scene['lights'], colours: Scene['lightColours'], size: number) {
   if (lights === 'off') return ''
   return points
     .map((p, i) => {
-      const fill = colours === 'accent' ? ' class="hs-accent"' : ` fill="${colours === 'multi' ? MULTI[i % MULTI.length] : WARM}"`
+      const fill = ` fill="${colours === 'multi' ? MULTI[i % MULTI.length] : WARM}"`
       const group = lights === 'twinkle' ? `<g class="hs-twinkle ${delay(i * 4)}">` : '<g>'
       return `${group}<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(size * 2.6)}"${fill} opacity=".28"/><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${size}"${fill}/></g>`
     })
@@ -302,7 +304,7 @@ function topper(kind: Scene['topper']) {
   return ''
 }
 
-function drawTree(scene: Scene, colours: SceneLightColours, fresh: number) {
+function drawTree(scene: Scene, fresh: number) {
   let g = '<rect x="41.5" y="156" width="7" height="10" fill="#5a3d24"/>'
   if (scene.stand === 'basket')
     g += '<path d="M31,164 H59 L56,178 H34Z" fill="url(#hs-weave)"/><rect x="30" y="163" width="30" height="2.6" rx="1.3" fill="#a77a48"/>'
@@ -321,18 +323,19 @@ function drawTree(scene: Scene, colours: SceneLightColours, fresh: number) {
     }
   }
   if (scene.beads !== 'none') {
+    // One swag across each layer, edge to edge and dipping between, kept clear of the layer's lower edge.
     const pearl = scene.beads === 'pearl'
     TIERS.forEach(({ t, b, w }, i) => {
-      const y1 = f(t + (b - t) * 0.4)
-      const y2 = t + (b - t) * 0.78
-      const d =
-        i % 2
-          ? `M${f(45 - w * 0.4)},${y1} Q45,${f(y2 + 6)} ${f(45 + w * 0.78)},${f(y2)}`
-          : `M${f(45 + w * 0.4)},${y1} Q45,${f(y2 + 6)} ${f(45 - w * 0.78)},${f(y2)}`
+      const h = b - t
+      const edge = (y: number) => (w * (y - t)) / h - 1.5
+      const y1 = t + h * 0.42
+      const y2 = t + h * 0.7
+      const [from, to] = i % 2 ? [45 + edge(y1), 45 - edge(y2)] : [45 - edge(y1), 45 + edge(y2)]
+      const d = `M${f(from)},${f(y1)} Q45,${f(Math.min(b - 4, y2 + h * 0.14))} ${f(to)},${f(y2)}`
       g += `<path d="${d}" fill="none" stroke="${BEAD_COLOURS[scene.beads as Exclude<Scene['beads'], 'none'>]}" stroke-width="${pearl ? 1.9 : 1.5}" stroke-linecap="round" stroke-dasharray="${pearl ? '.1 2' : '.1 2.3'}"/>`
     })
   }
-  g += bulbs(TREE_LIGHTS, scene.lights, colours, 1.15)
+  g += bulbs(TREE_LIGHTS, scene.lights, scene.lightColours, 1.15)
   g += scene.baubles
     .map(
       (b, i) =>
@@ -406,7 +409,7 @@ function fire(scene: Scene) {
   return `${g}</g>`
 }
 
-function garland(scene: Scene, colours: SceneLightColours) {
+function garland(scene: Scene) {
   if (scene.garland === 'none') return ''
   const d = 'M0,84 Q20,98 40,86 Q60,98 80,86 Q100,98 120,86 Q140,98 160,84'
   let g = `<path d="${d}" fill="none" stroke="#1d4a2c" stroke-width="7" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#3f8a55" stroke-width="6" stroke-dasharray="1 1.4"/><path d="${d}" fill="none" stroke="#5aa86e" stroke-width="3" stroke-dasharray=".8 2.2" transform="translate(0,-1)"/>`
@@ -426,7 +429,7 @@ function garland(scene: Scene, colours: SceneLightColours) {
       }),
     )
     // The garland's lights stay on when the tree's are off: they are what makes it a lit garland.
-    g += bulbs(points, scene.lights === 'off' ? 'steady' : scene.lights, colours, 1.2)
+    g += bulbs(points, scene.lights === 'off' ? 'steady' : scene.lights, scene.lightColours, 1.2)
   }
   for (const x of [3, 157])
     g += `<path d="M${x},84 c-5,-5 -7,2 0,0 c5,-5 7,2 0,0" fill="#c8312b" stroke="#8f1f1a" stroke-width=".4"/><path d="M${x},84 l-2,8 M${x},84 l2,8" stroke="#c8312b" stroke-width="1.6"/>`
@@ -554,7 +557,7 @@ function hearth(scene: Scene) {
   return g
 }
 
-function drawFireplace(scene: Scene, colours: SceneLightColours) {
+function drawFireplace(scene: Scene) {
   let g = surround(scene) + fire(scene)
   g += `<rect x="0" y="78" width="160" height="8" rx="1.2" fill="${WOOD[scene.mantel]}"/><rect x="2" y="86" width="156" height="2" fill="#000" opacity=".25"/>`
   g += above(scene.above)
@@ -562,7 +565,7 @@ function drawFireplace(scene: Scene, colours: SceneLightColours) {
   scene.mantelpiece.slice(0, MANTELPIECE_MOST).forEach((thing, i) => {
     g += ornament(thing, slots[i] ?? 80)
   })
-  g += garland(scene, colours)
+  g += garland(scene)
   for (let i = 0; i < scene.stockings; i++) g += stocking(scene.stockings === 1 ? 80 : 20 + (i * 120) / (scene.stockings - 1), i, scene)
   return g + hearth(scene)
 }
@@ -571,15 +574,15 @@ function drawFireplace(scene: Scene, colours: SceneLightColours) {
  * The scene as SVG markup, or an empty string when it is off. `fresh` is a bauble just hung, which pops on. The
  * drawing is 240 wide and 200 tall, sitting on the bottom edge.
  */
-export function sceneSvg(scene: Scene, colours: SceneLightColours, fresh = -1): string {
+export function sceneSvg(scene: Scene, fresh = -1): string {
   if (scene.show === 'off') return ''
   let body = ''
   if (scene.show === 'tree') body += '<ellipse class="hs-pulse" cx="120" cy="120" rx="90" ry="90" fill="url(#hs-shine)" opacity=".12"/>'
   else body += `<ellipse class="hs-pulse" cx="${scene.show === 'both' ? 70 : 120}" cy="160" rx="130" ry="70" fill="url(#hs-glow)"/>`
-  if (scene.show === 'fireplace') body += `<g transform="translate(40,0)">${drawFireplace(scene, colours)}</g>`
-  if (scene.show === 'both') body += `<g transform="translate(4,${f(186 * 0.15)}) scale(.85)">${drawFireplace(scene, colours)}</g>`
+  if (scene.show === 'fireplace') body += `<g transform="translate(40,0)">${drawFireplace(scene)}</g>`
+  if (scene.show === 'both') body += `<g transform="translate(4,${f(186 * 0.15)}) scale(.85)">${drawFireplace(scene)}</g>`
   const tree = treePlacement(scene.show)
-  if (tree) body += `<g class="hs-tree" transform="translate(${tree.x},${tree.y}) scale(${tree.scale})">${drawTree(scene, colours, fresh)}</g>`
+  if (tree) body += `<g class="hs-tree" transform="translate(${tree.x},${tree.y}) scale(${tree.scale})">${drawTree(scene, fresh)}</g>`
   const { x, y, width, height } = SCENE_VIEW
   return `<svg class="hs" viewBox="${x} ${y} ${width} ${height}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${DEFS}${body}</svg>`
 }

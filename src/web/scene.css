@@ -4,7 +4,8 @@
  */
 /* The scene sets its own paint: icon styles on svg elsewhere on the page must not reach it. */
 .hs { display: block; width: 100%; height: auto; overflow: visible; fill: black; stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
-.hs * { transform-box: fill-box; }
+/* Only what moves turns about its own box: the drawing's own rotations are about points in the scene. */
+.hs :is(.hs-flame, .hs-candle, .hs-sway, .hs-breathe, .hs-pop) { transform-box: fill-box; }
 .hs .hs-flame { transform-origin: 50% 100%; mix-blend-mode: screen; animation: hs-flicker 1.3s ease-in-out infinite alternate; }
 .hs .hs-candle { transform-origin: 50% 100%; animation: hs-flicker 0.9s ease-in-out infinite alternate; }
 .hs .hs-spark { opacity: 0; animation: hs-spark 2.4s ease-out infinite; }
@@ -15,7 +16,6 @@
 .hs .hs-breathe { transform-origin: 50% 100%; animation: hs-breathe 3.2s ease-in-out infinite; }
 .hs .hs-flurry { animation: hs-flurry 3s linear infinite; }
 .hs .hs-pop { transform-origin: 50% 0; animation: hs-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
-.hs .hs-accent { fill: var(--accent); }
 
 .hs .hs-u0 { animation-duration: 1.3s; }
 .hs .hs-u1 { animation-duration: 1.1s; }

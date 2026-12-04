@@ -523,7 +523,7 @@ export class Tabs {
     this.setTheme(themeOf(theme))
     this.animations = animationsOf(animations)
     const decorations = activeChristmas(christmasOf(christmas), seasonal !== false, new Date())
-    this.scene = decorations ? sceneSvg(decorations.scene, decorations.colours) : ''
+    this.scene = decorations ? sceneSvg(decorations.scene) : ''
   }
 
   /** Paints the window behind its pages in the theme's page colour. The strip and sidebar take the theme when it is next published. */

@@ -41,6 +41,7 @@ import {
   TOPPERS,
   TREES,
   treePlacement,
+  LIGHT_COLOURS as SCENE_COLOURS,
 } from '../shared/scene.ts'
 import { reducedMotion } from './animations.ts'
 import { setSnowflakeConfetti } from './confetti.ts'
@@ -451,7 +452,7 @@ export function ChristmasSettings({ christmas, onChange, desktop }: { christmas:
               ))}
             </div>
           </div>
-          {christmas.lights === 'off' && !(desktop && christmas.scene.show !== 'off') ? null : (
+          {christmas.lights === 'off' ? null : (
             <div className="panel-row setting xmas-setting">
               <h3>Light colours</h3>
               <div className="segmented" role="group" aria-label="Light colours">
@@ -484,7 +485,7 @@ export function ChristmasSettings({ christmas, onChange, desktop }: { christmas:
             </div>
           </div>
           {desktop ? (
-            <SceneSettings scene={christmas.scene} colours={christmas.colours} onChange={(scene) => set({ scene })} />
+            <SceneSettings scene={christmas.scene} onChange={(scene) => set({ scene })} />
           ) : (
             <div className="panel-row setting">
               <div>
@@ -529,6 +530,7 @@ const TOPPER_LABELS: Record<Scene['topper'], string> = { star: 'Star', angel: 'A
 const BEAD_LABELS: Record<Scene['beads'], string> = { none: 'None', gold: 'Gold', silver: 'Silver', red: 'Red', blue: 'Blue', pearl: 'Pearl' }
 const STAND_LABELS: Record<Scene['stand'], string> = { basket: 'Basket', tub: 'Red tub', pot: 'Terracotta pot' }
 const SCENE_LIGHT_LABELS: Record<Scene['lights'], string> = { off: 'Off', steady: 'Steady', twinkle: 'Twinkle' }
+const SCENE_COLOUR_LABELS: Record<Scene['lightColours'], string> = { warm: 'Warm white', multi: 'Multicolour' }
 
 /** One choice of several, as a row of buttons. */
 function Choice<T extends string | number>({
@@ -609,7 +611,7 @@ const BAUBLE_SWATCHES: Record<BaubleColour, string> = {
  * The desktop sidebar's Christmas scene: what it shows, how it is dressed, and a preview of it. Baubles are hung by
  * clicking the tree in the preview, and taken down by clicking them.
  */
-function SceneSettings({ scene, colours, onChange }: { scene: Scene; colours: LightColours; onChange: (next: Scene) => void }) {
+function SceneSettings({ scene, onChange }: { scene: Scene; onChange: (next: Scene) => void }) {
   const set = (patch: Partial<Scene>) => onChange({ ...scene, ...patch })
   const [brush, setBrush] = useState<BaubleColour>('red')
   const [fresh, setFresh] = useState(-1)
@@ -658,7 +660,7 @@ function SceneSettings({ scene, colours, onChange }: { scene: Scene; colours: Li
               className={`xmas-scene-preview${tree ? ' hanging' : ''}`}
               onClick={hang}
               // biome-ignore lint/security/noDangerouslySetInnerHtml: drawn from the saved choices alone, which are read back as known values and numbers, by the code the desktop sidebar uses.
-              dangerouslySetInnerHTML={{ __html: sceneSvg(scene, colours, fresh) }}
+              dangerouslySetInnerHTML={{ __html: sceneSvg(scene, fresh) }}
             />
             {tree ? (
               <div className="xmas-baubles">
@@ -776,6 +778,15 @@ function SceneSettings({ scene, colours, onChange }: { scene: Scene; colours: Li
                   onChange={(lights) => set({ lights })}
                 />
               </>
+            ) : null}
+            {(tree && scene.lights !== 'off') || (fireplace && scene.garland === 'lit') ? (
+              <Choice
+                label="Light colours"
+                value={scene.lightColours}
+                choices={SCENE_COLOURS}
+                labels={(c) => SCENE_COLOUR_LABELS[c]}
+                onChange={(lightColours) => set({ lightColours })}
+              />
             ) : null}
           </div>
         </div>
