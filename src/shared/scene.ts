@@ -217,6 +217,7 @@ const DEFS = `<defs>
 <radialGradient id="hs-firebox" cx=".5" cy="1" r="1"><stop offset="0" stop-color="#7a3d17"/><stop offset=".55" stop-color="#2a150c"/><stop offset="1" stop-color="#140b07"/></radialGradient>
 <radialGradient id="hs-flame" cx=".5" cy=".85" r=".75"><stop offset="0" stop-color="#fff6dc"/><stop offset=".3" stop-color="#ffd76a"/><stop offset=".6" stop-color="#ff9a3c"/><stop offset=".85" stop-color="#e2552b" stop-opacity=".7"/><stop offset="1" stop-color="#e2552b" stop-opacity="0"/></radialGradient>
 <radialGradient id="hs-ember" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#ffb347"/><stop offset=".6" stop-color="#c2431d"/><stop offset="1" stop-color="#4a1b0c"/></radialGradient>
+<linearGradient id="hs-card" x1="0" x2="1"><stop offset="0" stop-color="#6f695f"/><stop offset=".7" stop-color="#c9c2b3"/><stop offset="1" stop-color="#e4ddcf"/></linearGradient>
 <linearGradient id="hs-oak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5f3a"/><stop offset="1" stop-color="#4f3320"/></linearGradient>
 <linearGradient id="hs-white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1ece0"/><stop offset="1" stop-color="#b9b19d"/></linearGradient>
 <linearGradient id="hs-black" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4d52"/><stop offset="1" stop-color="#1d1f22"/></linearGradient>
@@ -503,12 +504,21 @@ function ornament(kind: Scene['mantelpiece'][number], x: number) {
     case 'nutcracker':
       return `<rect x="${x - 4}" y="${y - 3}" width="8" height="3" fill="#1b1b1b"/><rect x="${x - 3.5}" y="${y - 12}" width="3" height="9" fill="#1f3a7a"/><rect x="${x + 0.5}" y="${y - 12}" width="3" height="9" fill="#1f3a7a"/><rect x="${x - 5}" y="${y - 22}" width="10" height="10" rx="1.5" fill="#c8312b"/><rect x="${x - 5}" y="${y - 14}" width="10" height="1.6" fill="#f4f1ea"/><circle cx="${x}" cy="${y - 19}" r=".7" fill="#f2c14e"/><circle cx="${x}" cy="${y - 16.5}" r=".7" fill="#f2c14e"/><rect x="${x - 6.5}" y="${y - 22}" width="2" height="8" rx="1" fill="#c8312b"/><rect x="${x + 4.5}" y="${y - 22}" width="2" height="8" rx="1" fill="#c8312b"/><rect x="${x - 3.5}" y="${y - 28}" width="7" height="6" rx="1.5" fill="#f2d2b0"/><path d="M${x - 3.5},${y - 24} H${x + 3.5} L${x + 2},${y - 21} H${x - 2}Z" fill="#f4f1ea"/><circle cx="${x - 1.4}" cy="${y - 26}" r=".5" fill="#222"/><circle cx="${x + 1.4}" cy="${y - 26}" r=".5" fill="#222"/><rect x="${x - 4}" y="${y - 36}" width="8" height="8.5" rx="1" fill="#1b1b1b"/><rect x="${x - 4}" y="${y - 30}" width="8" height="1.2" fill="#f2c14e"/>`
     case 'cards': {
-      // Standing cards seen a little from the side: the front, and a sliver of the white inside.
-      const card = (cx: number, w: number, h: number, face: string, art: string) =>
-        `<path d="M${f(cx + w / 2)},${y} L${f(cx + w / 2 + 2.6)},${f(y - 0.8)} V${f(y - h - 0.6)} L${f(cx + w / 2)},${y - h}Z" fill="#e9e3d6"/><rect x="${f(cx - w / 2)}" y="${y - h}" width="${w}" height="${h}" fill="${face}"/><rect x="${f(cx - w / 2)}" y="${y - h}" width="${w}" height="${h}" fill="none" stroke="#000" stroke-opacity=".25" stroke-width=".4"/>${art}`
-      const a = x - 6
-      const b = x + 5
-      const c = x - 0.5
+      // Cards stood just ajar: the front, its open edge swung a touch toward us, and a sliver of the inside of the back
+      // leaf beyond it, darkest where it tucks behind the front.
+      const card = (cx: number, w: number, h: number, face: string, art: string) => {
+        const l = f(cx - w / 2)
+        const r = f(cx + w / 2)
+        return (
+          `<ellipse cx="${f(cx + 0.6)}" cy="${f(y - 0.1)}" rx="${f(w / 2 + 1.2)}" ry=".55" fill="#000" opacity=".35"/>` +
+          `<path d="M${r},${y} L${f(cx + w / 2 + 1.3)},${f(y - 0.2)} V${f(y - h + 0.6)} L${r},${f(y - h - 0.35)}Z" fill="url(#hs-card)"/>` +
+          `<path d="M${l},${y} V${y - h} L${r},${f(y - h - 0.35)} V${y}Z" fill="${face}"/>${art}` +
+          `<path d="M${r},${f(y - h - 0.35)} V${y}" stroke="#fff" stroke-opacity=".55" stroke-width=".3"/><path d="M${l},${y - h} V${y}" stroke="#000" stroke-opacity=".3" stroke-width=".35"/>`
+        )
+      }
+      const a = x - 8
+      const b = x + 8.5
+      const c = x
       const star = `<path d="M${a},${y - 8.5} l.9,2.1 2.2,.2 -1.7,1.4 .5,2.2 -1.9,-1.2 -1.9,1.2 .5,-2.2 -1.7,-1.4 2.2,-.2Z" fill="#f2c14e"/><path d="M${a - 3},${y - 1.5} h6" stroke="#f2c14e" stroke-width=".5"/>`
       const holly = `<ellipse cx="${b - 1.4}" cy="${y - 6}" rx="2" ry="1" transform="rotate(-25 ${b - 1.4} ${y - 6})" fill="#3f8a55"/><ellipse cx="${b + 1.4}" cy="${y - 6}" rx="2" ry="1" transform="rotate(25 ${b + 1.4} ${y - 6})" fill="#3f8a55"/><circle cx="${b}" cy="${y - 7}" r=".9" fill="#d8342c"/><circle cx="${b + 0.9}" cy="${y - 6.2}" r=".9" fill="#d8342c"/>`
       const tree = `<path d="M${c},${y - 11.5} l3.4,7 h-6.8Z" fill="#2f8a4e"/><rect x="${c - 0.5}" y="${y - 4.5}" width="1" height="1.4" fill="#6b4a2b"/><circle cx="${c}" cy="${y - 11.8}" r=".7" fill="#f2c14e"/>`
