@@ -16,7 +16,7 @@ Once they are up, Settings > Appearance lists them: the lights' pattern and colo
 
 ![The Christmas choices in Appearance](media/2026-12-04/christmas-settings.png)
 
-In the desktop app, Sidebar scene in the same list chooses the fireplace, the tree or both, and dresses them: the fireplace's surround, mantel and what hangs above it, what stands on the mantel, the garland, stockings, fire and hearth, with a sleeping cat or dog; the tree's topper, bead garland, stand, presents, lights and their colour. Hang baubles by clicking the tree in the preview there, and click one to take it down. When your tabs grow into the scene they fade out over its top, and it hides once they cover most of it.
+In the desktop app, Sidebar scene in the same list chooses the fireplace, the tree or both, and dresses them: the fireplace's surround, mantel and what hangs above it, what stands on the mantel, the garland, stockings, fire and hearth, with a sleeping cat or dog and clocks that keep the time; the tree's topper, bead garland, stand, presents, lights and their colour. Hang baubles by clicking the tree in the preview there, and click one to take it down. When your tabs grow into the scene they fade out over its top, and it hides once they cover most of it.
 
 ![The fireplace and tree under the tabs](media/2026-12-04/christmas-sidebar-scene.png)
 

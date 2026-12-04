@@ -463,9 +463,19 @@ function above(kind: Scene['above']) {
       const inner = i % 3 ? 10.8 : 9.6
       g += `<path d="M${f(80 + inner * Math.sin(a))},${f(46 - inner * Math.cos(a))} L${f(80 + 11.8 * Math.sin(a))},${f(46 - 11.8 * Math.cos(a))}" stroke="#2a2420" stroke-width="${i % 3 ? 0.6 : 1.1}"/>`
     }
-    return `${g}<path d="M80,46 L74.5,42.5" stroke="#1b1a19" stroke-width="1.4" stroke-linecap="round"/><path d="M80,46 L86.5,37.5" stroke="#1b1a19" stroke-width=".9" stroke-linecap="round"/><circle cx="80" cy="46" r="1" fill="#b5281f"/><path d="M80,30 c-3,-1 -7,-1 -10,-3 c1,2 -1,3 1,4 c-2,1 0,3 -1,4 c3,-2 7,-3 10,-5Z" fill="#2f6b40"/><path d="M80,30 c3,-1 7,-1 10,-3 c-1,2 1,3 -1,4 c2,1 0,3 1,4 c-3,-2 -7,-3 -10,-5Z" fill="#24543a"/><circle cx="78.6" cy="29.4" r="1.6" fill="#d8342c"/><circle cx="81.4" cy="29.4" r="1.6" fill="#d8342c"/><circle cx="80" cy="27.4" r="1.6" fill="#e0453b"/>`
+    return `${g}${hands(80, 46, 6.5, 10, 1.4, 0.9)}<circle cx="80" cy="46" r="1" fill="#b5281f"/><path d="M80,30 c-3,-1 -7,-1 -10,-3 c1,2 -1,3 1,4 c-2,1 0,3 -1,4 c3,-2 7,-3 10,-5Z" fill="#2f6b40"/><path d="M80,30 c3,-1 7,-1 10,-3 c-1,2 1,3 -1,4 c2,1 0,3 1,4 c-3,-2 -7,-3 -10,-5Z" fill="#24543a"/><circle cx="78.6" cy="29.4" r="1.6" fill="#d8342c"/><circle cx="81.4" cy="29.4" r="1.6" fill="#d8342c"/><circle cx="80" cy="27.4" r="1.6" fill="#e0453b"/>`
   }
   return ''
+}
+
+/**
+ * A clock's hands, pointing at twelve about (x, y). setClocks in clocks.ts turns them to the time where the scene is shown, so the
+ * markup stays the same from minute to minute.
+ */
+function hands(x: number, y: number, hour: number, minute: number, hourWidth: number, minuteWidth: number) {
+  const hand = (name: string, length: number, width: number) =>
+    `<path data-hand="${name}" data-x="${f(x)}" data-y="${f(y)}" d="M${f(x)},${f(y)} V${f(y - length)}" stroke="#1b1a19" stroke-width="${width}" stroke-linecap="round"/>`
+  return hand('hour', hour, hourWidth) + hand('minute', minute, minuteWidth)
 }
 
 /** A pointed leaf, from its stalk at (x, y), turned by `angle` degrees from pointing up. */
@@ -533,7 +543,7 @@ function ornament(kind: Scene['mantelpiece'][number], x: number) {
     case 'gingerbread':
       return `<path d="M${x - 8},${y} V${y - 10} L${x},${y - 18} L${x + 8},${y - 10} V${y}Z" fill="#a86a35"/><path d="M${x - 10},${y - 9} L${x},${y - 19} L${x + 10},${y - 9}" fill="none" stroke="#f4f1ea" stroke-width="2" stroke-linejoin="round"/><path d="M${x - 8},${y - 9.5} L${x},${y - 17.5} L${x + 8},${y - 9.5}" fill="none" stroke="#f4f1ea" stroke-width=".7" stroke-dasharray="1 1.4"/><rect x="${x - 2}" y="${y - 6}" width="4" height="6" rx="2" fill="#5a3218"/><rect x="${x - 6.5}" y="${y - 8}" width="3" height="3" fill="#ffd98a"/><rect x="${x + 3.5}" y="${y - 8}" width="3" height="3" fill="#ffd98a"/><circle cx="${x - 5}" cy="${y - 1.5}" r="1.1" fill="#d8342c"/><circle cx="${x + 5}" cy="${y - 1.5}" r="1.1" fill="#3fae63"/><circle cx="${x}" cy="${y - 12}" r="1" fill="#f2c14e"/>`
     case 'clock':
-      return `<path d="M${x - 4},${y - 21} a4,3 0 0 1 8,0" fill="none" stroke="url(#hs-brass)" stroke-width="1.2"/><rect x="${x - 7}" y="${y - 19}" width="14" height="17" rx="1.5" fill="url(#hs-brass)"/><rect x="${x - 8}" y="${y - 3}" width="16" height="3" rx="1" fill="#9c7a2e"/><circle cx="${x}" cy="${y - 11}" r="4.8" fill="#f6f1e2"/><path d="M${x},${y - 11} V${y - 14.5} M${x},${y - 11} L${x + 2.5},${y - 10}" stroke="#222" stroke-width=".7" stroke-linecap="round"/>`
+      return `<path d="M${x - 4},${y - 21} a4,3 0 0 1 8,0" fill="none" stroke="url(#hs-brass)" stroke-width="1.2"/><rect x="${x - 7}" y="${y - 19}" width="14" height="17" rx="1.5" fill="url(#hs-brass)"/><rect x="${x - 8}" y="${y - 3}" width="16" height="3" rx="1" fill="#9c7a2e"/><circle cx="${x}" cy="${y - 11}" r="4.8" fill="#f6f1e2"/>${hands(x, y - 11, 2.4, 4, 0.8, 0.55)}`
   }
 }
 

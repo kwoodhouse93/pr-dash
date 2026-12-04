@@ -43,6 +43,7 @@ import {
   treePlacement,
   LIGHT_COLOURS as SCENE_COLOURS,
 } from '../shared/scene.ts'
+import { setClocks } from '../shared/clocks.ts'
 import { reducedMotion } from './animations.ts'
 import { setSnowflakeConfetti } from './confetti.ts'
 import { flySleigh, setMergeSleigh } from './sleigh.ts'
@@ -617,6 +618,17 @@ function SceneSettings({ scene, onChange }: { scene: Scene; onChange: (next: Sce
   const [fresh, setFresh] = useState(-1)
   const fireplace = scene.show === 'fireplace' || scene.show === 'both'
   const tree = treePlacement(scene.show)
+  const preview = useRef<HTMLDivElement>(null)
+  const markup = sceneSvg(scene, fresh)
+
+  // The clocks keep time: set when the drawing changes, and again every few seconds.
+  useLayoutEffect(() => {
+    if (preview.current) setClocks(preview.current)
+  }, [markup])
+  useEffect(() => {
+    const tick = setInterval(() => preview.current && setClocks(preview.current), 15_000)
+    return () => clearInterval(tick)
+  }, [])
 
   function hang(event: React.MouseEvent<HTMLDivElement>) {
     if (!tree) return
@@ -658,9 +670,10 @@ function SceneSettings({ scene, onChange }: { scene: Scene; onChange: (next: Sce
             {/* Hanging baubles is decoration, and the choices beside it do the rest, so it needs no keyboard of its own. */}
             <div
               className={`xmas-scene-preview${tree ? ' hanging' : ''}`}
+              ref={preview}
               onClick={hang}
               // biome-ignore lint/security/noDangerouslySetInnerHtml: drawn from the saved choices alone, which are read back as known values and numbers, by the code the desktop sidebar uses.
-              dangerouslySetInnerHTML={{ __html: sceneSvg(scene, fresh) }}
+              dangerouslySetInnerHTML={{ __html: markup }}
             />
             {tree ? (
               <div className="xmas-baubles">

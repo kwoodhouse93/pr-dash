@@ -422,6 +422,7 @@ function placeScene() {
   if (state.scene !== sceneMarkup) {
     sceneMarkup = state.scene ?? ''
     scene.innerHTML = sceneMarkup
+    clocks.setClocks(scene)
   }
   scene.hidden = !sceneMarkup
   if (scene.hidden) {
@@ -436,6 +437,7 @@ function placeScene() {
   body.style.setProperty('--solid', `${content}px`)
 }
 window.addEventListener('resize', () => state?.sidebar && placeScene())
+setInterval(() => sceneMarkup && clocks.setClocks($('scene')), 15_000)
 
 window.shell.onState((next) => {
   const wasOpen = menuOpen
