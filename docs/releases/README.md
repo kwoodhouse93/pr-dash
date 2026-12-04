@@ -57,6 +57,7 @@ In the desktop app, Sidebar scene in the same list chooses the fireplace, the tr
 ### Also
 
 - A resolved thread in the feedback drawer stays folded until you open it.
+- Merge without approval no longer refuses because of a ruleset you cannot bypass when that ruleset's approval check has already passed.
 
 ## 3 December 2026
 

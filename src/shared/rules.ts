@@ -140,12 +140,13 @@ const CAN_BYPASS: ReadonlySet<string> = new Set(['always', 'pull_requests_only',
 
 /**
  * Why the viewer cannot merge a pull request that lacks its required review, or null when they can.
- * A ruleset that requires one of the repository's approval checks counts as a review rule.
+ * `waitingApprovals` are the approval checks that have not passed. A ruleset that requires one of them
+ * counts as a review rule; one whose approval checks all passed needs no bypass.
  * GitHub skips every rule in a ruleset the viewer bypasses, so a ruleset holding a rule the queue
  * does not check itself refuses the merge.
  */
-export function reviewBypassBlock(rulesets: Ruleset[], approvalChecks: readonly string[] = []): string | null {
-  const approvals = new Set(approvalChecks)
+export function reviewBypassBlock(rulesets: Ruleset[], waitingApprovals: readonly string[] = []): string | null {
+  const approvals = new Set(waitingApprovals)
   let reviewRules = 0
   for (const ruleset of rulesets) {
     if (ruleset.enforcement !== 'active') continue
