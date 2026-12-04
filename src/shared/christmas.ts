@@ -30,7 +30,7 @@ export type Christmas = {
 export const CHRISTMAS_DEFAULTS: Omit<Christmas, 'on' | 'year'> = {
   lights: 'twinkle',
   colours: 'multi',
-  snow: 'snowfall',
+  snow: 'flurry',
   gifts: true,
   sleighbells: true,
   baubles: true,
