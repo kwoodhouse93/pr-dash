@@ -7,7 +7,7 @@ import { parseAgentRequest, sessionNote } from '../shared/agents.ts'
 import type { MergeEntry } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
-import { activity, agentChecks, catalog, feedback, ISSUES, queue, snapshot, STATUSES, syncStatus, USERS } from './data.ts'
+import { activity, agentChecks, catalog, diff, feedback, fileText, ISSUES, queue, snapshot, STATUSES, syncStatus, USERS } from './data.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
 // it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
@@ -266,6 +266,18 @@ app.post('/api/feedback/reply', threads)
 app.post('/api/feedback/note', threads)
 app.post('/api/feedback/resolve', threads)
 app.post('/api/feedback/local', threads)
+
+app.get('/api/diff', (c) => {
+  const pr = pullAt(c.req.query('key'))
+  return pr ? c.json(diff(pr)) : c.json({ error: 'That pull request is no longer on your lists.' }, 404)
+})
+app.get('/api/diff/file', (c) => {
+  const pr = pullAt(c.req.query('key'))
+  const text = pr ? fileText(pr, c.req.query('path') ?? '') : null
+  return text === null ? c.json({ error: 'That file is not in the pull request at that commit.' }, 404) : c.json({ text })
+})
+// A review is taken and forgotten: the demo shows the drawer, and GitHub hears nothing.
+app.post('/api/review', (c) => c.json({ ok: true }))
 
 app.all('/api/*', (c) => c.json({ error: 'The demo does not do that.' }, 501))
 

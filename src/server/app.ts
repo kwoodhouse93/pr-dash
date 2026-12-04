@@ -3,6 +3,7 @@ import type { DashboardDb } from './db.ts'
 import { failure } from './errors.ts'
 import { refusal } from './origin.ts'
 import { agentRoutes } from './routes/agents.ts'
+import { diffRoutes } from './routes/diff.ts'
 import type { RouteOptions } from './routes/http.ts'
 import { feedbackRoutes } from './routes/feedback.ts'
 import { initiativeRoutes } from './routes/initiatives.ts'
@@ -27,7 +28,7 @@ export function createApp(db: DashboardDb, options: RouteOptions): Hono {
     return c.json(body, status)
   })
 
-  for (const routes of [syncRoutes, repoRoutes, initiativeRoutes, linearRoutes, queueRoutes, feedbackRoutes, agentRoutes]) {
+  for (const routes of [syncRoutes, repoRoutes, initiativeRoutes, linearRoutes, queueRoutes, feedbackRoutes, diffRoutes, agentRoutes]) {
     routes(app, db, options)
   }
   return app

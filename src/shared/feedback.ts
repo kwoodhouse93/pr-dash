@@ -182,6 +182,8 @@ export type FeedbackThread = {
   path: string | null
   line: number | null
   startLine: number | null
+  /** Which side of the diff the thread is on. Absent on threads loaded before this was read. */
+  diffSide?: 'LEFT' | 'RIGHT' | null
   url: string | null
   diffHunk: string | null
   commentsTruncated: boolean

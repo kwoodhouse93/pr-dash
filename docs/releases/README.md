@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 4 December 2026
 
+### Review changes without leaving the dashboard
+
+Click a row's file count, or choose Review changes (D) from its menu, to read the pull request across the whole window: the changed files as a folder tree down the side, and the diff side by side or in one column, set in JetBrains Mono and coloured by language in a palette after GitHub's, with the words that changed picked out and review threads on the lines they belong to. The arrows on a hunk's heading open the unchanged lines around it, twenty at a time. Tick Viewed to fold a file you have read; J and K move between files and V marks the one you are on. Hover a line and press + to comment on it, or drag from the + down or up to take in several lines. Send a comment at once, or add it to a review you finish with a summary and Comment, Approve or Request changes.
+
+![A pull request read side by side, with review threads under their lines](media/2026-12-04/review-changes.png)
+
 ### Every open pull request on Review
 
 Review now lists every open pull request someone else wrote in your repositories, not only the ones that ask for your review. Turn on Requested in the filter bar to narrow it back to the ones that request your review, by name or through a team, and the ones you have already reviewed. The Review count in the tab still counts only those.
@@ -37,6 +43,10 @@ In the desktop app, Sidebar scene in the same list chooses the fireplace, the tr
 ![The fireplace and tree under the tabs](media/2026-12-04/christmas-sidebar-scene.png)
 
 ![Dressing the scene in Settings](media/2026-12-04/christmas-sidebar-scene-settings.png)
+
+### Also
+
+- A resolved thread in the feedback drawer stays folded until you open it.
 
 ## 3 December 2026
 

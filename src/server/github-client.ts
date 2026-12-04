@@ -71,12 +71,13 @@ export async function graphql<T>(token: string, query: string, variables?: Recor
   return body.data
 }
 
-export async function rest(token: string, path: string, method = 'GET', body?: unknown): Promise<Response> {
+/** `accept` asks for another media type, such as a file's raw bytes. */
+export async function rest(token: string, path: string, method = 'GET', body?: unknown, accept = 'application/vnd.github+json'): Promise<Response> {
   return fetch(`https://api.github.com${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
+      Accept: accept,
       'User-Agent': 'pr-dash',
       'X-GitHub-Api-Version': '2022-11-28',
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),

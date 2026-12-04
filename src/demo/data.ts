@@ -2,6 +2,7 @@ import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type { AgentChecks } from '../shared/agents.ts'
 import { mergeReview } from '../shared/approval.ts'
 import { ciLevel } from '../shared/ci.ts'
+import { parsePatch, type PullDiff } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { MergeEntry, MergeStep, QueueSnapshot } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
@@ -757,6 +758,7 @@ export function feedback(pr: PullRequest): FeedbackPayload {
               path: 'src/checkout/saved-cards.ts',
               line: 42,
               startLine: 40,
+              diffSide: 'RIGHT',
               url: link('r1'),
               diffHunk: [
                 '@@ -38,6 +38,9 @@ export async function saveCard(customer: Customer, card: CardInput) {',
@@ -785,6 +787,7 @@ export function feedback(pr: PullRequest): FeedbackPayload {
               path: 'src/checkout/SavedCards.tsx',
               line: 88,
               startLine: null,
+              diffSide: 'RIGHT',
               url: link('r2'),
               diffHunk: [
                 '@@ -85,3 +85,4 @@ function CardRow({ card }: { card: SavedCard }) {',
@@ -825,7 +828,7 @@ export function feedback(pr: PullRequest): FeedbackPayload {
               isOutdated: false,
               resolvedBy: VIEWER,
               path: 'src/checkout/saved-cards.test.ts',
-              line: 12,
+              line: 5,
               startLine: null,
               url: link('r3'),
               diffHunk: null,
@@ -865,4 +868,124 @@ export function feedback(pr: PullRequest): FeedbackPayload {
     },
     local: {},
   }
+}
+
+/** The files a pull request changed. The one with threads gets a diff its threads sit on; the rest get a small one of their own. */
+export function diff(pr: PullRequest): PullDiff {
+  const headSha = pr.id
+    .replace(/[^0-9a-f]/g, '')
+    .padEnd(40, '0')
+    .slice(0, 40)
+  if (pr.key !== THREADS_KEY) {
+    const slug = pr.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+    return {
+      headSha,
+      filesTruncated: false,
+      files: [
+        {
+          path: `src/${pr.repoName}/${slug}.ts`,
+          previousPath: null,
+          status: 'modified',
+          additions: 2,
+          deletions: 1,
+          patch: [
+            '@@ -10,4 +10,5 @@ export function setup() {',
+            '   const config = load()',
+            '-  return start(config)',
+            '+  const ready = await check(config)',
+            '+  return ready ? start(config) : null',
+            ' }',
+          ].join('\n'),
+        },
+      ],
+    }
+  }
+  return {
+    headSha,
+    filesTruncated: false,
+    files: [
+      {
+        path: 'src/checkout/saved-cards.ts',
+        previousPath: null,
+        status: 'modified',
+        additions: 4,
+        deletions: 1,
+        patch: [
+          '@@ -37,6 +37,9 @@ export async function saveCard(customer: Customer, card: CardInput) {',
+          '   const existing = customer.cards.find((saved) => saved.fingerprint === card.fingerprint)',
+          '   if (existing) return existing',
+          '   const token = await vault.tokenize(card)',
+          '+  if (customer.cards.length >= 5) {',
+          "+    throw new Error('Too many cards')",
+          '+  }',
+          '   const saved = await db.cards.insert({ customerId: customer.id, token })',
+          '-  return { ...saved, last4: card.number.slice(-4) }',
+          '+  return { ...saved, last4: card.last4 }',
+          ' }',
+        ].join('\n'),
+      },
+      {
+        path: 'src/checkout/SavedCards.tsx',
+        previousPath: null,
+        status: 'modified',
+        additions: 2,
+        deletions: 1,
+        patch: [
+          '@@ -85,7 +85,8 @@ function CardRow({ card }: { card: SavedCard }) {',
+          '   const select = useSelectCard()',
+          '   const expired = isExpired(card)',
+          '   return (',
+          '-    <li className="card-row">',
+          '+    <li className="card-row" onClick={() => select(card.id)}>',
+          '       <CardBrand brand={card.brand} />',
+          '       <span>•••• {card.last4}</span>',
+          '+      {expired ? <span className="pill">Expired</span> : null}',
+          '     </li>',
+        ].join('\n'),
+      },
+      {
+        path: 'src/checkout/saved-cards.test.ts',
+        previousPath: null,
+        status: 'added',
+        additions: 6,
+        deletions: 0,
+        patch: [
+          '@@ -0,0 +1,6 @@',
+          "+import { saveCard } from './saved-cards'",
+          '+',
+          "+it('refuses a sixth card', async () => {",
+          '+  const customer = await customerWith(5)',
+          "+  await expect(saveCard(customer, card())).rejects.toThrow('Too many cards')",
+          '+})',
+        ].join('\n'),
+      },
+      { path: 'public/cards/amex.svg', previousPath: null, status: 'added', additions: 0, deletions: 0, patch: null },
+    ],
+  }
+}
+
+const FILLER = [
+  '',
+  '/** How a saved card reads in a list: its brand and the last four digits. */',
+  'export function cardLabel(card: SavedCard): string {',
+  "  return [card.brand, card.last4].join(' •••• ')",
+  '}',
+  '',
+  'export function isExpired(card: SavedCard, now = new Date()): boolean {',
+  '  const end = new Date(card.expiryYear, card.expiryMonth, 1)',
+  '  return end <= now',
+  '}',
+]
+
+/** A file at the head commit: the lines its diff shows where they belong, and made-up code between them. */
+export function fileText(pr: PullRequest, path: string): string | null {
+  const file = diff(pr).files.find((item) => item.path === path)
+  if (!file?.patch || file.status === 'removed') return null
+  const known = new Map<number, string>()
+  for (const line of parsePatch(file.patch)) if (line.kind !== 'hunk' && line.kind !== 'del' && line.newLine !== null) known.set(line.newLine, line.text)
+  const last = Math.max(...known.keys()) + 14
+  return Array.from({ length: last }, (_, at) => known.get(at + 1) ?? FILLER[at % FILLER.length]!).join('\n')
 }

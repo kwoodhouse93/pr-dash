@@ -53,6 +53,8 @@ export type TableShared = {
   onRefreshPr: (key: string) => Promise<void>
   onUpdateIssue: (identifier: string, patch: IssuePatch) => Promise<void>
   onLinkIssue: (key: string, identifier: string) => Promise<void>
+  /** Opens a pull request's changes, to read them and review. */
+  onOpenDiff: (key: string) => void
 }
 
 export const TableContext = createContext<TableShared | null>(null)

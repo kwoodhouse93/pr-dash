@@ -212,3 +212,52 @@
   --xmas-wire: oklch(0.45 0.01 var(--tint-h));
   --xmas-dark: rgb(0 0 0 / 0.3);
 }
+
+/* The review page reads code in its own palette, after GitHub's code themes, whatever the dashboard's theme. */
+.dv-page {
+  --dv-text: #e6edf3;
+  --dv-gutter: #6e7681;
+  --dv-kw: #ff7b72;
+  --dv-str: #a5d6ff;
+  --dv-com: #8b949e;
+  --dv-num: #79c0ff;
+  --dv-fn: #d2a8ff;
+  --dv-type: #ffa657;
+  --dv-tag: #7ee787;
+  --dv-add: rgb(46 160 67 / 0.15);
+  --dv-add-gut: rgb(63 185 80 / 0.3);
+  --dv-add-em: rgb(46 160 67 / 0.4);
+  --dv-add-sign: #3fb950;
+  --dv-del: rgb(248 81 73 / 0.1);
+  --dv-del-gut: rgb(248 81 73 / 0.3);
+  --dv-del-em: rgb(248 81 73 / 0.4);
+  --dv-del-sign: #f85149;
+  --dv-hunk: rgb(56 139 253 / 0.1);
+  --dv-hunk-text: #8b949e;
+  --dv-shown: rgb(110 118 129 / 0.06);
+  --dv-hunk-range: rgb(121 192 255 / 0.75);
+}
+:root[data-theme="paper"] .dv-page {
+  --dv-code-bg: #ffffff;
+  --dv-text: #1f2328;
+  --dv-gutter: #6e7781;
+  --dv-kw: #cf222e;
+  --dv-str: #0a3069;
+  --dv-com: #6e7781;
+  --dv-num: #0550ae;
+  --dv-fn: #8250df;
+  --dv-type: #953800;
+  --dv-tag: #116329;
+  --dv-add: #e6ffec;
+  --dv-add-gut: #ccffd8;
+  --dv-add-em: #abf2bc;
+  --dv-add-sign: #1a7f37;
+  --dv-del: #ffebe9;
+  --dv-del-gut: #ffd7d5;
+  --dv-del-em: rgb(255 129 130 / 0.4);
+  --dv-del-sign: #cf222e;
+  --dv-hunk: #ddf4ff;
+  --dv-hunk-text: #59636e;
+  --dv-shown: #f6f8fa;
+  --dv-hunk-range: #0550ae;
+}

@@ -40,16 +40,32 @@ export function OpenLinks({ url, repo, number }: { url: string; repo: string; nu
   )
 }
 
-export function Size({ additions, deletions, files }: { additions: number; deletions: number; files: number }) {
+/** `onOpen`, when given, makes the file count open the changes. */
+export function Size({ additions, deletions, files, onOpen }: { additions: number; deletions: number; files: number; onOpen?: () => void }) {
   const fileLabel = `${files.toLocaleString('en-GB')} ${files === 1 ? 'file' : 'files'}`
   return (
     <>
       <td className="size add">+{formatCount(additions)}</td>
       <td className="size del">−{formatCount(deletions)}</td>
-      <td className="size files" title={fileLabel} aria-label={fileLabel}>
-        <Icon name="file" />
-        {formatCount(files)}
-      </td>
+      {onOpen ? (
+        <td className="size files">
+          <button
+            type="button"
+            className="size-open"
+            title={`${fileLabel}. Review the changes`}
+            aria-label={`Review the changes: ${fileLabel}`}
+            onClick={onOpen}
+          >
+            <Icon name="file" />
+            {formatCount(files)}
+          </button>
+        </td>
+      ) : (
+        <td className="size files" title={fileLabel} aria-label={fileLabel}>
+          <Icon name="file" />
+          {formatCount(files)}
+        </td>
+      )}
     </>
   )
 }

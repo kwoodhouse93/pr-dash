@@ -1,0 +1,561 @@
+import '@fontsource/jetbrains-mono/400.css'
+import '@fontsource/jetbrains-mono/400-italic.css'
+import '@fontsource/jetbrains-mono/600.css'
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  anchorLabel,
+  type DiffFile,
+  type DiffLine,
+  type DraftComment,
+  fileTree,
+  type PullDiff,
+  type ReviewEvent,
+  reviewProblem,
+  sideLine,
+  spanAnchor,
+  treeOrder,
+} from '../../shared/diff.ts'
+import type { FeedbackPayload, FeedbackThread } from '../../shared/feedback.ts'
+import type { PullRequest } from '../../shared/types.ts'
+import { api } from '../api.ts'
+import { useFeedbackCounts, useViewer } from '../feedback.tsx'
+import { formatCount } from '../format.ts'
+import { Icon } from '../icons.tsx'
+import { CloseButton } from '../menus.tsx'
+import { useClosing } from '../motion.tsx'
+import { prHref, usePrLinkHost } from '../pr-links.tsx'
+import { dismiss } from '../sounds.ts'
+import { toastSuccess } from '../toasts.tsx'
+import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
+import { EMPTY_DRAFTS, isViewed, useDiffPrefs, useDrafts, useViewed } from './store.ts'
+import { FileTree } from './tree.tsx'
+
+/** Past this many lines in all, the files further down wait to be opened. */
+const OPEN_TOTAL_LINES = 6000
+
+function typing(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+}
+
+const EMPTY_THREADS: FeedbackThread[] = []
+const EMPTY_COMMENTS: DraftComment[] = []
+
+/** A pull request's changes over the whole window, to read file by file and review. */
+export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose: () => void; onReviewed: () => Promise<void> }) {
+  const viewer = useViewer()
+  const onCounts = useFeedbackCounts()
+  const host = usePrLinkHost()
+  const [diff, setDiff] = useState<PullDiff | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<FeedbackPayload | null>(null)
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const [composer, setComposer] = useState<Composer | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [active, setActive] = useState<string | null>(null)
+  const [drafts, saveDrafts] = useDrafts(pr.key)
+  const [viewedFiles, markViewed] = useViewed(pr.key)
+  const [prefs, setPrefs] = useDiffPrefs()
+  const [closing, close] = useClosing(onClose, 170)
+  const main = useRef<HTMLDivElement>(null)
+  const sections = useRef(new Map<string, HTMLElement>())
+  const texts = useRef(new Map<string, Promise<string[]>>())
+
+  const tree = useMemo(() => (diff ? fileTree(diff.files) : []), [diff])
+  const files = useMemo(() => treeOrder(tree), [tree])
+  // Drafts belong to the commit they were written on. Once the branch moves, their lines may mean something else.
+  const stale = diff !== null && drafts.comments.length > 0 && drafts.headSha !== diff.headSha
+  const placed = stale ? EMPTY_COMMENTS : drafts.comments
+  const own = viewer !== null && viewer === pr.author
+  const viewedCount = files.filter((file) => isViewed(viewedFiles, file)).length
+
+  const threadsByPath = useMemo(() => {
+    const map = new Map<string, FeedbackThread[]>()
+    for (const thread of feedback?.detail.threads ?? []) {
+      if (thread.isOutdated || thread.line === null || !thread.path) continue
+      map.set(thread.path, [...(map.get(thread.path) ?? []), thread])
+    }
+    return map
+  }, [feedback])
+  const draftsByPath = useMemo(() => {
+    const map = new Map<string, DraftComment[]>()
+    for (const draft of placed) map.set(draft.path, [...(map.get(draft.path) ?? []), draft])
+    return map
+  }, [placed])
+  const talk = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const [path, list] of threadsByPath) map.set(path, list.length)
+    for (const [path, list] of draftsByPath) map.set(path, (map.get(path) ?? 0) + list.length)
+    return map
+  }, [threadsByPath, draftsByPath])
+
+  useEffect(() => {
+    let cancel = false
+    api
+      .pullDiff(pr.key)
+      .then((loaded) => {
+        if (cancel) return
+        setDiff(loaded)
+        const shown = new Set<string>()
+        let total = 0
+        for (const file of treeOrder(fileTree(loaded.files))) {
+          const lines = patchLines(file)
+          total += lines
+          if (isViewed(viewedFiles, file) || file.status === 'removed') continue
+          if (lines <= LARGE_FILE_LINES && total <= OPEN_TOTAL_LINES) shown.add(file.path)
+        }
+        setOpen(shown)
+      })
+      .catch((caught: unknown) => {
+        if (!cancel) setError(caught instanceof Error ? caught.message : 'Could not load the changes')
+      })
+    api
+      .pullFeedback(pr.key)
+      .then((payload) => {
+        if (cancel) return
+        setFeedback(payload)
+        onCounts(pr.key, payload.counts)
+      })
+      .catch(() => {
+        // The diff is still worth reading without its threads.
+      })
+    return () => {
+      cancel = true
+    }
+    // Which files were viewed is read once, when the diff arrives; marking one later folds it by itself.
+  }, [pr.key, onCounts])
+
+  const jump = useCallback((path: string) => {
+    setOpen((current) => (current.has(path) ? current : new Set([...current, path])))
+    requestAnimationFrame(() => {
+      const section = sections.current.get(path)
+      const scroller = main.current
+      if (section && scroller) scroller.scrollTo({ top: section.offsetTop - 8, behavior: 'smooth' })
+      setActive(path)
+    })
+  }, [])
+
+  // The file whose header has reached the top is the one being read.
+  useEffect(() => {
+    const scroller = main.current
+    if (!scroller || files.length === 0) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const top = scroller.scrollTop + 24
+      let current = files[0]?.path ?? null
+      for (const file of files) {
+        const section = sections.current.get(file.path)
+        if (!section) continue
+        if (section.offsetTop <= top) current = file.path
+        else break
+      }
+      setActive(current)
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [files])
+
+  const setViewed = useCallback(
+    (file: DiffFile, on: boolean) => {
+      markViewed(file, on)
+      setOpen((current) => {
+        const next = new Set(current)
+        if (on) next.delete(file.path)
+        else next.add(file.path)
+        return next
+      })
+    },
+    [markViewed],
+  )
+
+  // A press anywhere outside the review panel puts it away; what was written in it is kept.
+  useEffect(() => {
+    if (!reviewing) return
+    const onDown = (event: MouseEvent) => {
+      if (event.target instanceof Element && !event.target.closest('.dv-review-anchor')) setReviewing(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [reviewing])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (document.querySelector('.popover')) return
+        if (typing(event.target) && (event.target as HTMLTextAreaElement).value?.trim()) return
+        event.stopPropagation()
+        if (reviewing) return setReviewing(false)
+        dismiss()
+        close()
+        return
+      }
+      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || files.length === 0) return
+      const at = Math.max(
+        0,
+        files.findIndex((file) => file.path === active),
+      )
+      if (event.key === 'j' || event.key === 'k') {
+        event.preventDefault()
+        const next = files[Math.min(files.length - 1, Math.max(0, at + (event.key === 'j' ? 1 : -1)))]
+        if (next) jump(next.path)
+      } else if (event.key === 'v') {
+        const file = files[at]
+        if (!file) return
+        event.preventDefault()
+        const on = !isViewed(viewedFiles, file)
+        setViewed(file, on)
+        const next = files[at + 1]
+        if (on && next) jump(next.path)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [close, reviewing, files, active, jump, viewedFiles, setViewed])
+
+  async function applyFeedback(payload: FeedbackPayload) {
+    setFeedback(payload)
+    onCounts(pr.key, payload.counts)
+  }
+
+  const dragging = composer?.dragging ?? false
+  useEffect(() => {
+    if (!dragging) return
+    const drop = () => setComposer((current) => current && { ...current, dragging: false })
+    window.addEventListener('pointerup', drop)
+    window.addEventListener('pointercancel', drop)
+    return () => {
+      window.removeEventListener('pointerup', drop)
+      window.removeEventListener('pointercancel', drop)
+    }
+  }, [dragging])
+
+  const actions: DiffActions = {
+    prKey: pr.key,
+    prUrl: pr.url,
+    onLine: (path, lines, index, side, extend, drag) => {
+      const origin = extend && composer?.path === path && composer.side === side && composer.draftId === null ? composer.origin : index
+      const anchor = spanAnchor(path, lines, origin, index, side)
+      if (!anchor) return
+      const [from, to] = anchor.startLine === null ? [index, index] : [Math.min(origin, index), Math.max(origin, index)]
+      setComposer({ path, side, origin: anchor.startLine === null ? index : origin, from, to, anchor, draftId: null, initial: '', dragging: drag })
+    },
+    onDragOver: (path, lines, index, side) => {
+      if (!composer?.dragging || composer.path !== path || composer.side !== side) return
+      // A line the range cannot reach, on another hunk, leaves the range as it was rather than starting again.
+      const anchor = spanAnchor(path, lines, composer.origin, index, side)
+      if (!anchor || (anchor.startLine === null && index !== composer.origin)) return
+      setComposer({ ...composer, from: Math.min(composer.origin, index), to: Math.max(composer.origin, index), anchor })
+    },
+    onEdit: (path, lines: DiffLine[], draft) => {
+      const at = lines.findIndex((line) => sideLine(line, draft.side) === draft.line)
+      const start = draft.startLine === null ? at : lines.findIndex((line) => sideLine(line, draft.side) === draft.startLine)
+      const from = start < 0 ? at : start
+      setComposer({ path, side: draft.side, origin: from, from, to: at, anchor: draft, draftId: draft.id, initial: draft.body, dragging: false })
+    },
+    onDelete: (id) => saveDrafts({ ...drafts, comments: drafts.comments.filter((item) => item.id !== id) }),
+    onCancel: () => setComposer(null),
+    onSave: (text) => {
+      if (!composer || !diff) return
+      const comment: DraftComment = { ...composer.anchor, id: composer.draftId ?? crypto.randomUUID(), body: text }
+      const rest = drafts.comments.filter((item) => item.id !== comment.id)
+      saveDrafts({ ...drafts, headSha: diff.headSha, comments: [...rest, comment] })
+      setComposer(null)
+    },
+    onCommentNow: async (text) => {
+      if (!composer || !diff) return
+      await api.submitReview({ key: pr.key, commitId: diff.headSha, event: 'COMMENT', body: '', comments: [{ ...composer.anchor, id: 'now', body: text }] })
+      setComposer(null)
+      toastSuccess(`Commented on ${composer.path}`)
+      await applyFeedback(await api.pullFeedback(pr.key))
+    },
+    onReply: async (threadId, body) => applyFeedback(await api.replyToThread(pr.key, threadId, body)),
+    onResolve: async (threadId, resolved) => applyFeedback(await api.setThreadResolved(pr.key, threadId, resolved)),
+    onToggle: (path) =>
+      setOpen((current) => {
+        const next = new Set(current)
+        if (next.has(path)) next.delete(path)
+        else next.add(path)
+        return next
+      }),
+    onViewed: setViewed,
+    fileText: (path) => {
+      if (!diff) return Promise.reject(new Error('The changes have not loaded yet'))
+      const key = `${diff.headSha}:${path}`
+      let read = texts.current.get(key)
+      if (!read) {
+        read = api.fileText(pr.key, path, diff.headSha).then(({ text }) => {
+          const lines = text.split('\n')
+          if (lines.at(-1) === '') lines.pop()
+          return lines
+        })
+        read.catch(() => texts.current.delete(key))
+        texts.current.set(key, read)
+      }
+      return read
+    },
+  }
+  const actionsRef = useRef(actions)
+  actionsRef.current = actions
+
+  const totals = diff?.files.reduce((sum, file) => ({ add: sum.add + file.additions, del: sum.del + file.deletions }), { add: 0, del: 0 })
+
+  return createPortal(
+    <div
+      className={`dv-page${closing ? ' closing' : ''}${prefs.tree ? '' : ' no-tree'}${composer?.dragging ? ' dragging' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dv-title"
+    >
+      <header className="dv-bar">
+        <button
+          type="button"
+          className="dv-icon-btn"
+          aria-pressed={prefs.tree}
+          aria-label={prefs.tree ? 'Hide the file tree' : 'Show the file tree'}
+          title={prefs.tree ? 'Hide the file tree' : 'Show the file tree'}
+          onClick={() => setPrefs({ tree: !prefs.tree })}
+        >
+          <Icon name="sidebar" />
+        </button>
+        <div className="dv-title">
+          <a id="dv-title" className="external" href={prHref(pr.url, host)} target="_blank" rel="noreferrer">
+            <span className="dv-number">#{pr.number}</span> {pr.title}
+          </a>
+          <p>
+            <span>{pr.repoName}</span>
+            <span className="dv-branch">{pr.headRef}</span>
+            <span aria-hidden="true">→</span>
+            <span className="dv-branch">{pr.baseRef}</span>
+            {diff && totals ? (
+              <span>
+                {formatCount(diff.files.length)}
+                {diff.filesTruncated ? '+' : ''} {diff.files.length === 1 ? 'file' : 'files'} <span className="add">+{formatCount(totals.add)}</span>{' '}
+                <span className="del">−{formatCount(totals.del)}</span>
+              </span>
+            ) : null}
+          </p>
+        </div>
+        <div className="dv-bar-end">
+          {files.length > 0 ? (
+            <span className="dv-progress" title="Files marked viewed. V marks the file you are on, J and K move between files.">
+              <span className="dv-progress-bar" style={{ '--done': `${(viewedCount / files.length) * 100}%` } as CSSProperties} />
+              {viewedCount}/{files.length} viewed
+            </span>
+          ) : null}
+          <div className="segmented dv-layout" role="group" aria-label="Layout">
+            <button type="button" aria-pressed={prefs.layout === 'split'} onClick={() => setPrefs({ layout: 'split' })}>
+              Split
+            </button>
+            <button type="button" aria-pressed={prefs.layout === 'unified'} onClick={() => setPrefs({ layout: 'unified' })}>
+              Unified
+            </button>
+          </div>
+          <div className="dv-review-anchor">
+            <button
+              type="button"
+              className="primary dv-review-toggle"
+              aria-expanded={reviewing}
+              disabled={!diff}
+              onClick={() => setReviewing((value) => !value)}
+            >
+              {own ? 'Finish comments' : 'Finish review'}
+              {placed.length > 0 ? <span className="dv-review-count">{placed.length}</span> : null}
+              <Icon name="caret" />
+            </button>
+            {reviewing && diff ? (
+              <ReviewPanel
+                own={own}
+                drafts={drafts}
+                placed={placed}
+                onBody={(body) => saveDrafts({ ...drafts, headSha: drafts.headSha || diff.headSha, body })}
+                onJump={(draft) => {
+                  setReviewing(false)
+                  jump(draft.path)
+                }}
+                onSubmit={async (event) => {
+                  await api.submitReview({ key: pr.key, commitId: diff.headSha, event, body: drafts.body, comments: placed })
+                  saveDrafts(EMPTY_DRAFTS)
+                  toastSuccess(REVIEW_SENT[event](pr.number))
+                  close()
+                  await onReviewed()
+                }}
+              />
+            ) : null}
+          </div>
+          <CloseButton onClose={close} />
+        </div>
+      </header>
+      <div className="dv-body">
+        {prefs.tree && diff ? <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} /> : null}
+        <div className="dv-main" ref={main}>
+          {error ? <p className="launch-error dv-message">{error}</p> : null}
+          {!diff && !error ? <p className="faint dv-message">Loading changes…</p> : null}
+          {stale ? (
+            <div className="dv-stale">
+              <p>
+                {drafts.comments.length} pending comment{drafts.comments.length === 1 ? ' was' : 's were'} written before the branch moved on, so{' '}
+                {drafts.comments.length === 1 ? 'it is' : 'they are'} not placed or sent.
+              </p>
+              <details>
+                <summary>Show {drafts.comments.length === 1 ? 'it' : 'them'}</summary>
+                {drafts.comments.map((item) => (
+                  <div key={item.id}>
+                    <p className="faint">
+                      {item.path}, {anchorLabel(item)}
+                    </p>
+                    <pre>{item.body}</pre>
+                  </div>
+                ))}
+              </details>
+              <button type="button" className="ghost" onClick={() => diff && saveDrafts({ ...drafts, headSha: diff.headSha, comments: [] })}>
+                Discard {drafts.comments.length === 1 ? 'it' : 'them'}
+              </button>
+            </div>
+          ) : null}
+          {diff?.filesTruncated ? (
+            <p className="faint dv-message">
+              GitHub lists the first {formatCount(diff.files.length)} files.{' '}
+              <a className="external" href={`${pr.url}/files`} target="_blank" rel="noreferrer">
+                Open the pull request
+              </a>{' '}
+              for the rest.
+            </p>
+          ) : null}
+          <DiffActionsContext.Provider value={actionsRef}>
+            {files.map((file) => (
+              <FileDiff
+                key={file.path}
+                file={file}
+                layout={prefs.layout}
+                open={open.has(file.path)}
+                viewed={isViewed(viewedFiles, file)}
+                threads={threadsByPath.get(file.path) ?? EMPTY_THREADS}
+                drafts={draftsByPath.get(file.path) ?? EMPTY_COMMENTS}
+                composer={composer?.path === file.path ? composer : null}
+                sectionRef={(node) => {
+                  if (node) sections.current.set(file.path, node)
+                  else sections.current.delete(file.path)
+                }}
+              />
+            ))}
+          </DiffActionsContext.Provider>
+          {files.length > 0 ? <p className="faint dv-end">End of changes</p> : null}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+const REVIEW_SENT: Record<ReviewEvent, (number: number) => string> = {
+  COMMENT: (number) => `Review sent on #${number}`,
+  APPROVE: (number) => `Approved #${number}`,
+  REQUEST_CHANGES: (number) => `Requested changes on #${number}`,
+}
+
+const EVENT_LABEL: Record<ReviewEvent, string> = { COMMENT: 'Comment', APPROVE: 'Approve', REQUEST_CHANGES: 'Request changes' }
+
+const EVENT_HINT: Record<ReviewEvent, string> = {
+  COMMENT: 'Feedback without approving.',
+  APPROVE: 'Approve these changes.',
+  REQUEST_CHANGES: 'Changes are needed before this merges.',
+}
+
+function ReviewPanel({
+  own,
+  drafts,
+  placed,
+  onBody,
+  onJump,
+  onSubmit,
+}: {
+  /** The viewer wrote the pull request, and GitHub lets an author only comment. */
+  own: boolean
+  drafts: { body: string }
+  placed: DraftComment[]
+  onBody: (body: string) => void
+  onJump: (draft: DraftComment) => void
+  onSubmit: (event: ReviewEvent) => Promise<void>
+}) {
+  const [event, setEvent] = useState<ReviewEvent>('COMMENT')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const events: ReviewEvent[] = own ? ['COMMENT'] : ['COMMENT', 'APPROVE', 'REQUEST_CHANGES']
+  const problem = reviewProblem(event, drafts.body, placed.length)
+  return (
+    <form
+      className="dv-review"
+      aria-label="Finish review"
+      onSubmit={(submit) => {
+        submit.preventDefault()
+        if (problem || pending) return
+        setPending(true)
+        setError(null)
+        onSubmit(event)
+          .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send the review'))
+          .finally(() => setPending(false))
+      }}
+    >
+      <textarea
+        value={drafts.body}
+        rows={4}
+        autoFocus
+        placeholder="Leave a summary. Markdown is supported."
+        aria-label="Review summary"
+        disabled={pending}
+        onChange={(change) => onBody(change.target.value)}
+        onKeyDown={(key) => {
+          if ((key.metaKey || key.ctrlKey) && key.key === 'Enter') {
+            key.preventDefault()
+            key.currentTarget.form?.requestSubmit()
+          }
+        }}
+      />
+      {events.length > 1 ? (
+        <fieldset className="dv-events" disabled={pending}>
+          <legend className="sr">Review</legend>
+          {events.map((item) => (
+            <label key={item} className={item === event ? 'chosen' : undefined}>
+              <input type="radio" name="review-event" value={item} checked={event === item} onChange={() => setEvent(item)} />
+              <span>
+                <strong>{EVENT_LABEL[item]}</strong>
+                <span className="faint">{EVENT_HINT[item]}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      {placed.length > 0 ? (
+        <ul className="dv-pending">
+          {placed.map((draft) => (
+            <li key={draft.id}>
+              <button type="button" onClick={() => onJump(draft)}>
+                <span className="dv-pending-where">
+                  {draft.path.split('/').at(-1)} · {anchorLabel(draft)}
+                </span>
+                <span className="dv-pending-body">{draft.body}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {error ? <p className="launch-error">{error}</p> : null}
+      <div className="thread-actions">
+        <button type="submit" className="primary" disabled={problem !== null || pending} title={problem ?? undefined}>
+          {pending ? 'Sending…' : `Submit ${own ? 'comments' : 'review'}`}
+        </button>
+        <span className="faint dv-hint">
+          {placed.length === 0 ? 'No line comments' : `${placed.length} line comment${placed.length === 1 ? '' : 's'}`} · <kbd>⌘↵</kbd> sends
+        </span>
+      </div>
+    </form>
+  )
+}

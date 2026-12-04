@@ -1,5 +1,6 @@
 import type { Activity } from '../shared/activity.ts'
 import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
+import type { PullDiff, ReviewRequest } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { QueueSnapshot } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
@@ -96,6 +97,9 @@ export const api = {
     ),
   linkLinearIssue: (key: string, identifier: string) => post<Snapshot>('/api/linear/links', { key, identifier }),
   setLocallyResolved: (key: string, itemId: string, resolved: boolean) => post<FeedbackPayload>('/api/feedback/local', { key, itemId, resolved }),
+  pullDiff: (key: string) => request<PullDiff>(`/api/diff?key=${encodeURIComponent(key)}`),
+  fileText: (key: string, path: string, ref: string) => request<{ text: string }>(`/api/diff/file?${new URLSearchParams({ key, path, ref })}`),
+  submitReview: (review: ReviewRequest) => post<{ ok: true }>('/api/review', review),
   pullFeedback: (key: string) => request<FeedbackPayload>(`/api/feedback?key=${encodeURIComponent(key)}`),
   replyToThread: (key: string, threadId: string, body: string) => post<FeedbackPayload>('/api/feedback/reply', { key, threadId, body }),
   replyToNote: (key: string, noteId: string, body: string) => post<FeedbackPayload>('/api/feedback/note', { key, noteId, body }),
