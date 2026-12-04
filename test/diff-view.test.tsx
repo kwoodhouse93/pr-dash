@@ -227,6 +227,33 @@ describe('review page', () => {
     expect(localStorage.getItem('pr-dash:review-draft:initech/frontend#7')).toBeNull()
   })
 
+  it('opens Finish review with R and picks the event with the next key, typing anything after it', async () => {
+    await render('ada')
+    const chosen = () => document.querySelector<HTMLInputElement>('input[name="review-event"]:checked')?.value
+    const summary = () => document.querySelector('textarea[aria-label="Review summary"]') as HTMLTextAreaElement
+
+    await key(window, 'r')
+    expect(chosen()).toBe('COMMENT')
+    await key(summary(), 'n')
+    expect(chosen()).toBe('REQUEST_CHANGES')
+    await key(summary(), 'a')
+    expect(chosen()).toBe('REQUEST_CHANGES')
+
+    await key(window, 'Escape')
+    await click(document.querySelector('.dv-review-toggle'))
+    await key(summary(), 'a')
+    expect(chosen()).toBe('COMMENT')
+  })
+
+  it('hides and shows the file tree with F', async () => {
+    await render('ada')
+    expect(document.querySelector('.dv-side')).not.toBeNull()
+    await key(window, 'f')
+    expect(document.querySelector('.dv-side')).toBeNull()
+    await key(window, 'f')
+    expect(document.querySelector('.dv-side')).not.toBeNull()
+  })
+
   describe('side panels', () => {
     const withThread: FeedbackPayload = {
       ...feedback,

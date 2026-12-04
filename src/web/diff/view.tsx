@@ -81,6 +81,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [composer, setComposer] = useState<Composer | null>(null)
   const [reviewing, setReviewing] = useState(false)
+  const [reviewByKey, setReviewByKey] = useState(false)
   const [active, setActive] = useState<string | null>(null)
   const [drafts, saveDrafts] = useDrafts(pr.key)
   const [viewedFiles, markViewed] = useViewed(pr.key)
@@ -298,6 +299,17 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
         showPanel(event.key === 'c' ? 'comments' : 'about')
         return
       }
+      if (event.key === 'f') {
+        event.preventDefault()
+        setPrefs({ tree: !prefs.tree })
+        return
+      }
+      if (event.key === 'r' && diff) {
+        event.preventDefault()
+        setReviewByKey(!reviewing)
+        setReviewing(!reviewing)
+        return
+      }
       if (files.length === 0) return
       const at = Math.max(
         0,
@@ -319,7 +331,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, showPanel])
+  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, showPanel, setPrefs, prefs.tree, diff])
 
   async function applyFeedback(payload: FeedbackPayload) {
     setFeedback(payload)
@@ -422,7 +434,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
           className="dv-icon-btn"
           aria-pressed={prefs.tree}
           aria-label={prefs.tree ? 'Hide the file tree' : 'Show the file tree'}
-          title={prefs.tree ? 'Hide the file tree' : 'Show the file tree'}
+          title={`${prefs.tree ? 'Hide' : 'Show'} the file tree (F)`}
           onClick={() => setPrefs({ tree: !prefs.tree })}
         >
           <Icon name="sidebar" />
@@ -487,7 +499,11 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
               className="primary dv-review-toggle"
               aria-expanded={reviewing}
               disabled={!diff}
-              onClick={() => setReviewing((value) => !value)}
+              title={`${own ? 'Finish comments' : 'Finish review'} (R)`}
+              onClick={() => {
+                setReviewByKey(false)
+                setReviewing((value) => !value)
+              }}
             >
               {own ? 'Finish comments' : 'Finish review'}
               {placed.length > 0 ? <span className="dv-review-count">{placed.length}</span> : null}
@@ -496,6 +512,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
             {reviewing && diff ? (
               <ReviewPanel
                 own={own}
+                byKey={reviewByKey}
                 drafts={drafts}
                 placed={placed}
                 onBody={(body) => saveDrafts({ ...drafts, headSha: drafts.headSha || diff.headSha, body })}
@@ -661,8 +678,13 @@ const EVENT_HINT: Record<ReviewEvent, string> = {
   REQUEST_CHANGES: 'Changes are needed before this merges.',
 }
 
+// After R opens the panel, the next key inside this window picks the event instead of typing.
+const PICK_MS = 1000
+const PICK_KEYS: Record<string, ReviewEvent> = { a: 'APPROVE', c: 'COMMENT', n: 'REQUEST_CHANGES' }
+
 function ReviewPanel({
   own,
+  byKey,
   drafts,
   placed,
   onBody,
@@ -672,6 +694,7 @@ function ReviewPanel({
 }: {
   /** The viewer wrote the pull request, and GitHub lets an author only comment. */
   own: boolean
+  byKey: boolean
   /** The pull request stacked on this one, to open once the review is sent. */
   next: PullRequest | null
   drafts: { body: string }
@@ -683,6 +706,7 @@ function ReviewPanel({
   const [event, setEvent] = useState<ReviewEvent>('COMMENT')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const pickUntil = useRef(byKey ? Date.now() + PICK_MS : 0)
   const events: ReviewEvent[] = own ? ['COMMENT'] : ['COMMENT', 'APPROVE', 'REQUEST_CHANGES']
   const problem = reviewProblem(event, drafts.body, placed.length)
   return (
@@ -709,6 +733,16 @@ function ReviewPanel({
         disabled={pending}
         onChange={(change) => onBody(change.target.value)}
         onKeyDown={(key) => {
+          if (pickUntil.current && key.key !== 'Shift') {
+            const plain = !key.metaKey && !key.ctrlKey && !key.altKey
+            const picked = plain && Date.now() < pickUntil.current ? PICK_KEYS[key.key.toLowerCase()] : undefined
+            pickUntil.current = 0
+            if (picked && events.includes(picked)) {
+              key.preventDefault()
+              setEvent(picked)
+              return
+            }
+          }
           if ((key.metaKey || key.ctrlKey) && key.key === 'Enter') {
             key.preventDefault()
             key.currentTarget.form?.requestSubmit()
