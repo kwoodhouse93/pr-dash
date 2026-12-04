@@ -80,6 +80,11 @@ export function useViewer(): string | null {
   return useContext(FeedbackContext).viewer
 }
 
+/** Passes a pull request's new feedback counts up to its row. */
+export function useFeedbackCounts(): FeedbackApi['onCounts'] {
+  return useContext(FeedbackContext).onCounts
+}
+
 export function feedbackTarget(pr: PullRequest): FeedbackTarget {
   return {
     key: pr.key,
@@ -415,18 +420,21 @@ function ThreadList({
   )
 }
 
-function ThreadCard({
+export function ThreadCard({
   prKey,
   thread,
   prUrl,
   onReply,
   onResolve,
+  compact = false,
 }: {
   prKey: string
   thread: FeedbackThread
   prUrl: string
   onReply: (threadId: string, body: string) => Promise<void>
   onResolve: (threadId: string, resolved: boolean) => Promise<void>
+  /** Among lines of code: the reply box is one line until it is used. */
+  compact?: boolean
 }) {
   const [open, setOpen] = useState(!thread.isResolved)
   const [pending, setPending] = useState<'reply' | 'resolve' | null>(null)
@@ -489,6 +497,7 @@ function ThreadCard({
         </div>
         <ReplyForm
           hint="Markdown is supported."
+          shut={compact}
           pending={pending === 'reply'}
           disabled={pending !== null}
           error={error}
@@ -802,6 +811,7 @@ function replyHint(note: FeedbackNote): string {
 
 function ReplyForm({
   hint,
+  shut = false,
   pending,
   disabled,
   error,
@@ -809,6 +819,8 @@ function ReplyForm({
   extra,
 }: {
   hint: string
+  /** Starts as one line, and opens out once it is clicked into. */
+  shut?: boolean
   pending: boolean
   disabled: boolean
   error: string | null
@@ -817,6 +829,7 @@ function ReplyForm({
   extra?: ReactNode
 }) {
   const [text, setText] = useState('')
+  const [wide, setWide] = useState(!shut)
   const sending = useRef(false)
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -833,13 +846,14 @@ function ReplyForm({
     }
   }
   return (
-    <form className="reply-form" onSubmit={(event) => void submit(event)}>
+    <form className={wide ? 'reply-form' : 'reply-form shut'} onSubmit={(event) => void submit(event)}>
       <textarea
         value={text}
-        rows={4}
-        placeholder="Write a reply. Markdown is supported."
+        rows={wide ? 4 : 1}
+        placeholder={wide ? 'Write a reply. Markdown is supported.' : 'Reply…'}
         aria-label="Reply"
         disabled={disabled}
+        onFocus={() => setWide(true)}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
@@ -848,7 +862,7 @@ function ReplyForm({
           }
         }}
       />
-      <p className="faint reply-hint">{hint}</p>
+      {wide ? <p className="faint reply-hint">{hint}</p> : null}
       {error ? <p className="launch-error">{error}</p> : null}
       <div className="thread-actions">
         <button type="submit" className="primary" disabled={disabled || text.trim().length === 0}>

@@ -1,0 +1,205 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FeedbackPayload } from '../src/shared/feedback.ts'
+import { api } from '../src/web/api.ts'
+import { DiffView } from '../src/web/diff/view.tsx'
+import { FeedbackProvider } from '../src/web/feedback.tsx'
+import { MenuProvider } from '../src/web/menus.tsx'
+import { pullRequest } from './support/pull.ts'
+
+vi.mock('../src/web/api.ts', () => ({
+  api: { pullDiff: vi.fn(), pullFeedback: vi.fn(), submitReview: vi.fn(), fileText: vi.fn() },
+}))
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const SHA = 'b'.repeat(40)
+
+const feedback: FeedbackPayload = {
+  counts: {
+    threadCount: 0,
+    unresolvedCount: 0,
+    awaitingYouCount: 0,
+    unreadCount: 0,
+    resolvedUnreadCount: 0,
+    awaitingThreadUrl: null,
+    unresolvedThreadUrl: null,
+    unreadThreadUrl: null,
+    resolvedUnreadThreadUrl: null,
+    commentAwaitingCount: 0,
+    reviewCommentAwaitingCount: 0,
+    threadsTruncated: false,
+  },
+  local: {},
+  detail: { pullId: 'pr-7', title: 'Change 7', url: 'https://github.com/initech/frontend/pull/7', number: 7, threadsTruncated: false, notes: [], threads: [] },
+}
+
+describe('review page', () => {
+  let root: Root | null = null
+  const reviewed = vi.fn(async () => {})
+
+  beforeEach(() => {
+    localStorage.clear()
+    reviewed.mockClear()
+    vi.mocked(api.submitReview).mockReset().mockResolvedValue({ ok: true })
+    vi.mocked(api.pullFeedback).mockResolvedValue(feedback)
+    vi.mocked(api.pullDiff).mockResolvedValue({
+      headSha: SHA,
+      filesTruncated: false,
+      files: [
+        { path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -1,2 +1,2 @@\n keep\n-old\n+new' },
+        { path: 'logo.png', previousPath: null, status: 'added', additions: 0, deletions: 0, patch: null },
+      ],
+    })
+  })
+
+  afterEach(() => {
+    act(() => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+  })
+
+  async function render(viewer: string) {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(
+        <MenuProvider>
+          <FeedbackProvider viewer={viewer} onCounts={() => {}}>
+            <DiffView pr={pullRequest(7, { author: 'grace' })} onClose={() => {}} onReviewed={reviewed} />
+          </FeedbackProvider>
+        </MenuProvider>,
+      )
+    })
+  }
+
+  async function click(element: Element | null | undefined) {
+    await act(async () => {
+      ;(element as HTMLElement).click()
+    })
+  }
+
+  async function type(field: HTMLTextAreaElement | null | undefined, text: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
+      field?.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  function button(name: string): HTMLButtonElement | undefined {
+    return [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === name)
+  }
+
+  it('shows each changed line, and says when GitHub sends no diff', async () => {
+    await render('ada')
+    const code = [...document.querySelectorAll('.dv-table.unified .dv-code')].map((cell) => cell.textContent)
+    expect(code).toEqual(['keep', 'old', 'new'])
+    const signs = [...document.querySelectorAll('.dv-table.unified .dv-sign')].map((cell) => cell.textContent)
+    expect(signs).toEqual(['', '−', '+'])
+    expect(document.querySelector('[aria-label="logo.png"]')?.textContent).toContain('binary or the diff is too large')
+  })
+
+  it('sets removed lines beside the lines that replaced them', async () => {
+    localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'split', tree: true }))
+    await render('ada')
+    const rows = [...document.querySelectorAll('.dv-table.split .dv-row')].map((row) =>
+      [...row.querySelectorAll('.dv-code')].map((cell) => (cell.classList.contains('dv-none') ? null : cell.textContent)),
+    )
+    expect(rows).toEqual([
+      ['keep', 'keep'],
+      ['old', 'new'],
+    ])
+  })
+
+  it('opens the unchanged lines between and after hunks from the file at the head commit', async () => {
+    const lines = Array.from({ length: 60 }, (_, at) => `line ${at + 1}`)
+    vi.mocked(api.fileText).mockResolvedValue({ text: `${lines.join('\n')}\n` })
+    vi.mocked(api.pullDiff).mockResolvedValue({
+      headSha: SHA,
+      filesTruncated: false,
+      files: [
+        { path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -30,2 +30,2 @@\n line 30\n-old\n+line 31' },
+      ],
+    })
+    await render('ada')
+    const code = () => [...document.querySelectorAll('.dv-table .dv-code')].map((cell) => cell.textContent)
+    const numbers = () => [...document.querySelectorAll('.dv-shown .dv-n')].map((cell) => cell.textContent)
+
+    await click(document.querySelector('[aria-label="Show more lines above this change"]'))
+    expect(api.fileText).toHaveBeenCalledWith(pullRequest(7).key, 'src/cart.ts', SHA)
+    expect(code().slice(0, 2)).toEqual(['line 10', 'line 11'])
+    expect(code()).toHaveLength(23)
+
+    await click(document.querySelector('[aria-label="Show 9 hidden lines"]'))
+    expect(code()[0]).toBe('line 1')
+    expect(numbers().slice(0, 2)).toEqual(['1', '1'])
+
+    await click(document.querySelector('[aria-label="Show more lines below the change above"]'))
+    expect(code().slice(-2)).toEqual(['line 50', 'line 51'])
+    await click(document.querySelector('[aria-label="Show 9 hidden lines"]'))
+    expect(code().at(-1)).toBe('line 60')
+    expect(document.querySelector('.dv-expand-button')).toBeNull()
+  })
+
+  it('folds a file once it is marked viewed, and counts it', async () => {
+    await render('ada')
+    const section = document.querySelector('[aria-label="src/cart.ts"]')
+    await click(section?.querySelector('.dv-viewed input'))
+    expect(section?.querySelector('.dv-table')).toBeNull()
+    expect(document.querySelector('.dv-progress')?.textContent).toBe('1/2 viewed')
+    expect(document.querySelector('.dv-tree-file.seen')?.textContent).toContain('cart.ts')
+  })
+
+  it('collects line comments into a review and approves with them', async () => {
+    await render('ada')
+    await click(document.querySelector('button[aria-label="Comment on src/cart.ts old line 2"]'))
+    await type(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]'), 'Why drop this?')
+    await click(button('Add to review'))
+    expect(document.querySelector('.dv-draft')?.textContent).toContain('Why drop this?')
+    expect(document.querySelector('.dv-review-count')?.textContent).toBe('1')
+
+    await click(document.querySelector('.dv-review-toggle'))
+    await click(document.querySelector('input[value="APPROVE"]'))
+    await click(button('Submit review'))
+
+    expect(api.submitReview).toHaveBeenCalledWith({
+      key: 'initech/frontend#7',
+      commitId: SHA,
+      event: 'APPROVE',
+      body: '',
+      comments: [expect.objectContaining({ path: 'src/cart.ts', side: 'LEFT', line: 2, startLine: null, body: 'Why drop this?' })],
+    })
+    expect(reviewed).toHaveBeenCalled()
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('keeps drafts written on an earlier commit out of the review', async () => {
+    localStorage.setItem(
+      'pr-dash:review-draft:initech/frontend#7',
+      JSON.stringify({
+        headSha: 'c'.repeat(40),
+        body: '',
+        comments: [{ id: 'x', path: 'src/cart.ts', side: 'RIGHT', line: 2, startLine: null, body: 'Old note' }],
+      }),
+    )
+    await render('ada')
+    expect(document.querySelector('.dv-stale')?.textContent).toContain('1 pending comment was written before the branch moved on')
+    expect(document.querySelector('.dv-review-count')).toBeNull()
+    await click(button('Discard it'))
+    expect(document.querySelector('.dv-stale')).toBeNull()
+  })
+
+  it('offers only comments on your own pull request', async () => {
+    await render('grace')
+    await click(document.querySelector('.dv-review-toggle'))
+    expect(document.querySelector('input[value="APPROVE"]')).toBeNull()
+    expect(button('Submit comments')?.disabled).toBe(true)
+  })
+})

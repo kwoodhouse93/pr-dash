@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 4 December 2026
 
+### Review changes without leaving the dashboard
+
+Click a row's file count, or choose Review changes (D) from its menu, to read the pull request across the whole window: the changed files as a folder tree down the side, and the diff side by side or in one column, set in JetBrains Mono and coloured by language in a palette after GitHub's, with the words that changed picked out and review threads on the lines they belong to. The arrows on a hunk's heading open the unchanged lines around it, twenty at a time. Tick Viewed to fold a file you have read; J and K move between files and V marks the one you are on. Hover a line and press + to comment on it, or shift-click a second line to take in the lines between. Send a comment at once, or add it to a review you finish with a summary and Comment, Approve or Request changes.
+
+![A pull request read side by side, with review threads under their lines](media/2026-12-04/review-changes.png)
+
 ### Christmas decorations
 
 Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace burns at the foot of the sidebar when there is room. None of it changes what anything does.
@@ -17,6 +23,10 @@ Once they are up, Settings > Appearance lists them: the lights' pattern and colo
 ![The Christmas choices in Appearance](media/2026-12-04/christmas-settings.png)
 
 ![The fireplace in the desktop sidebar](media/2026-12-04/christmas-fireplace.png)
+
+### Also
+
+- A resolved thread in the feedback drawer stays folded until you open it.
 
 ## 3 December 2026
 

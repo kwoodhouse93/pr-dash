@@ -164,7 +164,7 @@ function DataRow({
   toggle: string | null
   hideIssue?: string
 }) {
-  const { mode, prByKey, showRepo, queueByKey, onToggle } = useTable()
+  const { mode, prByKey, showRepo, queueByKey, onToggle, onOpenDiff } = useTable()
   const holds = useHolds()
   const { locked } = useStackLock()
   const mark = queueByKey.get(pr.key) ?? null
@@ -204,7 +204,7 @@ function DataRow({
           <RepoIcon repo={pr.repo} label />
         </td>
       ) : null}
-      <Size additions={pr.additions} deletions={pr.deletions} files={pr.changedFiles} />
+      <Size additions={pr.additions} deletions={pr.deletions} files={pr.changedFiles} onOpen={() => onOpenDiff(pr.key)} />
       <Age id={`age:${pr.id}`} readyAt={pr.isDraft ? null : (pr.readyAt ?? pr.createdAt)} createdAt={pr.createdAt} />
       <When iso={pr.updatedAt} />
       <td>

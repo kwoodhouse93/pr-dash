@@ -1,10 +1,11 @@
-import { useMemo, useRef, type CSSProperties } from 'react'
+import { useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CheckHold } from '../shared/ci.ts'
 import type { FeedbackCounts } from '../shared/feedback.ts'
 import type { RowMark } from '../shared/queue.ts'
 import type { AgentRouting, Initiative, PullRequest, Sort, SortKey, ListName } from '../shared/types.ts'
 import { blockRails, type Bucket, LOOSE_SECTION, type Outline } from '../shared/view.ts'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
+import { DiffView } from './diff/view.tsx'
 import { FeedbackProvider } from './feedback.tsx'
 import { useChanged, useSlidingRows } from './motion.tsx'
 import { COLUMNS, HoldContext, type IssuePatch, MotionContext, TableContext, type TableShared, UnapprovedMergeContext } from './table/context.tsx'
@@ -109,6 +110,8 @@ export function PrTable({
   const motion = useMemo(() => ({ changed, leaving }), [changed, leaving])
   const tones = stackTones(outline)
   const lanes = useMemo(() => widestRail(outline), [outline])
+  const [diffKey, setDiffKey] = useState<string | null>(null)
+  const diffPr = diffKey ? prByKey.get(diffKey) : undefined
   const table: TableShared = {
     mode,
     initiatives,
@@ -134,6 +137,7 @@ export function PrTable({
     onRefreshPr,
     onUpdateIssue,
     onLinkIssue,
+    onOpenDiff: setDiffKey,
   }
   return (
     <FeedbackProvider viewer={viewer} onCounts={onFeedback}>
@@ -208,6 +212,7 @@ export function PrTable({
                     ) : null}
                   </tbody>
                 </table>
+                {diffPr ? <DiffView key={diffPr.key} pr={diffPr} onClose={() => setDiffKey(null)} onReviewed={() => onRefreshPr(diffPr.key)} /> : null}
               </TableContext.Provider>
             </MotionContext.Provider>
           </HoldContext.Provider>

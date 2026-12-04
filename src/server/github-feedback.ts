@@ -29,6 +29,7 @@ const FEEDBACK_QUERY = `
             originalLine
             startLine
             originalStartLine
+            diffSide
             resolvedBy { login }
             comments(last: 30) {
               pageInfo { hasPreviousPage }
@@ -109,6 +110,7 @@ type RawFeedback = {
           originalLine: number | null
           startLine: number | null
           originalStartLine: number | null
+          diffSide: 'LEFT' | 'RIGHT' | null
           resolvedBy: { login: string } | null
           comments: {
             pageInfo: { hasPreviousPage: boolean }
@@ -163,6 +165,7 @@ function mapFeedback(data: RawFeedback): FeedbackDetail {
         path: thread.path,
         line: thread.line ?? thread.originalLine,
         startLine: thread.startLine ?? thread.originalStartLine,
+        diffSide: thread.diffSide,
         url: threadPermalink(comments),
         diffHunk: hunk,
         commentsTruncated: thread.comments.pageInfo.hasPreviousPage,

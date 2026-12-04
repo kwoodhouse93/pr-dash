@@ -76,7 +76,7 @@ function RowMenuBody(props: RowMenuProps) {
   const close = useMenuClose()
   const agents = useAgentLaunch()
   const mergeUnapproved = useContext(UnapprovedMergeContext)
-  const { initiatives, prByKey, linearConfigured, onAssign, onCreateAssigned, onRefreshPr, onLinkIssue } = useTable()
+  const { initiatives, prByKey, linearConfigured, onAssign, onCreateAssigned, onRefreshPr, onLinkIssue, onOpenDiff } = useTable()
   const pr = prByKey.get(props.primaryKey)
   const unapproved = mergeUnapproved && pr && !props.defaultWholeStack && !props.queued && unapprovedMergeBlock(pr) === null ? pr : null
   const name = useAgentName(pr?.repo ?? props.prs[0]?.repo ?? null)
@@ -185,6 +185,19 @@ function RowMenuBody(props: RowMenuProps) {
                   setError(caught instanceof Error ? caught.message : 'Could not refresh that pull request')
                 })
                 .finally(() => setPending(false))
+            }}
+          />
+        ) : null}
+        {pr ? (
+          <MenuItem
+            icon="file"
+            label={single ? 'Review changes' : `Review changes in #${pr.number}`}
+            name={`Review the changes in #${pr.number}`}
+            right={`${pr.changedFiles} file${pr.changedFiles === 1 ? '' : 's'}`}
+            hotkey="d"
+            onClick={() => {
+              close()
+              onOpenDiff(pr.key)
             }}
           />
         ) : null}
