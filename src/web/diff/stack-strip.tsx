@@ -16,6 +16,11 @@ const MARK: Record<ReviewMark, { glyph: string; label: string }> = {
   unreviewed: { glyph: '○', label: 'Not reviewed' },
 }
 
+/** A title without its conventional-commit type, which every pull request in a stack tends to share. */
+export function shortTitle(title: string): string {
+  return title.replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, '') || title
+}
+
 /** The stack the open pull request is in, closest to the trunk first, to move along with [ and ]. */
 export function StackStrip({ line, current, viewer, onOpen }: { line: PullRequest[]; current: string; viewer: string | null; onOpen: (key: string) => void }) {
   const bottom = line[0]
@@ -23,15 +28,15 @@ export function StackStrip({ line, current, viewer, onOpen }: { line: PullReques
   const gap = bottom && bottom.baseRef !== bottom.defaultBranch ? bottom.baseRef : null
   return (
     <nav className="dv-stack" aria-label="Stack">
-      <span className="dv-stack-label">Stack</span>
       <ol>
         {gap ? (
           <li className="dv-stack-gap" title={`Based on ${gap}, which is not a pull request on your lists`}>
-            {gap}
+            <span>{gap}</span>
           </li>
         ) : null}
-        {line.map((pr, at) => {
-          const mark = MARK[reviewMark(pr, viewer)]
+        {line.map((pr) => {
+          const state = reviewMark(pr, viewer)
+          const mark = MARK[state]
           const here = pr.key === current
           return (
             <li key={pr.key}>
@@ -39,19 +44,16 @@ export function StackStrip({ line, current, viewer, onOpen }: { line: PullReques
                 type="button"
                 className={`dv-stack-pr${here ? ' current' : ''}`}
                 aria-current={here ? 'page' : undefined}
-                title={`${pr.title} · ${mark.label}`}
+                title={`#${pr.number} ${pr.title} · ${mark.label}`}
                 onClick={() => {
                   if (!here) onOpen(pr.key)
                 }}
               >
-                <span className="dv-stack-step">{at + 1}</span>
-                {mark.glyph ? (
-                  <span className={`dv-stack-mark ${reviewMark(pr, viewer)}`} aria-label={mark.label}>
-                    {mark.glyph}
-                  </span>
-                ) : null}
-                <span className="dv-number">#{pr.number}</span>
-                <span className="dv-stack-title">{pr.title}</span>
+                <span className={`dv-stack-mark ${state}`} aria-label={mark.label}>
+                  {mark.glyph}
+                </span>
+                <span className="dv-stack-number">#{pr.number}</span>
+                <span className="dv-stack-title">{shortTitle(pr.title)}</span>
                 {pr.isDraft ? <span className="dv-stack-draft">Draft</span> : null}
               </button>
             </li>
@@ -59,7 +61,8 @@ export function StackStrip({ line, current, viewer, onOpen }: { line: PullReques
         })}
       </ol>
       <span className="faint dv-hint">
-        <kbd>[</kbd> <kbd>]</kbd> move along the stack
+        <kbd>[</kbd>
+        <kbd>]</kbd>
       </span>
     </nav>
   )

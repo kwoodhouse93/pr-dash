@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FeedbackPayload } from '../src/shared/feedback.ts'
 import { api } from '../src/web/api.ts'
+import { shortTitle } from '../src/web/diff/stack-strip.tsx'
 import { DiffView } from '../src/web/diff/view.tsx'
 import { FeedbackProvider } from '../src/web/feedback.tsx'
 import { MenuProvider } from '../src/web/menus.tsx'
@@ -208,7 +209,7 @@ describe('review page', () => {
     it('shows where the pull request sits and how far each one is reviewed', async () => {
       await render('ada', { stack, onOpen: vi.fn() })
       const steps = [...document.querySelectorAll('.dv-stack-pr')].map((step) => [
-        step.querySelector('.dv-number')?.textContent,
+        step.querySelector('.dv-stack-number')?.textContent,
         step.querySelector('.dv-stack-mark')?.getAttribute('aria-label'),
         step.getAttribute('aria-current'),
       ])
@@ -238,6 +239,14 @@ describe('review page', () => {
       expect(api.submitReview).toHaveBeenCalledWith(expect.objectContaining({ key: 'initech/frontend#7', event: 'APPROVE' }))
       expect(onOpen).toHaveBeenCalledWith('initech/frontend#8')
       expect(reviewed).toHaveBeenCalled()
+    })
+
+    it.each([
+      { title: "feat(transfer): a sale's carry estimate", want: "a sale's carry estimate" },
+      { title: 'fix!: stop double charging', want: 'stop double charging' },
+      { title: 'Show the prorated amount', want: 'Show the prorated amount' },
+    ])('shortens "$title" for the strip', ({ title, want }) => {
+      expect(shortTitle(title)).toBe(want)
     })
 
     it('shows no stack for a pull request on its own', async () => {
