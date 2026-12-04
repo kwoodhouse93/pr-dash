@@ -127,6 +127,7 @@
   --xmas-pine: #3f7d4e;
   --xmas-bark: #6b4a2b;
   --xmas-brass: #b9a35f;
+  --xmas-plough: #f08a24;
   --xmas-wire: oklch(0.12 0.005 var(--tint-h));
   --xmas-socket: oklch(0.32 0.01 var(--tint-h));
   --xmas-wax: #f3e8cf;

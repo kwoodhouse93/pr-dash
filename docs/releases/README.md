@@ -8,6 +8,10 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace, a tree or both sit at the foot of the sidebar. None of it changes what anything does.
 
+Once snow has built up along the bottom of the window, a small plough button appears in the bottom-left corner. Press it and a snowplough drives across and clears the snow away.
+
+![The snowplough clearing the bottom of the window](media/2026-12-04/christmas-snowplough.png)
+
 ![Plugging in the fairy lights](media/2026-12-04/christmas-lights-on.gif)
 
 ![The dashboard with its decorations up](media/2026-12-04/christmas.png)

@@ -46,8 +46,9 @@ import {
 import { setClocks } from '../shared/clocks.ts'
 import { reducedMotion } from './animations.ts'
 import { setSnowflakeConfetti } from './confetti.ts'
+import { driveSnowplough } from './plough.ts'
 import { flySleigh, setMergeSleigh } from './sleigh.ts'
-import { startSnow, stopSnow } from './snow.ts'
+import { groundCover, startSnow, stopSnow } from './snow.ts'
 import { lightsOn, plugIn, setSleighbellMerges, tink } from './sounds.ts'
 
 export { flySleigh }
@@ -273,6 +274,42 @@ export function FestiveButton({ onClick }: { onClick: () => void }) {
         <path className="bow" d="M10 6.4C8.6 3.6 5.6 3 5.6 4.9c0 1.4 2.2 1.6 4.4 1.5Zm0 0c1.4-2.8 4.4-3.4 4.4-1.5 0 1.4-2.2 1.6-4.4 1.5Z" />
       </svg>
       <i className="xmas-glint" />
+    </button>
+  )
+}
+
+/** How much snow lies along the bottom of the window before the plough is offered. */
+const PLOUGH_COVER = 0.15
+
+/** A small button in the corner, once snow has built up along the bottom, that sends a plough across to clear it. */
+export function SnowploughButton() {
+  const [offered, setOffered] = useState(false)
+  const [driving, setDriving] = useState(false)
+  useEffect(() => {
+    const look = window.setInterval(() => setOffered(groundCover() > PLOUGH_COVER), 1000)
+    return () => window.clearInterval(look)
+  }, [])
+  if (!offered || driving) return null
+  return (
+    <button
+      type="button"
+      className="xmas-plough-btn"
+      title="Clear the snow"
+      aria-label="Clear the snow"
+      onClick={() => {
+        setDriving(true)
+        driveSnowplough().finally(() => {
+          setOffered(false)
+          setDriving(false)
+        })
+      }}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M2.5 13V7.5h5.5V4.5h4.2l1.6 4h1.7V13Z" />
+        <path d="M15.2 6.5c1.6 1 2.4 3.4 2.3 7.5" />
+        <circle cx="6" cy="14.5" r="1.8" />
+        <circle cx="12" cy="14.5" r="1.8" />
+      </svg>
     </button>
   )
 }
