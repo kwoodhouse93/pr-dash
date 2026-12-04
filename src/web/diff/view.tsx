@@ -29,6 +29,7 @@ import { dismiss } from '../sounds.ts'
 import { toastSuccess } from '../toasts.tsx'
 import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
 import { EMPTY_DRAFTS, isViewed, useDiffPrefs, useDrafts, useViewed } from './store.ts'
+import { StackStrip } from './stack-strip.tsx'
 import { FileTree } from './tree.tsx'
 
 /** Past this many lines in all, the files further down wait to be opened. */
@@ -41,8 +42,23 @@ function typing(target: EventTarget | null): boolean {
 const EMPTY_THREADS: FeedbackThread[] = []
 const EMPTY_COMMENTS: DraftComment[] = []
 
+type DiffViewProps = {
+  pr: PullRequest
+  onClose: () => void
+  onReviewed: () => Promise<void>
+  /** The stack to review along, closest to the trunk first, when the pull request is in one. */
+  stack?: PullRequest[]
+  onOpen?: (key: string) => void
+  /** Reads a pull request's changes; the table caches them so moving along a stack is quick. */
+  loadDiff?: (pr: PullRequest) => Promise<PullDiff>
+  /** Opened from another pull request in its stack, so the page is already up and does not slide in. */
+  switched?: boolean
+}
+
+const readDiff = (pr: PullRequest) => api.pullDiff(pr.key)
+
 /** A pull request's changes over the whole window, to read file by file and review. */
-export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose: () => void; onReviewed: () => Promise<void> }) {
+export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff = readDiff, switched = false }: DiffViewProps) {
   const viewer = useViewer()
   const onCounts = useFeedbackCounts()
   const host = usePrLinkHost()
@@ -89,13 +105,17 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
     return map
   }, [threadsByPath, draftsByPath])
 
+  const place = stack.findIndex((item) => item.key === pr.key)
+  const below = place > 0 ? stack[place - 1] : undefined
+  const above = place >= 0 ? stack[place + 1] : undefined
+
   useEffect(() => {
     let cancel = false
-    api
-      .pullDiff(pr.key)
+    loadDiff(pr)
       .then((loaded) => {
         if (cancel) return
         setDiff(loaded)
+        if (above) loadDiff(above).catch(() => {})
         const shown = new Set<string>()
         let total = 0
         for (const file of treeOrder(fileTree(loaded.files))) {
@@ -197,7 +217,14 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
         close()
         return
       }
-      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || files.length === 0) return
+      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
+      const step = event.key === '[' ? below : event.key === ']' ? above : undefined
+      if (step && onOpen) {
+        event.preventDefault()
+        onOpen(step.key)
+        return
+      }
+      if (files.length === 0) return
       const at = Math.max(
         0,
         files.findIndex((file) => file.path === active),
@@ -218,7 +245,7 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, reviewing, files, active, jump, viewedFiles, setViewed])
+  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, below, above, onOpen])
 
   async function applyFeedback(payload: FeedbackPayload) {
     setFeedback(payload)
@@ -309,7 +336,7 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
 
   return createPortal(
     <div
-      className={`dv-page${closing ? ' closing' : ''}${prefs.tree ? '' : ' no-tree'}${composer?.dragging ? ' dragging' : ''}`}
+      className={`dv-page${switched ? ' switched' : ''}${closing ? ' closing' : ''}${prefs.tree ? '' : ' no-tree'}${composer?.dragging ? ' dragging' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="dv-title"
@@ -380,10 +407,16 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
                   setReviewing(false)
                   jump(draft.path)
                 }}
-                onSubmit={async (event) => {
+                next={above && onOpen ? above : null}
+                onSubmit={async (event, thenNext) => {
                   await api.submitReview({ key: pr.key, commitId: diff.headSha, event, body: drafts.body, comments: placed })
                   saveDrafts(EMPTY_DRAFTS)
                   toastSuccess(REVIEW_SENT[event](pr.number))
+                  if (thenNext && above && onOpen) {
+                    onOpen(above.key)
+                    await onReviewed()
+                    return
+                  }
                   close()
                   await onReviewed()
                 }}
@@ -393,6 +426,7 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
           <CloseButton onClose={close} />
         </div>
       </header>
+      {stack.length > 1 && onOpen ? <StackStrip line={stack} current={pr.key} viewer={viewer} onOpen={onOpen} /> : null}
       <div className="dv-body">
         {prefs.tree && diff ? <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} /> : null}
         <div className="dv-main" ref={main}>
@@ -476,14 +510,17 @@ function ReviewPanel({
   onBody,
   onJump,
   onSubmit,
+  next,
 }: {
   /** The viewer wrote the pull request, and GitHub lets an author only comment. */
   own: boolean
+  /** The pull request stacked on this one, to open once the review is sent. */
+  next: PullRequest | null
   drafts: { body: string }
   placed: DraftComment[]
   onBody: (body: string) => void
   onJump: (draft: DraftComment) => void
-  onSubmit: (event: ReviewEvent) => Promise<void>
+  onSubmit: (event: ReviewEvent, thenNext: boolean) => Promise<void>
 }) {
   const [event, setEvent] = useState<ReviewEvent>('COMMENT')
   const [pending, setPending] = useState(false)
@@ -499,7 +536,8 @@ function ReviewPanel({
         if (problem || pending) return
         setPending(true)
         setError(null)
-        onSubmit(event)
+        const button = (submit.nativeEvent as SubmitEvent).submitter
+        onSubmit(event, button instanceof HTMLElement && button.dataset.next === 'true')
           .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send the review'))
           .finally(() => setPending(false))
       }}
@@ -552,6 +590,17 @@ function ReviewPanel({
         <button type="submit" className="primary" disabled={problem !== null || pending} title={problem ?? undefined}>
           {pending ? 'Sending…' : `Submit ${own ? 'comments' : 'review'}`}
         </button>
+        {next ? (
+          <button
+            type="submit"
+            className="ghost"
+            data-next="true"
+            disabled={problem !== null || pending}
+            title={problem ?? `Then open #${next.number}, stacked on this one`}
+          >
+            Submit and open #{next.number}
+          </button>
+        ) : null}
         <span className="faint dv-hint">
           {placed.length === 0 ? 'No line comments' : `${placed.length} line comment${placed.length === 1 ? '' : 's'}`} · <kbd>⌘↵</kbd> sends
         </span>

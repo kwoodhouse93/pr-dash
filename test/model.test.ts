@@ -20,7 +20,7 @@ import { checksFromRaw, isBehindBase, mapPullRequest, shadowedRuns, type GitHubP
 import { reviewSearchQueries } from '../src/shared/repos.ts'
 import { mergeLinkedIssues, parseLinear } from '../src/shared/linear.ts'
 import { requiredCheckNames } from '../src/shared/rules.ts'
-import { buildStacks, downstackChain, mergeLine, restackChain, summarize } from '../src/shared/stacks.ts'
+import { buildStacks, downstackChain, mergeLine, restackChain, reviewLine, summarize } from '../src/shared/stacks.ts'
 import type { Check, PullRequest } from '../src/shared/types.ts'
 import { blockRails, buildOutline, LOOSE_SECTION } from '../src/shared/view.ts'
 import { DEFAULT_FILTERS, DEFAULT_SORT } from '../src/shared/types.ts'
@@ -760,6 +760,23 @@ describe('stacks and grouping', () => {
     pr({ id: 'b', number: 2, baseRef: 'branch-a', headRef: 'branch-b', title: 'middle' }),
     pr({ id: 'c', number: 3, baseRef: 'branch-b', headRef: 'branch-c', title: 'top' }),
   ]
+
+  it.each([
+    { name: 'the bottom', from: 1, want: [1, 2, 3] },
+    { name: 'the middle', from: 2, want: [1, 2, 3] },
+    { name: 'the top', from: 3, want: [1, 2, 3] },
+  ])('reviews the whole line from $name, closest to the trunk first', ({ from, want }) => {
+    const built = buildStacks(stack)[0]!
+    expect(reviewLine(built, built.prs.find((item) => item.number === from)!.key).map((item) => item.number)).toEqual(want)
+  })
+
+  it('follows the first branch above, and the chosen one below, where a stack branches', () => {
+    const branched = [...stack, pr({ id: 'd', number: 4, baseRef: 'branch-b', headRef: 'branch-d' })]
+    const built = buildStacks(branched)[0]!
+    const line = (number: number) => reviewLine(built, built.prs.find((item) => item.number === number)!.key).map((item) => item.number)
+    expect(line(4)).toEqual([1, 2, 4])
+    expect(line(1)).toHaveLength(3)
+  })
 
   it('orders a stack from the top pull request down to the trunk', () => {
     const stacks = buildStacks(stack)

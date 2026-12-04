@@ -1,0 +1,66 @@
+import type { PullRequest } from '../../shared/types.ts'
+
+export type ReviewMark = 'own' | 'reviewed' | 'changed' | 'unreviewed'
+
+/** Where the viewer stands with a pull request: theirs, reviewed at its last commit, pushed to since, or not reviewed. */
+export function reviewMark(pr: PullRequest, viewer: string | null): ReviewMark {
+  if (viewer !== null && pr.author === viewer) return 'own'
+  if (!pr.viewerReviewedAt) return 'unreviewed'
+  return pr.committedAt && pr.committedAt > pr.viewerReviewedAt ? 'changed' : 'reviewed'
+}
+
+const MARK: Record<ReviewMark, { glyph: string; label: string }> = {
+  own: { glyph: '', label: 'Yours' },
+  reviewed: { glyph: '✓', label: 'Reviewed' },
+  changed: { glyph: '↻', label: 'Pushed to since your review' },
+  unreviewed: { glyph: '○', label: 'Not reviewed' },
+}
+
+/** The stack the open pull request is in, closest to the trunk first, to move along with [ and ]. */
+export function StackStrip({ line, current, viewer, onOpen }: { line: PullRequest[]; current: string; viewer: string | null; onOpen: (key: string) => void }) {
+  const bottom = line[0]
+  // The branch under the lowest pull request on the lists is itself a pull request nobody here is shown.
+  const gap = bottom && bottom.baseRef !== bottom.defaultBranch ? bottom.baseRef : null
+  return (
+    <nav className="dv-stack" aria-label="Stack">
+      <span className="dv-stack-label">Stack</span>
+      <ol>
+        {gap ? (
+          <li className="dv-stack-gap" title={`Based on ${gap}, which is not a pull request on your lists`}>
+            {gap}
+          </li>
+        ) : null}
+        {line.map((pr, at) => {
+          const mark = MARK[reviewMark(pr, viewer)]
+          const here = pr.key === current
+          return (
+            <li key={pr.key}>
+              <button
+                type="button"
+                className={`dv-stack-pr${here ? ' current' : ''}`}
+                aria-current={here ? 'page' : undefined}
+                title={`${pr.title} · ${mark.label}`}
+                onClick={() => {
+                  if (!here) onOpen(pr.key)
+                }}
+              >
+                <span className="dv-stack-step">{at + 1}</span>
+                {mark.glyph ? (
+                  <span className={`dv-stack-mark ${reviewMark(pr, viewer)}`} aria-label={mark.label}>
+                    {mark.glyph}
+                  </span>
+                ) : null}
+                <span className="dv-number">#{pr.number}</span>
+                <span className="dv-stack-title">{pr.title}</span>
+                {pr.isDraft ? <span className="dv-stack-draft">Draft</span> : null}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      <span className="faint dv-hint">
+        <kbd>[</kbd> <kbd>]</kbd> move along the stack
+      </span>
+    </nav>
+  )
+}

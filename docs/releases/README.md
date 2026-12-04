@@ -32,6 +32,12 @@ A pull request whose branch is on a fork has a Fork tag beside its title. It alw
 
 ![A pull request from a fork](media/2026-12-04/fork-pill.png)
 
+### Review a stack one pull request at a time
+
+When the pull request you are reviewing is part of a stack, a strip under the review page's header lists the stack from the bottom up, each marked reviewed, pushed to since your review, or not reviewed. Click one, or press [ and ], to move down and up, and finish a review with Submit and open the next to go straight on to the pull request stacked above.
+
+![The stack strip on the review page](media/2026-12-04/review-stack.png)
+
 ### Christmas decorations
 
 Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace, a tree or both sit at the foot of the sidebar. None of it changes what anything does.

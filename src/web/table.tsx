@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useMemo, useRef, type CSSProperties } from 'react'
 import type { CheckHold } from '../shared/ci.ts'
 import type { FeedbackCounts } from '../shared/feedback.ts'
 import type { RowMark } from '../shared/queue.ts'
 import type { AgentRouting, Initiative, PullRequest, Sort, SortKey, ListName } from '../shared/types.ts'
 import { blockRails, type Bucket, LOOSE_SECTION, type Outline } from '../shared/view.ts'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
+import { useReviewPage } from './diff/open.ts'
 import { DiffView } from './diff/view.tsx'
 import { FeedbackProvider } from './feedback.tsx'
 import { useChanged, useSlidingRows } from './motion.tsx'
@@ -110,8 +111,7 @@ export function PrTable({
   const motion = useMemo(() => ({ changed, leaving }), [changed, leaving])
   const tones = stackTones(outline)
   const lanes = useMemo(() => widestRail(outline), [outline])
-  const [diffKey, setDiffKey] = useState<string | null>(null)
-  const diffPr = diffKey ? prByKey.get(diffKey) : undefined
+  const review = useReviewPage(prByKey)
   const table: TableShared = {
     mode,
     initiatives,
@@ -137,7 +137,7 @@ export function PrTable({
     onRefreshPr,
     onUpdateIssue,
     onLinkIssue,
-    onOpenDiff: setDiffKey,
+    onOpenDiff: review.open,
   }
   return (
     <FeedbackProvider viewer={viewer} onCounts={onFeedback}>
@@ -212,7 +212,18 @@ export function PrTable({
                     ) : null}
                   </tbody>
                 </table>
-                {diffPr ? <DiffView key={diffPr.key} pr={diffPr} onClose={() => setDiffKey(null)} onReviewed={() => onRefreshPr(diffPr.key)} /> : null}
+                {review.pr ? (
+                  <DiffView
+                    key={review.pr.key}
+                    pr={review.pr}
+                    stack={review.stack}
+                    switched={review.switched}
+                    loadDiff={review.loadDiff}
+                    onOpen={review.step}
+                    onClose={review.close}
+                    onReviewed={() => onRefreshPr(review.pr!.key)}
+                  />
+                ) : null}
               </TableContext.Provider>
             </MotionContext.Provider>
           </HoldContext.Provider>

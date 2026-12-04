@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FeedbackPayload } from '../src/shared/feedback.ts'
@@ -65,7 +65,7 @@ describe('review page', () => {
     document.body.innerHTML = ''
   })
 
-  async function render(viewer: string) {
+  async function render(viewer: string, extra: Partial<ComponentProps<typeof DiffView>> = {}) {
     const container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -73,7 +73,7 @@ describe('review page', () => {
       root?.render(
         <MenuProvider>
           <FeedbackProvider viewer={viewer} onCounts={() => {}}>
-            <DiffView pr={pullRequest(7, { author: 'grace' })} onClose={() => {}} onReviewed={reviewed} />
+            <DiffView pr={pullRequest(7, { author: 'grace' })} onClose={() => {}} onReviewed={reviewed} {...extra} />
           </FeedbackProvider>
         </MenuProvider>,
       )
@@ -196,6 +196,54 @@ describe('review page', () => {
     })
     expect(reviewed).toHaveBeenCalled()
     expect(localStorage.length).toBe(0)
+  })
+
+  describe('in a stack', () => {
+    const stack = [
+      pullRequest(6, { author: 'grace', headRef: 'six', viewerReviewedAt: '2026-12-01T10:00:00Z', committedAt: '2026-12-01T09:00:00Z' }),
+      pullRequest(7, { author: 'grace', baseRef: 'six', headRef: 'seven' }),
+      pullRequest(8, { author: 'grace', baseRef: 'seven', headRef: 'eight', viewerReviewedAt: '2026-12-01T10:00:00Z', committedAt: '2026-12-02T09:00:00Z' }),
+    ]
+
+    it('shows where the pull request sits and how far each one is reviewed', async () => {
+      await render('ada', { stack, onOpen: vi.fn() })
+      const steps = [...document.querySelectorAll('.dv-stack-pr')].map((step) => [
+        step.querySelector('.dv-number')?.textContent,
+        step.querySelector('.dv-stack-mark')?.getAttribute('aria-label'),
+        step.getAttribute('aria-current'),
+      ])
+      expect(steps).toEqual([
+        ['#6', 'Reviewed', null],
+        ['#7', 'Not reviewed', 'page'],
+        ['#8', 'Pushed to since your review', null],
+      ])
+    })
+
+    it('moves down and up the stack with [ and ]', async () => {
+      const onOpen = vi.fn()
+      await render('ada', { stack, onOpen })
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '[' }))
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: ']' }))
+      })
+      expect(onOpen.mock.calls).toEqual([['initech/frontend#6'], ['initech/frontend#8']])
+    })
+
+    it('opens the pull request stacked above once a review is sent', async () => {
+      const onOpen = vi.fn()
+      await render('ada', { stack, onOpen })
+      await click(document.querySelector('.dv-review-toggle'))
+      await click(document.querySelector('input[value="APPROVE"]'))
+      await click(button('Submit and open #8'))
+      expect(api.submitReview).toHaveBeenCalledWith(expect.objectContaining({ key: 'initech/frontend#7', event: 'APPROVE' }))
+      expect(onOpen).toHaveBeenCalledWith('initech/frontend#8')
+      expect(reviewed).toHaveBeenCalled()
+    })
+
+    it('shows no stack for a pull request on its own', async () => {
+      await render('ada', { stack: [], onOpen: vi.fn() })
+      expect(document.querySelector('.dv-stack')).toBeNull()
+    })
   })
 
   it('keeps drafts written on an earlier commit out of the review', async () => {

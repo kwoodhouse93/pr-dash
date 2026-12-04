@@ -440,7 +440,8 @@ function reviewPulls(): PullRequest[] {
       ci: 'pass',
       review: 'REVIEW_REQUIRED',
       issues: [ISSUES.proration],
-      over: { reviewPending: true },
+      // Reviewed before the last push, so the review page's stack marks it as pushed to since.
+      over: { viewerReviewedAt: ago(6), reviewPending: true },
     }),
     pull({
       repo: 'billing',
