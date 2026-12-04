@@ -34,7 +34,7 @@ A pull request whose branch is on a fork has a Fork tag beside its title. It alw
 
 ### Review a stack one pull request at a time
 
-When the pull request you are reviewing is part of a stack, a strip under the review page's header lists the stack from the bottom up, each marked reviewed, pushed to since your review, or not reviewed. Click one, or press [ and ], to move down and up, and finish a review with Submit and open the next to go straight on to the pull request stacked above. To start from the list, choose Review stack (S) from a stacked row's menu, or click a folded stack's file count: it opens at the lowest pull request still waiting on you.
+When the pull request you are reviewing is part of a stack, a strip under the review page's header lists the stack from the bottom up, each marked reviewed, pushed to since your review, or not reviewed. Click one, or press [ and ], to move down and up, and finish a review with Submit and open the next to go straight on to the pull request stacked above. To start from the list, choose Review stack (S) from a stacked row's menu, or click a folded stack's file count: it opens at the lowest pull request still waiting on you. A tab shows how many comments you have written there and not sent, closing the page reminds you of any, and pull requests the stack sits on that are not on your lists still get a tab, which opens them on GitHub. Files marked Viewed stay viewed when a stack is restacked and only the line numbers move.
 
 ![The stack strip on the review page](media/2026-12-04/review-stack.png)
 

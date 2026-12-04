@@ -220,6 +220,37 @@ describe('review page', () => {
       ])
     })
 
+    it('counts comments not yet sent on each pull request, and reminds of them on closing', async () => {
+      localStorage.setItem(
+        'pr-dash:review-draft:initech/frontend#8',
+        JSON.stringify({ headSha: SHA, body: '', comments: [{ id: 'x', path: 'a.ts', side: 'RIGHT', line: 1, startLine: null, body: 'Later' }] }),
+      )
+      await render('ada', { stack, onOpen: vi.fn() })
+      const counts = [...document.querySelectorAll('.dv-stack-pr')].map((step) => step.querySelector('.dv-stack-pending')?.textContent ?? null)
+      expect(counts).toEqual([null, null, '1'])
+    })
+
+    it('lists pull requests under the stack that are not on the lists, as links to GitHub', async () => {
+      const below = [
+        {
+          key: 'initech/frontend#5',
+          number: 5,
+          title: 'feat(core): five',
+          url: 'https://github.com/initech/frontend/pull/5',
+          author: 'grace',
+          isDraft: false,
+          baseRef: 'main',
+          headRef: 'five',
+        },
+      ]
+      const onTop = stack.map((pr, at) => (at === 0 ? { ...pr, baseRef: 'five' } : pr))
+      await render('ada', { stack: onTop, below, onOpen: vi.fn() })
+      const outside = document.querySelector<HTMLAnchorElement>('a.dv-stack-pr.outside')
+      expect(outside?.href).toBe('https://github.com/initech/frontend/pull/5')
+      expect(outside?.textContent).toContain('five')
+      expect(document.querySelector('.dv-stack-gap')).toBeNull()
+    })
+
     it('moves down and up the stack with [ and ]', async () => {
       const onOpen = vi.fn()
       await render('ada', { stack, onOpen })

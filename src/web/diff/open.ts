@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import type { PullDiff } from '../../shared/diff.ts'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PullDiff, StackNeighbour } from '../../shared/diff.ts'
 import { buildStacks, reviewLine, stackOf } from '../../shared/stacks.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
@@ -8,6 +8,8 @@ type ReviewPage = {
   pr: PullRequest | undefined
   /** The stack to move along, closest to the trunk first; empty when the pull request stands alone. */
   stack: PullRequest[]
+  /** Open pull requests the stack sits on that are not on the lists, closest to the trunk first. */
+  below: StackNeighbour[]
   switched: boolean
   open: (key: string) => void
   step: (key: string) => void
@@ -30,6 +32,26 @@ export function useReviewPage(prByKey: Map<string, PullRequest>): ReviewPage {
     return found ? reviewLine(found, pr.key) : []
   }, [stacks, pr])
 
+  // Looked up once for each stack while the page is open, as moving along a stack keeps the same bottom.
+  const bottom = stack[0]
+  const gapKey = bottom && bottom.baseRef !== bottom.defaultBranch ? bottom.key : null
+  const [below, setBelow] = useState<{ key: string; prs: StackNeighbour[] } | null>(null)
+  useEffect(() => {
+    if (!gapKey || below?.key === gapKey) return
+    let cancel = false
+    api
+      .stackBelow(gapKey)
+      .then(({ below: prs }) => {
+        if (!cancel) setBelow({ key: gapKey, prs })
+      })
+      .catch(() => {
+        // The strip still names the branch the stack sits on.
+      })
+    return () => {
+      cancel = true
+    }
+  }, [gapKey, below?.key])
+
   const loadDiff = useCallback((item: PullRequest) => {
     const key = `${item.key}@${item.updatedAt}`
     let read = diffs.current.get(key)
@@ -44,11 +66,13 @@ export function useReviewPage(prByKey: Map<string, PullRequest>): ReviewPage {
   return {
     pr,
     stack,
+    below: below && below.key === gapKey ? below.prs : [],
     switched: shown?.switched ?? false,
     open: useCallback((key: string) => setShown({ key, switched: false }), []),
     step: useCallback((key: string) => setShown({ key, switched: true }), []),
     close: useCallback(() => {
       diffs.current.clear()
+      setBelow(null)
       setShown(null)
     }, []),
     loadDiff,

@@ -11,12 +11,13 @@ const SHA = 'a'.repeat(40)
 describe('diff and review routes', () => {
   let dir = ''
   let app: ReturnType<typeof createApp>
+  let db: ReturnType<typeof openDatabase>
   let sent: { url: string; method: string; body: unknown }[] = []
   let answer: (url: string) => Response
 
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'pr-dash-diff-'))
-    const db = openDatabase(path.join(dir, 'db.sqlite'))
+    db = openDatabase(path.join(dir, 'db.sqlite'))
     const pr = pullRequest(7)
     db.saveSnapshot({ viewer: 'ada', syncedAt: '2026-12-01T00:00:00Z', pullRequests: [], reviewPullRequests: [pr], linearConfigured: false, warning: null })
     app = createApp(db, { loopbackOnly: true, address: 'http://127.0.0.1:4317' })
@@ -71,6 +72,43 @@ describe('diff and review routes', () => {
 
     const missing = await call('GET', `/api/diff/file?${new URLSearchParams({ key, path: 'a.ts', ref: 'main' })}`)
     expect(missing.status).toBe(400)
+  })
+
+  it('finds the open pull requests a stack sits on, down to the trunk', async () => {
+    const top = pullRequest(9, { baseRef: 'eight', headRef: 'nine' })
+    db.saveSnapshot({ viewer: 'ada', syncedAt: '2026-12-01T00:00:00Z', pullRequests: [], reviewPullRequests: [top], linearConfigured: false, warning: null })
+    const pulls: Record<string, unknown[]> = {
+      'initech:eight': [
+        {
+          number: 8,
+          title: 'Eight',
+          html_url: 'https://github.com/initech/frontend/pull/8',
+          draft: true,
+          user: { login: 'grace' },
+          base: { ref: 'seven' },
+          head: { ref: 'eight' },
+        },
+      ],
+      'initech:seven': [
+        {
+          number: 7,
+          title: 'Seven',
+          html_url: 'https://github.com/initech/frontend/pull/7',
+          draft: false,
+          user: { login: 'grace' },
+          base: { ref: 'main' },
+          head: { ref: 'seven' },
+        },
+      ],
+    }
+    answer = (url) => Response.json(pulls[new URL(url).searchParams.get('head') ?? ''] ?? [])
+    const { status, body } = await call('GET', `/api/stack/below?key=${encodeURIComponent(top.key)}`)
+    expect(status).toBe(200)
+    expect((body.below as { number: number; isDraft: boolean }[]).map((pr) => [pr.number, pr.isDraft])).toEqual([
+      [7, false],
+      [8, true],
+    ])
+    expect(sent).toHaveLength(2)
   })
 
   it('sends a review with its line comments against the commit it was written on', async () => {

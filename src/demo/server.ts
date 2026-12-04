@@ -287,6 +287,8 @@ app.get('/api/diff/file', (c) => {
   const text = pr ? fileText(pr, c.req.query('path') ?? '') : null
   return text === null ? c.json({ error: 'That file is not in the pull request at that commit.' }, 404) : c.json({ text })
 })
+// Every demo stack starts on the trunk, so there is nothing below one to find.
+app.get('/api/stack/below', (c) => c.json({ below: [] }))
 // A review is taken and forgotten: the demo shows the drawer, and GitHub hears nothing.
 app.post('/api/review', (c) => c.json({ ok: true }))
 

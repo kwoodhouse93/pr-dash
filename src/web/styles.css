@@ -2717,6 +2717,20 @@ tr.draft .cobweb { opacity: 0.5; }
 .dv-stack-number { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
 .dv-stack-pr.current .dv-stack-number { color: var(--muted); }
 .dv-stack-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-stack-pr.outside { text-decoration: none; font-style: italic; }
+.dv-stack-pr.outside .dv-stack-title { color: var(--faint); }
+.dv-stack-pending {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--on-solid);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
 .dv-stack-draft { flex: none; padding: 0 6px; border-radius: 4px; background: var(--chip-strong); color: var(--faint); font-size: 11px; }
 .dv-stack .dv-hint { flex: none; display: flex; align-items: center; gap: 3px; }
 @media (max-width: 900px) { .dv-stack .dv-hint { display: none; } }

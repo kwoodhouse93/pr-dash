@@ -1,4 +1,14 @@
-import { type DiffFile, type DiffFileStatus, FILE_LIMIT, type PullDiff, type ReviewRequest, reviewPayload, reviewProblem } from '../shared/diff.ts'
+import {
+  type DiffFile,
+  type DiffFileStatus,
+  FILE_LIMIT,
+  type PullDiff,
+  type ReviewRequest,
+  reviewPayload,
+  reviewProblem,
+  STACK_LOOKUP_LIMIT,
+  type StackNeighbour,
+} from '../shared/diff.ts'
 import { Refused } from './errors.ts'
 import { messageFrom, rest } from './github-client.ts'
 
@@ -58,4 +68,33 @@ export async function fetchFileText(token: string, repo: string, path: string, r
   if (response.status === 404) throw new Refused('That file is not in the pull request at that commit.', 404)
   if (!response.ok) throw new Error(`GitHub ${response.status}: ${messageFrom(text, response.status)}`)
   return text
+}
+
+type RawPull = { number: number; title: string; html_url: string; draft: boolean; user: { login: string } | null; base: { ref: string }; head: { ref: string } }
+
+/**
+ * The open pull requests under a branch, closest to the trunk first: the one whose head is `base`, the one under that,
+ * and so on until a branch has no open pull request or the default branch is reached.
+ */
+export async function fetchPullsBelow(token: string, repo: string, base: string, defaultBranch: string): Promise<StackNeighbour[]> {
+  const owner = repo.split('/')[0]
+  const found: StackNeighbour[] = []
+  let branch = base
+  while (branch !== defaultBranch && found.length < STACK_LOOKUP_LIMIT) {
+    const query = new URLSearchParams({ state: 'open', head: `${owner}:${branch}`, per_page: '1' })
+    const [pull] = await json<RawPull[]>(await rest(token, `/repos/${repo}/pulls?${query}`))
+    if (!pull) break
+    found.push({
+      key: `${repo}#${pull.number}`,
+      number: pull.number,
+      title: pull.title,
+      url: pull.html_url,
+      author: pull.user?.login ?? '',
+      isDraft: pull.draft,
+      baseRef: pull.base.ref,
+      headRef: pull.head.ref,
+    })
+    branch = pull.base.ref
+  }
+  return found.reverse()
 }

@@ -291,3 +291,9 @@ export function hunkGaps(lines: DiffLine[], fileLines: number | null): Gap[] {
   }
   return gaps
 }
+
+/** A pull request a stack sits on that is not on the viewer's lists: enough to show it and link to it. */
+export type StackNeighbour = { key: string; number: number; title: string; url: string; author: string; isDraft: boolean; baseRef: string; headRef: string }
+
+/** How far down a stack to look for pull requests that are not on the lists. */
+export const STACK_LOOKUP_LIMIT = 10

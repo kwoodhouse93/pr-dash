@@ -26,6 +26,11 @@ function readDrafts(prKey: string): Drafts {
   return { headSha: raw.headSha, body: typeof raw.body === 'string' ? raw.body : '', comments: raw.comments }
 }
 
+/** How many comments are waiting to be sent on a pull request, written on any commit. */
+export function pendingCount(prKey: string): number {
+  return readDrafts(prKey).comments.length
+}
+
 /** The review being written, kept until it is sent so closing the page loses nothing. */
 export function useDrafts(prKey: string): [Drafts, (next: Drafts) => void] {
   const [drafts, setDrafts] = useState(() => readDrafts(prKey))
@@ -37,9 +42,13 @@ export function useDrafts(prKey: string): [Drafts, (next: Drafts) => void] {
   return [drafts, save]
 }
 
-/** A short fingerprint of a file's diff, so a file marked viewed comes back unviewed once it changes. */
+/**
+ * A short fingerprint of a file's diff, so a file marked viewed comes back unviewed once it changes. The line numbers
+ * in hunk headings are left out: restacking onto a parent that moved lines shifts them without changing this diff.
+ */
 export function patchPrint(file: DiffFile): string {
-  const text = `${file.status}\n${file.patch ?? `${file.additions}/${file.deletions}`}`
+  const patch = file.patch?.replace(/^@@ [^@]*@@/gm, '@@')
+  const text = `${file.status}\n${patch ?? `${file.additions}/${file.deletions}`}`
   let hash = 5381
   for (let at = 0; at < text.length; at += 1) hash = ((hash << 5) + hash + text.charCodeAt(at)) | 0
   return (hash >>> 0).toString(36)

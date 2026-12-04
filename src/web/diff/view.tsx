@@ -15,6 +15,7 @@ import {
   sideLine,
   spanAnchor,
   treeOrder,
+  type StackNeighbour,
 } from '../../shared/diff.ts'
 import type { FeedbackPayload, FeedbackThread } from '../../shared/feedback.ts'
 import type { PullRequest } from '../../shared/types.ts'
@@ -26,9 +27,9 @@ import { CloseButton } from '../menus.tsx'
 import { useClosing } from '../motion.tsx'
 import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { dismiss } from '../sounds.ts'
-import { toastSuccess } from '../toasts.tsx'
+import { toastSuccess, toastUnsent } from '../toasts.tsx'
 import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
-import { EMPTY_DRAFTS, isViewed, useDiffPrefs, useDrafts, useViewed } from './store.ts'
+import { EMPTY_DRAFTS, isViewed, pendingCount, useDiffPrefs, useDrafts, useViewed } from './store.ts'
 import { StackStrip } from './stack-strip.tsx'
 import { FileTree } from './tree.tsx'
 
@@ -48,6 +49,7 @@ type DiffViewProps = {
   onReviewed: () => Promise<void>
   /** The stack to review along, closest to the trunk first, when the pull request is in one. */
   stack?: PullRequest[]
+  below?: StackNeighbour[]
   onOpen?: (key: string) => void
   /** Reads a pull request's changes; the table caches them so moving along a stack is quick. */
   loadDiff?: (pr: PullRequest) => Promise<PullDiff>
@@ -58,7 +60,7 @@ type DiffViewProps = {
 const readDiff = (pr: PullRequest) => api.pullDiff(pr.key)
 
 /** A pull request's changes over the whole window, to read file by file and review. */
-export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff = readDiff, switched = false }: DiffViewProps) {
+export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOpen, loadDiff = readDiff, switched = false }: DiffViewProps) {
   const viewer = useViewer()
   const onCounts = useFeedbackCounts()
   const host = usePrLinkHost()
@@ -72,7 +74,13 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff
   const [drafts, saveDrafts] = useDrafts(pr.key)
   const [viewedFiles, markViewed] = useViewed(pr.key)
   const [prefs, setPrefs] = useDiffPrefs()
-  const [closing, close] = useClosing(onClose, 170)
+  const [closing, shut] = useClosing(onClose, 170)
+  // Unsent comments are kept, but are easy to forget once the page is gone.
+  const close = useCallback(() => {
+    const line = stack.length > 0 ? stack : [pr]
+    toastUnsent(line.map((item) => ({ number: item.number, count: pendingCount(item.key) })).filter((item) => item.count > 0))
+    shut()
+  }, [stack, pr, shut])
   const main = useRef<HTMLDivElement>(null)
   const sections = useRef(new Map<string, HTMLElement>())
   const texts = useRef(new Map<string, Promise<string[]>>())
@@ -106,8 +114,8 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff
   }, [threadsByPath, draftsByPath])
 
   const place = stack.findIndex((item) => item.key === pr.key)
-  const below = place > 0 ? stack[place - 1] : undefined
-  const above = place >= 0 ? stack[place + 1] : undefined
+  const down = place > 0 ? stack[place - 1] : undefined
+  const up = place >= 0 ? stack[place + 1] : undefined
 
   useEffect(() => {
     let cancel = false
@@ -115,7 +123,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff
       .then((loaded) => {
         if (cancel) return
         setDiff(loaded)
-        if (above) loadDiff(above).catch(() => {})
+        if (up) loadDiff(up).catch(() => {})
         const shown = new Set<string>()
         let total = 0
         for (const file of treeOrder(fileTree(loaded.files))) {
@@ -218,7 +226,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff
         return
       }
       if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
-      const step = event.key === '[' ? below : event.key === ']' ? above : undefined
+      const step = event.key === '[' ? down : event.key === ']' ? up : undefined
       if (step && onOpen) {
         event.preventDefault()
         onOpen(step.key)
@@ -245,7 +253,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, below, above, onOpen])
+  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen])
 
   async function applyFeedback(payload: FeedbackPayload) {
     setFeedback(payload)
@@ -407,13 +415,13 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff
                   setReviewing(false)
                   jump(draft.path)
                 }}
-                next={above && onOpen ? above : null}
+                next={up && onOpen ? up : null}
                 onSubmit={async (event, thenNext) => {
                   await api.submitReview({ key: pr.key, commitId: diff.headSha, event, body: drafts.body, comments: placed })
                   saveDrafts(EMPTY_DRAFTS)
                   toastSuccess(REVIEW_SENT[event](pr.number))
-                  if (thenNext && above && onOpen) {
-                    onOpen(above.key)
+                  if (thenNext && up && onOpen) {
+                    onOpen(up.key)
                     await onReviewed()
                     return
                   }
@@ -426,7 +434,16 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], onOpen, loadDiff
           <CloseButton onClose={close} />
         </div>
       </header>
-      {stack.length > 1 && onOpen ? <StackStrip line={stack} current={pr.key} viewer={viewer} onOpen={onOpen} /> : null}
+      {(stack.length > 1 || below.length > 0) && onOpen ? (
+        <StackStrip
+          line={stack}
+          below={below}
+          current={pr.key}
+          viewer={viewer}
+          pending={(key) => (key === pr.key ? drafts.comments.length : pendingCount(key))}
+          onOpen={onOpen}
+        />
+      ) : null}
       <div className="dv-body">
         {prefs.tree && diff ? <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} /> : null}
         <div className="dv-main" ref={main}>

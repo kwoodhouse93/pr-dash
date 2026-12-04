@@ -1,4 +1,6 @@
+import type { StackNeighbour } from '../../shared/diff.ts'
 import type { PullRequest } from '../../shared/types.ts'
+import { prHref, usePrLinkHost } from '../pr-links.tsx'
 
 export type ReviewMark = 'own' | 'reviewed' | 'changed' | 'unreviewed'
 
@@ -32,22 +34,59 @@ export function shortTitle(title: string): string {
 }
 
 /** The stack the open pull request is in, closest to the trunk first, to move along with [ and ]. */
-export function StackStrip({ line, current, viewer, onOpen }: { line: PullRequest[]; current: string; viewer: string | null; onOpen: (key: string) => void }) {
-  const bottom = line[0]
-  // The branch under the lowest pull request on the lists is itself a pull request nobody here is shown.
-  const gap = bottom && bottom.baseRef !== bottom.defaultBranch ? bottom.baseRef : null
+export function StackStrip({
+  line,
+  below,
+  current,
+  viewer,
+  pending,
+  onOpen,
+}: {
+  line: PullRequest[]
+  /** Pull requests under the stack that are not on the lists, closest to the trunk first. They open on GitHub. */
+  below: StackNeighbour[]
+  current: string
+  viewer: string | null
+  /** Comments written on a pull request and not yet sent. */
+  pending: (key: string) => number
+  onOpen: (key: string) => void
+}) {
+  const host = usePrLinkHost()
+  const bottom = below[0] ?? line[0]
+  const trunk = line[0]?.defaultBranch
+  // What the lowest pull request found sits on, when that is not the trunk and no open pull request was found for it.
+  const gap = bottom && trunk && bottom.baseRef !== trunk ? bottom.baseRef : null
   return (
     <nav className="dv-stack" aria-label="Stack">
       <ol>
         {gap ? (
-          <li className="dv-stack-gap" title={`Based on ${gap}, which is not a pull request on your lists`}>
+          <li className="dv-stack-gap" title={`Based on ${gap}, which has no open pull request`}>
             <span>{gap}</span>
           </li>
         ) : null}
+        {below.map((pr) => (
+          <li key={pr.key}>
+            <a
+              className="dv-stack-pr outside"
+              href={prHref(pr.url, host)}
+              target="_blank"
+              rel="noreferrer"
+              title={`#${pr.number} ${pr.title} by ${pr.author}. Not on your lists, so it opens on GitHub.`}
+            >
+              <span className="dv-stack-mark unreviewed" aria-label="Not on your lists">
+                ↗
+              </span>
+              <span className="dv-stack-number">#{pr.number}</span>
+              <span className="dv-stack-title">{shortTitle(pr.title)}</span>
+              {pr.isDraft ? <span className="dv-stack-draft">Draft</span> : null}
+            </a>
+          </li>
+        ))}
         {line.map((pr) => {
           const state = reviewMark(pr, viewer)
           const mark = MARK[state]
           const here = pr.key === current
+          const unsent = pending(pr.key)
           return (
             <li key={pr.key}>
               <button
@@ -65,6 +104,11 @@ export function StackStrip({ line, current, viewer, onOpen }: { line: PullReques
                 <span className="dv-stack-number">#{pr.number}</span>
                 <span className="dv-stack-title">{shortTitle(pr.title)}</span>
                 {pr.isDraft ? <span className="dv-stack-draft">Draft</span> : null}
+                {unsent > 0 ? (
+                  <span className="dv-stack-pending" title={`${unsent} comment${unsent === 1 ? '' : 's'} not sent yet`}>
+                    {unsent}
+                  </span>
+                ) : null}
               </button>
             </li>
           )

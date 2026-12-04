@@ -217,6 +217,7 @@ export function PrTable({
                     key={review.pr.key}
                     pr={review.pr}
                     stack={review.stack}
+                    below={review.below}
                     switched={review.switched}
                     loadDiff={review.loadDiff}
                     onOpen={review.step}
