@@ -71,6 +71,8 @@ npm run format      # rewrites what lint would complain about, where it can
 
 Formatting and linting are Biome's, set up in `biome.json`. A push to `main` runs all three, and publishes the build the desktop app downloads only when they pass.
 
+Changes to `main` go through a pull request: one approval, every review thread resolved, and the lint, typecheck, test and build checks from `.github/workflows/ci.yml` passing. Pull requests are squash-merged.
+
 `npm run demo` serves the dashboard on invented pull requests at http://127.0.0.1:4400, from `src/demo`. It reads no token and asks GitHub, Linear and the agent providers nothing, so what it shows is safe to publish. `npm run capture` takes a screenshot or a short recording of it; the top of `scripts/capture.ts` has examples. It needs a browser once, from `npx playwright-core install chromium`, and `ffmpeg` for recordings.
 
 - `src/shared` is what the server, the page and the desktop app all use: the types, and the rules for stacks, checks, reviews and the merge queue. Nothing in it touches the network, the database or the page.
