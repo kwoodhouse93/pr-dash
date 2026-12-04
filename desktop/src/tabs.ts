@@ -6,6 +6,7 @@ import { iconState } from '../../src/shared/icon.ts'
 import { queueSummary, type QueueSnapshot, type QueueSummary } from '../../src/shared/queue.ts'
 import { DockIcon, RASTERIZE } from './dock-icon.ts'
 import { themeOf, type Theme, type ThemeId } from '../../src/shared/themes.ts'
+import { activeChristmas, christmasOf } from '../../src/shared/christmas.ts'
 import { animationsOf, type Animations } from '../../src/web/animations.ts'
 import type { Snapshot, Sort } from '../../src/shared/types.ts'
 import {
@@ -170,6 +171,8 @@ export class Tabs {
   private theme: Theme
   /** The dashboard's choice of animations, which the strip and sidebar follow. */
   private animations: Animations = 'system'
+  /** Whether the dashboard's Christmas decorations put a fireplace at the foot of the sidebar. */
+  private fireplace = false
   private overlay = false
   /** Agent runs read in the active tab, kept in their row until another tab is chosen. */
   private held: string[] = []
@@ -499,11 +502,13 @@ export class Tabs {
     )) as [unknown, unknown]
     this.settingsAttention = typeof attention === 'string' ? attention : ''
     if (typeof raw !== 'string') return
-    const { views, sort, theme, animations, t3Origin, t3PairPrompt } = JSON.parse(raw) as {
+    const { views, sort, theme, animations, t3Origin, t3PairPrompt, seasonal, christmas } = JSON.parse(raw) as {
       views?: Record<string, { flat?: unknown } | undefined>
       sort?: Partial<Sort>
       theme?: unknown
       animations?: unknown
+      seasonal?: unknown
+      christmas?: unknown
       t3Origin?: unknown
       t3PairPrompt?: unknown
     }
@@ -516,6 +521,7 @@ export class Tabs {
     }
     this.setTheme(themeOf(theme))
     this.animations = animationsOf(animations)
+    this.fireplace = Boolean(activeChristmas(christmasOf(christmas), seasonal !== false, new Date())?.fireplace)
   }
 
   /** Paints the window behind its pages in the theme's page colour. The strip and sidebar take the theme when it is next published. */
@@ -1212,6 +1218,7 @@ export class Tabs {
       fullscreen: this.win.isFullScreen(),
       theme: this.theme.id,
       animations: this.animations,
+      fireplace: this.fireplace,
     })
   }
 }

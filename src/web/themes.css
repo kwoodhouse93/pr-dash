@@ -111,6 +111,37 @@
   /* The flash of a segment as its pull request merges. */
   --green-flash: color-mix(in oklab, var(--green) 50%, white);
   --green-glow: color-mix(in srgb, var(--green) 80%, transparent);
+
+  /*
+   * Christmas, offered in December. These colours are decoration and say nothing: never use them for a state.
+   * Bulbs and baubles keep their own colours in every theme, the way real ones do.
+   */
+  --xmas-red: #e8453c;
+  --xmas-gold: #f2c14e;
+  --xmas-green: #3fae63;
+  --xmas-blue: #4f95f0;
+  --xmas-purple: #c77ddb;
+  --xmas-warm: #ffe0a3;
+  --xmas-ribbon: #c8312b;
+  --xmas-ribbon-dark: #8f1f1a;
+  --xmas-pine: #3f7d4e;
+  --xmas-bark: #6b4a2b;
+  --xmas-brass: #b9a35f;
+  --xmas-wire: oklch(0.12 0.005 var(--tint-h));
+  --xmas-socket: oklch(0.32 0.01 var(--tint-h));
+  --xmas-wax: #f3e8cf;
+  --xmas-wax-shade: #d6c6a2;
+  --xmas-flame: #ffb347;
+  --xmas-flame-core: #fff4d6;
+  --xmas-glow: rgb(255 170 80 / 0.16);
+  --xmas-brick: #6e3326;
+  --xmas-brick-dark: #4a2119;
+  --xmas-mortar: #2c1c16;
+  --xmas-hearth: #1a100c;
+  --snow: #f4f7fb;
+  --snow-shade: rgb(160 190 230 / 0.6);
+  --xmas-dark: rgb(0 0 0 / 0.55);
+  --xmas-shine: rgb(255 255 255 / 0.65);
 }
 
 /* Greys with no colour in them, and an accent to match. */
@@ -175,4 +206,10 @@
   --shadow-strong: oklch(0.3 0.03 80 / 0.2);
   --scrim: oklch(0.3 0.02 80 / 0.32);
   --sheen: oklch(1 0 0 / 0.7);
+
+  /* White snow would vanish on a light page, so it falls a little blue and grey. */
+  --snow: oklch(0.88 0.035 240);
+  --snow-shade: oklch(0.6 0.05 240 / 0.6);
+  --xmas-wire: oklch(0.45 0.01 var(--tint-h));
+  --xmas-dark: rgb(0 0 0 / 0.3);
 }

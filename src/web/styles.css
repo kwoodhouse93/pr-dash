@@ -2424,3 +2424,160 @@ tr.draft .cobweb { opacity: 0.5; }
   :root:not([data-animations="on"]) :is(*, *::before, *::after) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 :root[data-animations="off"] :is(*, *::before, *::after) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+
+/*
+ * Christmas, offered in December. Decoration only: everything here sits on top of the page, takes no clicks
+ * it does not own, and is gone when the decorations come down. Its colours are the --xmas tokens in themes.css.
+ */
+.top:has(.xmas-lights) { position: relative; z-index: 30; }
+
+/* Fairy lights hanging from the bottom of the header. */
+.xmas-lights { position: absolute; left: 0; right: 0; top: 100%; height: 34px; pointer-events: none; z-index: 2; }
+.xmas-wire { position: absolute; left: 0; top: 0; overflow: visible; }
+.xmas-wire path { fill: none; stroke: var(--xmas-wire); stroke-width: 1.6; }
+.xmas-bulb {
+  position: absolute; width: 8px; height: 13px; margin-left: -4px; transform-origin: 50% -3px;
+  border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%; background: var(--c); opacity: 0.18; filter: saturate(0.35);
+  transition: opacity 250ms, box-shadow 250ms;
+}
+.xmas-bulb::before { content: ""; position: absolute; left: 1.5px; top: -3px; width: 5px; height: 4px; border-radius: 1px; background: var(--xmas-socket); }
+.xmas-bulb[data-lit="true"] { opacity: 1; filter: none; box-shadow: 0 0 5px 1px var(--c), 0 0 16px 4px color-mix(in srgb, var(--c) 45%, transparent); }
+.xmas-bulb[data-flick="true"] { animation: xmas-flick 450ms linear; }
+.xmas-lights[data-phase="burst"] .xmas-bulb { animation: xmas-burst 700ms ease-out; }
+.xmas-lights[data-pattern="twinkle"] .xmas-bulb { animation: xmas-twinkle var(--d) ease-in-out infinite var(--r); }
+.xmas-lights[data-pattern="chase"] .xmas-bulb { animation: xmas-chase 1.6s linear infinite calc(var(--k) * 0.08s - 1.6s); }
+.xmas-lights[data-pattern="alternate"] .xmas-bulb { animation: xmas-alternate 1.3s steps(1) infinite calc(var(--odd) * -0.65s); }
+.xmas-lights[data-pattern="wave"] .xmas-bulb { animation: xmas-wave 4s linear infinite calc(var(--i) * -0.12s); }
+.xmas-lights[data-pattern="glow"] .xmas-bulb { animation: xmas-glow 3.2s ease-in-out infinite; }
+@keyframes xmas-flick { 0% { opacity: 0.2; } 20% { opacity: 1; } 35% { opacity: 0.3; } 55% { opacity: 1; } 70% { opacity: 0.6; } }
+@keyframes xmas-burst {
+  30%, 70% { box-shadow: 0 0 8px 3px var(--c), 0 0 40px 14px color-mix(in srgb, var(--c) 55%, transparent); }
+  50% { box-shadow: 0 0 4px 1px var(--c); }
+}
+@keyframes xmas-twinkle { 50% { opacity: 0.25; } }
+@keyframes xmas-chase { 0%, 18% { opacity: 1; } 30%, 100% { opacity: 0.22; } }
+@keyframes xmas-alternate { 50% { opacity: 0.18; } }
+@keyframes xmas-wave { to { filter: hue-rotate(360deg); } }
+@keyframes xmas-glow { 50% { opacity: 0.35; } }
+/* Plugging in: the page dims, the plug goes in, and a spark runs along the wire. */
+.xmas-dim { position: fixed; inset: 0; z-index: -1; background: var(--xmas-dark); animation: xmas-dim-in 450ms ease-out; transition: opacity 600ms; }
+.xmas-dim[data-shown="false"] { opacity: 0; }
+@keyframes xmas-dim-in { from { opacity: 0; } }
+.xmas-socket { position: absolute; left: 4px; top: -8px; width: 10px; height: 14px; border-radius: 2px; background: var(--xmas-socket); border: 1px solid var(--line-strong); }
+.xmas-plug { position: absolute; left: -26px; top: -5px; width: 14px; height: 8px; border-radius: 2px; background: var(--line-hover); transition: left 350ms cubic-bezier(0.5, 1.8, 0.6, 1); }
+.xmas-plug[data-in="true"] { left: 2px; }
+.xmas-spark {
+  position: absolute; width: 10px; height: 10px; margin: -3px 0 0 -5px; border-radius: 50%;
+  background: var(--xmas-flame-core); box-shadow: 0 0 10px 4px var(--xmas-gold);
+}
+
+/* The button that puts the decorations up: a small present that catches the light now and then. */
+.xmas-gift-tool { overflow: hidden; }
+.xmas-gift-tool svg { width: 18px; height: 18px; }
+.xmas-gift-tool .box, .xmas-gift-tool .lid { fill: var(--chip-strong); stroke: var(--muted); stroke-width: 1.1; }
+.xmas-gift-tool .ribbon, .xmas-gift-tool .bow { fill: none; stroke: var(--xmas-red); stroke-width: 1.4; stroke-linejoin: round; }
+.xmas-gift-tool:hover svg { animation: xmas-jiggle 500ms ease-in-out; }
+.xmas-glint {
+  position: absolute; inset: -40% auto -40% -60%; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--xmas-gold) 45%, transparent), transparent);
+  animation: xmas-glint 6s ease-in-out infinite 1.5s;
+}
+@keyframes xmas-glint { 0%, 80% { transform: translateX(0) rotate(12deg); } 95%, 100% { transform: translateX(450%) rotate(12deg); } }
+@keyframes xmas-jiggle { 25% { transform: rotate(-9deg); } 50% { transform: rotate(7deg); } 75% { transform: rotate(-4deg); } }
+
+/* Sleeps to Christmas, by the tabs. */
+.xmas-countdown {
+  display: inline-flex; align-items: center; gap: 6px; margin-right: auto; padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--xmas-gold) 40%, transparent); border-radius: 999px;
+  color: var(--xmas-gold); font-size: 13px; white-space: nowrap;
+}
+.xmas-countdown svg { width: 11px; height: 11px; fill: currentColor; }
+
+/* Gift-wrapped merge buttons: a ribbon down one side and a bow that pops off when pressed. */
+:root[data-xmas-gifts] .primary.merge {
+  position: relative; padding-left: 24px;
+  background: linear-gradient(90deg, transparent 9px, var(--xmas-ribbon) 9px 14px, transparent 14px) no-repeat, var(--accent);
+}
+:root[data-xmas-gifts] .primary.merge::after {
+  content: ""; position: absolute; left: -1px; top: -10px; width: 24px; height: 13px; pointer-events: none;
+  background: linear-gradient(180deg, var(--xmas-red), var(--xmas-ribbon-dark));
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 13'><path d='M12 8.5C8.2 1.8 1.6 1 1.6 5.6s6.6 3.7 10.4 2.9zm0 0c3.8-6.7 10.4-7.5 10.4-2.9S15.8 9.3 12 8.5z'/><circle cx='12' cy='8.6' r='2.6'/></svg>") center / contain no-repeat;
+}
+:root[data-xmas-gifts] .primary.merge.unwrapped { background: var(--accent); transition: background 300ms; }
+:root[data-xmas-gifts] .primary.merge.unwrapped::after { animation: xmas-bow-off 600ms ease-in forwards; }
+@keyframes xmas-bow-off {
+  30% { transform: translateY(-14px) rotate(-20deg) scale(1.1); }
+  100% { transform: translate(40px, -60px) rotate(220deg); opacity: 0; }
+}
+
+/* Merge trees in the day's tally. */
+.xmas-trees { display: inline-flex; align-items: flex-end; gap: 1px; height: 20px; }
+.xmas-tree { width: 16px; height: 19px; transform: scale(var(--grow)); transform-origin: 50% 100%; transition: transform 400ms var(--ease); overflow: visible; }
+.xmas-tree .pine { fill: var(--xmas-pine); }
+.xmas-tree .trunk { fill: var(--xmas-bark); }
+.xmas-tree .bauble { transform-box: fill-box; transform-origin: center; animation: xmas-pop 450ms cubic-bezier(0.3, 1.8, 0.5, 1) both; }
+.xmas-tree .star { fill: var(--faint); transition: fill 400ms, filter 400ms; }
+.xmas-tree .star[data-lit="true"] { fill: var(--xmas-gold); filter: drop-shadow(0 0 3px var(--xmas-gold)); }
+@keyframes xmas-pop { from { transform: scale(0); } }
+
+/* Agent candles in the day's tally, with a warm glow behind them once one is lit. */
+.xmas-candles { position: relative; display: inline-flex; align-items: flex-end; gap: 4px; height: 20px; padding: 0 2px; }
+.xmas-candles[data-glow="true"]::before {
+  content: ""; position: absolute; inset: -14px -16px -6px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 55%, var(--xmas-glow), transparent 70%); animation: xmas-warmth 2.3s ease-in-out infinite alternate;
+}
+.xmas-candle { position: relative; width: 5px; border-radius: 1.5px 1.5px 1px 1px; background: linear-gradient(90deg, var(--xmas-wax-shade), var(--xmas-wax) 45%, var(--xmas-wax-shade)); }
+.xmas-candle::after { content: ""; position: absolute; left: 2px; top: -3px; width: 1px; height: 3px; background: var(--xmas-mortar); }
+.xmas-flame {
+  position: absolute; left: -2px; bottom: calc(100% + 2px); width: 9px; height: 13px; transform-origin: 50% 100%;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: radial-gradient(ellipse at 50% 75%, var(--xmas-flame-core) 0 18%, var(--xmas-gold) 35%, var(--xmas-flame) 70%, transparent 72%);
+  filter: drop-shadow(0 0 5px var(--xmas-flame)); animation: xmas-flicker 1.7s ease-in-out infinite alternate;
+}
+@keyframes xmas-flicker {
+  25% { transform: scale(0.94, 1.06) skewX(3deg); }
+  50% { transform: scale(1.04, 0.95) skewX(-2deg); }
+  75% { transform: scale(0.97, 1.08) skewX(2deg); }
+  100% { transform: scale(1.02, 0.97) skewX(-3deg); }
+}
+@keyframes xmas-warmth { from { opacity: 0.7; } }
+
+/* Baubles hanging from a project's heading, swinging a little. */
+.xmas-hook { position: relative; align-self: stretch; width: 72px; margin: -12px 14px 0 0; }
+.xmas-bauble { position: absolute; top: 0; width: 2px; transform-origin: 50% 0; pointer-events: none; animation: xmas-swing var(--swing) ease-in-out infinite alternate; }
+.xmas-bauble::before { content: ""; position: absolute; left: 0; top: 0; width: 1px; height: var(--len); background: var(--faint); }
+.xmas-bauble b {
+  position: absolute; left: -8px; top: var(--len); width: 17px; height: 17px; border-radius: 50%; pointer-events: auto; cursor: pointer;
+  background: radial-gradient(circle at 34% 30%, var(--xmas-shine) 0 2px, var(--c) 5px, color-mix(in srgb, var(--c) 55%, var(--xmas-hearth)) 100%);
+}
+.xmas-bauble b::before { content: ""; position: absolute; left: 5px; top: -4px; width: 7px; height: 5px; border-radius: 1px; background: var(--xmas-brass); }
+@keyframes xmas-swing { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+
+/* Snow, and the merge sleigh with its glitter. */
+.xmas-snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 60; }
+.xmas-sleigh { position: fixed; left: 0; top: 0; width: 240px; z-index: 9998; pointer-events: none; will-change: transform; }
+.xmas-sleigh-art { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--xmas-gold) 55%, transparent)); }
+.xmas-sleigh-art .xmas-body, .xmas-sleigh-art .xmas-tail { fill: var(--xmas-gold); stroke: var(--xmas-gold); stroke-width: 1; stroke-linecap: round; }
+.xmas-sleigh-art .xmas-antler, .xmas-sleigh-art .xmas-leg { fill: none; stroke: var(--xmas-gold); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.xmas-sleigh-art .xmas-nose { fill: var(--xmas-red); filter: drop-shadow(0 0 4px var(--xmas-red)); animation: xmas-nose 600ms ease-in-out infinite alternate; }
+.xmas-sleigh-art .xmas-deer-bob { animation: xmas-bob 520ms ease-in-out infinite alternate; }
+.xmas-sleigh-art .xmas-deer + .xmas-deer .xmas-deer-bob { animation-delay: -260ms; }
+.xmas-sleigh-art .xmas-rein { fill: none; stroke: var(--xmas-brass); stroke-width: 1; }
+.xmas-sleigh-art .xmas-sleigh-shell { fill: var(--xmas-red); stroke: var(--xmas-ribbon-dark); stroke-width: 1; }
+.xmas-sleigh-art .xmas-sleigh-trim { stroke: var(--xmas-gold); stroke-width: 1.6; stroke-dasharray: 2 3; }
+.xmas-sleigh-art .xmas-runner { fill: none; stroke: var(--xmas-gold); stroke-width: 2.4; stroke-linecap: round; }
+.xmas-sleigh-art .xmas-present { fill: var(--xmas-green); }
+.xmas-sleigh-art .xmas-present.b { fill: var(--xmas-blue); }
+.xmas-sleigh-art .xmas-present-ribbon { stroke: var(--xmas-gold); stroke-width: 1.4; }
+.xmas-sleigh-art .xmas-sleigh-body { animation: xmas-bob 700ms ease-in-out infinite alternate -200ms; }
+@keyframes xmas-bob { from { transform: translateY(-1.5px); } to { transform: translateY(1.5px); } }
+@keyframes xmas-nose { to { opacity: 0.6; } }
+.xmas-glitter {
+  position: fixed; z-index: 9998; pointer-events: none; background: var(--xmas-gold);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.xmas-glitter.white { background: var(--snow); }
+
+/* Settings: the trimmings wrap as a set of chips. */
+.xmas-setting .segmented { flex-wrap: wrap; justify-content: flex-end; }
+.xmas-extras { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 460px; }

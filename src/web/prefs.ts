@@ -1,5 +1,6 @@
 import { DEFAULT_FILTERS, DEFAULT_SORT, isListName, type CiLevel, type Filters, type ListName, type Sort, type SortKey } from '../shared/types.ts'
 import { DEFAULT_THEME, themeOf, type ThemeId } from '../shared/themes.ts'
+import { christmasOf, type Christmas } from '../shared/christmas.ts'
 import { animationsOf, type Animations } from './animations.ts'
 import type { PrLinkHost } from './pr-links.tsx'
 import type { ActivityView } from './activity.tsx'
@@ -34,6 +35,10 @@ export type Preferences = {
   sounds: boolean
   /** Whether the page animates: as the system's motion setting asks, or always, or never. */
   animations: Animations
+  /** Whether decorations are offered for the time of year. */
+  seasonal: boolean
+  /** The Christmas decorations, or null if they have never been put up in this browser. */
+  christmas: Christmas | null
   /** Whether a pull request's menu offers to merge it without its required approval. */
   mergeUnapproved: boolean
   /** The T3 Code this browser is paired with, so its threads open in a tab. Null hands them off to the T3 Code app. */
@@ -64,6 +69,8 @@ export function loadPreferences(): Preferences {
       theme: themeOf(raw.theme).id,
       sounds: raw.sounds !== false,
       animations: animationsOf(raw.animations),
+      seasonal: raw.seasonal !== false,
+      christmas: christmasOf(raw.christmas),
       mergeUnapproved: raw.mergeUnapproved === true,
       t3PairPrompt: raw.t3PairPrompt !== false,
       t3Origin: typeof raw.t3Origin === 'string' && /^https?:\/\//.test(raw.t3Origin) ? raw.t3Origin : null,
@@ -93,6 +100,8 @@ function fresh(): Preferences {
     theme: DEFAULT_THEME,
     sounds: true,
     animations: 'system',
+    seasonal: true,
+    christmas: null,
     mergeUnapproved: false,
     t3Origin: null,
     t3PairPrompt: true,

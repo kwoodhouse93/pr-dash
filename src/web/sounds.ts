@@ -124,6 +124,7 @@ const CHIMES: Record<Chime, [sound: Sound, rate: number, at: number][]> = {
 /** Plays the sound for a notice. Nobody pressed anything, so this is the only sound that plays unprompted. */
 export function chime(kind: Chime) {
   if (!enabled) return
+  if (kind === 'landed' && sleighbellMerges) return sleighbells()
   for (const [sound, playbackRate, at] of CHIMES[kind]) {
     // One recording throughout, so the notes differ only by the pitch asked for.
     window.setTimeout(() => press(sound, { volume: VOLUME, playbackRate, sampleIndex: 0 }), at)
@@ -131,6 +132,109 @@ export function chime(kind: Chime) {
 }
 
 let audio: AudioContext | null = null
+
+/** The page's audio, made the first time a sound is synthesised. Null where the page may not make sound. */
+function context(): AudioContext | null {
+  if (typeof window.AudioContext !== 'function') return null
+  try {
+    audio ??= new window.AudioContext()
+    return audio
+  } catch {
+    return null
+  }
+}
+
+let sleighbellMerges = false
+
+/** Whether a merge landing jingles sleighbells instead of its usual chord. Christmas decorations choose. */
+export function setSleighbellMerges(on: boolean) {
+  sleighbellMerges = on
+}
+
+/** One strike of something small and metal or glass: a few partials that ring and die away. */
+function strike(at: number, partials: [hz: number, gain: number, seconds: number][]) {
+  const ctx = context()
+  if (!ctx) return
+  const start = ctx.currentTime + at
+  for (const [hz, level, seconds] of partials) {
+    const tone = ctx.createOscillator()
+    const gain = ctx.createGain()
+    tone.frequency.value = hz
+    gain.gain.setValueAtTime(0.0001, start)
+    gain.gain.linearRampToValueAtTime(level * VOLUME, start + 0.003)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds)
+    tone.connect(gain).connect(ctx.destination)
+    tone.start(start)
+    tone.stop(start + seconds + 0.05)
+  }
+}
+
+/** A short hiss of noise above `hz`, for the rattle in a bell or the snap of a plug. */
+function hiss(at: number, hz: number, level: number, seconds: number) {
+  const ctx = context()
+  if (!ctx) return
+  const start = ctx.currentTime + at
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate)
+  const noise = buffer.getChannelData(0)
+  for (let index = 0; index < noise.length; index++) noise[index] = (Math.random() * 2 - 1) * (1 - index / noise.length) ** 3
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'highpass'
+  filter.frequency.value = hz
+  const gain = ctx.createGain()
+  gain.gain.value = level * VOLUME
+  source.connect(filter).connect(gain).connect(ctx.destination)
+  source.start(start)
+}
+
+/** A shake of a strap of sleighbells: each shake is a handful of little bells hit close together. */
+export function sleighbells() {
+  if (!enabled) return
+  const shakes = [0, 0.13, 0.26, 0.39, 0.47, 0.55, 0.7]
+  shakes.forEach((at, shake) => {
+    const level = shake === shakes.length - 1 ? 0.55 : 0.35 + 0.1 * (shake % 2)
+    for (let bell = 0; bell < 6; bell++) {
+      const when = at + Math.random() * 0.035
+      const hz = 2600 + Math.random() * 3400
+      strike(when, [
+        [hz, level * 0.22, 0.09 + Math.random() * 0.08],
+        [hz * 1.48, level * 0.12, 0.06],
+        [hz * 2.21, level * 0.07, 0.04],
+      ])
+    }
+    hiss(at, 6000, level * 0.5, 0.07)
+  })
+}
+
+/** A glass bauble knocked with a finger. */
+export function tink() {
+  if (!enabled) return
+  const hz = 1900 + Math.random() * 700
+  strike(0, [
+    [hz, 0.16, 0.7],
+    [hz * 2.73, 0.06, 0.35],
+    [hz * 5.1, 0.025, 0.15],
+  ])
+}
+
+/** A plug pushed into its socket. */
+export function plugIn() {
+  if (enabled) hiss(0, 1200, 0.9, 0.03)
+}
+
+/** Lights coming on: four rising bell notes. */
+export function lightsOn() {
+  if (!enabled) return
+  const notes = [1047, 1319, 1568, 2093]
+  notes.forEach((hz, index) => {
+    strike(index * 0.11, [
+      [hz, 0.2, 1.1],
+      [hz * 2.76, 0.07, 0.5],
+      [hz * 5.4, 0.03, 0.25],
+    ])
+  })
+}
 
 /**
  * The rush of a task flying to the agents, for as long as the flight takes. There is no recording of one,

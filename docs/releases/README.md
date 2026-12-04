@@ -2,6 +2,22 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 4 December 2026
+
+### Christmas decorations
+
+Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace burns at the foot of the sidebar when there is room. None of it changes what anything does.
+
+![Plugging in the fairy lights](media/2026-12-04/christmas-lights-on.gif)
+
+![The dashboard with its decorations up](media/2026-12-04/christmas.png)
+
+Once they are up, Settings > Appearance lists them: the lights' pattern and colours, how much snow, and each trimming on its own. Sounds follow Button sounds. The decorations come down by themselves after December. Turn Seasonal themes off to take them down and stop the present appearing.
+
+![The Christmas choices in Appearance](media/2026-12-04/christmas-settings.png)
+
+![The fireplace in the desktop sidebar](media/2026-12-04/christmas-fireplace.png)
+
 ## 3 December 2026
 
 ### Agents in Activity

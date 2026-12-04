@@ -77,6 +77,9 @@ export function SettingsPage({
   onSounds = () => {},
   animations = 'system',
   onAnimations = () => {},
+  seasonal = true,
+  onSeasonal = () => {},
+  christmas = null,
   mergeUnapproved = false,
   onMergeUnapproved = () => {},
 }: {
@@ -117,6 +120,11 @@ export function SettingsPage({
   onSounds?: (on: boolean) => void
   animations?: Animations
   onAnimations?: (choice: Animations) => void
+  /** Whether decorations are offered for the time of year. */
+  seasonal?: boolean
+  onSeasonal?: (on: boolean) => void
+  /** The Christmas choices, shown once the decorations have been put up this year. */
+  christmas?: ReactNode
   /** Whether a pull request's menu offers to merge it without its required approval. */
   mergeUnapproved?: boolean
   onMergeUnapproved?: (on: boolean) => void
@@ -438,6 +446,18 @@ export function SettingsPage({
                 </button>
               </div>
             </div>
+            <div className="panel-row setting">
+              <h3>Seasonal themes</h3>
+              <div className="segmented" role="group" aria-label="Seasonal themes">
+                <button type="button" aria-pressed={seasonal} onClick={() => onSeasonal(true)}>
+                  On
+                </button>
+                <button type="button" aria-pressed={!seasonal} onClick={() => onSeasonal(false)}>
+                  Off
+                </button>
+              </div>
+            </div>
+            {christmas}
           </section>
         ) : null}
         {shown === 'sync' ? (

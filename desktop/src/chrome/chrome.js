@@ -352,6 +352,7 @@ function render() {
     $('grouping').textContent = state.grouping
     const nodes = state.nodes.map(treeNode)
     $('nodes').replaceChildren(...(nodes.length ? nodes : [el('div', 'empty', 'No tabs open. A link on the dashboard opens here.')]))
+    placeFireplace()
   } else {
     $('tabs').replaceChildren(...state.tabs.map(stripTab))
   }
@@ -405,6 +406,23 @@ window.shell.onFlight(async (job) => {
   }
   render()
 })
+
+/** How tall the fireplace is, with room above it. */
+const FIREPLACE_ROOM = 150
+
+/** The Christmas fireplace sits at the foot of the sidebar, only where the tabs and agents leave it room. */
+function placeFireplace() {
+  const fireplace = $('fireplace')
+  const body = document.querySelector('.side-body')
+  if (!state.fireplace) {
+    fireplace.hidden = true
+    return
+  }
+  const content = [...body.children].reduce((height, child) => height + child.offsetHeight, 0)
+  const room = body.clientHeight + (fireplace.hidden ? 0 : fireplace.offsetHeight)
+  fireplace.hidden = content + FIREPLACE_ROOM > room
+}
+window.addEventListener('resize', () => state?.sidebar && placeFireplace())
 
 window.shell.onState((next) => {
   const wasOpen = menuOpen

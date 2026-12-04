@@ -2,6 +2,7 @@ import { Toaster, toast } from 'sonner'
 import type { PersonalBest } from '../shared/activity.ts'
 import type { MergeEntry } from '../shared/queue.ts'
 import { confetti, confettiShower } from './confetti.ts'
+import { flySleigh } from './sleigh.ts'
 import { chime, type Chime } from './sounds.ts'
 
 const BRIEF = 4000
@@ -177,6 +178,7 @@ export function toastLanded(landed: { number: number; title: string }[], today: 
   const only = landed.length === 1 ? landed[0]! : null
   chime('landed')
   confetti()
+  flySleigh()
   toast.success(only ? `Landed #${only.number}` : `Landed ${landed.length} pull requests`, {
     duration: READABLE,
     icon: (

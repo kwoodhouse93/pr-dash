@@ -7,6 +7,7 @@ import { isLinearIdentifier, IssueControls } from '../issue-controls.tsx'
 import { COLUMNS, mergeLineOf, useTable } from './context.tsx'
 import { BlockRows } from './rows.tsx'
 import { Icon } from '../icons.tsx'
+import { Baubles } from '../christmas.tsx'
 
 export function SectionBand({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
   const { collapsed, onToggleSection: onToggle } = useTable()
@@ -35,7 +36,17 @@ export function ProjectRows({ project }: { project: ProjectGroup }) {
     <>
       <tr className="project depth-1" data-flip={project.id}>
         <td colSpan={COLUMNS}>
-          <SectionHead open={open} label={project.title} onToggle={() => shared.onToggleSection(project.id)} action={<GroupToggle id={project.id} />}>
+          <SectionHead
+            open={open}
+            label={project.title}
+            onToggle={() => shared.onToggleSection(project.id)}
+            action={
+              <>
+                <Baubles seed={project.id} />
+                <GroupToggle id={project.id} />
+              </>
+            }
+          >
             <SectionTitle open={open} onToggle={() => shared.onToggleSection(project.id)}>
               {project.title}
             </SectionTitle>

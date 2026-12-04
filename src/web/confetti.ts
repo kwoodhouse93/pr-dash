@@ -6,6 +6,30 @@ const TOKENS = ['green', 'amber', 'yellow', 'blue', 'purple', 'text']
 const PIECES = 90
 const LIFE_MS = 1800
 
+let snowflakes = false
+
+/** Whether confetti is thrown as snowflakes. Christmas decorations choose. */
+export function setSnowflakeConfetti(on: boolean) {
+  snowflakes = on
+}
+
+/** A six-armed snowflake, each arm with a pair of little branches. */
+function snowflake(ctx: CanvasRenderingContext2D, size: number) {
+  ctx.lineWidth = 1.4
+  ctx.lineCap = 'round'
+  for (let arm = 0; arm < 6; arm++) {
+    ctx.rotate(Math.PI / 3)
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.lineTo(0, size)
+    ctx.moveTo(0, size * 0.55)
+    ctx.lineTo(size * 0.28, size * 0.8)
+    ctx.moveTo(0, size * 0.55)
+    ctx.lineTo(-size * 0.28, size * 0.8)
+    ctx.stroke()
+  }
+}
+
 /**
  * Throws a handful of confetti up from the bottom right, where notices appear. It is drawn over the page
  * without taking clicks, and is left out under reduced motion and while the tab is hidden.
@@ -13,7 +37,7 @@ const LIFE_MS = 1800
 export function confetti() {
   if (reducedMotion() || document.hidden) return
   // A canvas cannot read a token, so the colours are taken as the page draws them.
-  const colors = TOKENS.map(themeColor)
+  const colors = snowflakes ? ['snow', 'snow', 'xmas-gold'].map(themeColor) : TOKENS.map(themeColor)
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -62,9 +86,14 @@ export function confetti() {
       ctx!.save()
       ctx!.translate(piece.x, piece.y)
       ctx!.rotate(piece.spin)
-      ctx!.fillStyle = piece.color
-      // Narrowing with the spin makes a flat piece look as if it tumbles.
-      ctx!.fillRect(-piece.size / 2, (-piece.size / 2) * Math.cos(piece.spin * 2), piece.size, piece.size * 0.6)
+      if (snowflakes) {
+        ctx!.strokeStyle = piece.color
+        snowflake(ctx!, piece.size * 0.7)
+      } else {
+        ctx!.fillStyle = piece.color
+        // Narrowing with the spin makes a flat piece look as if it tumbles.
+        ctx!.fillRect(-piece.size / 2, (-piece.size / 2) * Math.cos(piece.spin * 2), piece.size, piece.size * 0.6)
+      }
       ctx!.restore()
     }
     requestAnimationFrame(frame)

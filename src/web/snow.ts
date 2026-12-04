@@ -1,0 +1,317 @@
+/**
+ * Snow for the Christmas decorations: it drifts down over the page, settles on the merge column's buttons and
+ * along the bottom of the window, and falls off a button when it is pressed. It is one canvas over everything
+ * that takes no clicks, and it reads where the buttons are without changing them.
+ */
+
+import type { SnowAmount } from '../shared/christmas.ts'
+import { reducedMotion } from './animations.ts'
+import { themeColor } from './theme.ts'
+
+/** What snow settles on. */
+const PERCHES = 'td.merge button'
+/** Flakes on a window of 1440 by 900. A smaller window has fewer. */
+const FLAKES: Record<SnowAmount, number> = { flurry: 45, snowfall: 120, blizzard: 280 }
+/** A pile is kept in columns this many pixels wide. */
+const COLUMN = 3
+/** How high snow builds on a button, and along the bottom of the window. */
+const PILE_MOST = 5
+const GROUND_MOST = 9
+
+type Flake = { x: number; y: number; r: number; fall: number; sway: number; alpha: number }
+type Bit = { x: number; y: number; vx: number; vy: number; r: number }
+
+let canvas: HTMLCanvasElement | null = null
+let ctx: CanvasRenderingContext2D | null = null
+let width = 0
+let height = 0
+let flakes: Flake[] = []
+let bits: Bit[] = []
+let ground: number[] = []
+let wanted = 0
+let frame = 0
+let last = 0
+let colors = { snow: '#fff', shade: 'transparent' }
+let pointer = { x: -1e4, y: -1e4 }
+/** Snow on each button, by column. Kept on the element, so it goes when the button does. */
+const piles = new WeakMap<Element, Float32Array>()
+let perches: Element[] = []
+let perchesAt = 0
+
+/** Starts the snow, or changes how much falls. */
+export function startSnow(amount: SnowAmount) {
+  if (reducedMotion()) return stopSnow()
+  if (!canvas) mount()
+  colors = { snow: themeColor('snow'), shade: themeColor('snow-shade') }
+  wanted = Math.round(FLAKES[amount] * Math.min(1.4, (width * height) / (1440 * 900)))
+  while (flakes.length < wanted) flakes.push(flake(false))
+  flakes.length = wanted
+  if (!frame) frame = requestAnimationFrame(tick)
+}
+
+export function stopSnow() {
+  cancelAnimationFrame(frame)
+  frame = 0
+  canvas?.remove()
+  canvas = null
+  ctx = null
+  flakes = []
+  bits = []
+  ground = []
+  window.removeEventListener('resize', resize)
+  window.removeEventListener('pointermove', follow, true)
+  window.removeEventListener('pointerdown', shake, true)
+  document.removeEventListener('visibilitychange', wake)
+}
+
+function mount() {
+  canvas = document.createElement('canvas')
+  canvas.className = 'xmas-snow'
+  canvas.setAttribute('aria-hidden', 'true')
+  document.body.append(canvas)
+  ctx = canvas.getContext('2d')
+  resize()
+  window.addEventListener('resize', resize)
+  window.addEventListener('pointermove', follow, true)
+  window.addEventListener('pointerdown', shake, true)
+  document.addEventListener('visibilitychange', wake)
+}
+
+function resize() {
+  if (!canvas || !ctx) return
+  const scale = window.devicePixelRatio || 1
+  width = window.innerWidth
+  height = window.innerHeight
+  canvas.width = width * scale
+  canvas.height = height * scale
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  const columns = Math.ceil(width / COLUMN)
+  ground = Array.from({ length: columns }, (_, index) => ground[index] ?? 0)
+}
+
+function follow(event: PointerEvent) {
+  pointer = { x: event.clientX, y: event.clientY }
+}
+
+/** A pressed button shrugs off its snow. */
+function shake(event: PointerEvent) {
+  const button = event.target instanceof Element ? event.target.closest(PERCHES) : null
+  if (button) knockOff(button)
+}
+
+/** Nothing falls in a hidden tab, and it picks up again where it was. */
+function wake() {
+  if (document.hidden) {
+    cancelAnimationFrame(frame)
+    frame = 0
+  } else if (!frame && canvas) {
+    last = 0
+    frame = requestAnimationFrame(tick)
+  }
+}
+
+function flake(fromTop: boolean): Flake {
+  return {
+    x: Math.random() * width,
+    y: fromTop ? -10 - Math.random() * 60 : Math.random() * height,
+    r: 0.8 + Math.random() * 2,
+    fall: 0.35 + Math.random() * 0.75,
+    sway: Math.random() * Math.PI * 2,
+    alpha: 0.35 + Math.random() * 0.6,
+  }
+}
+
+/** Where a button's top is and how its corners round off, as it is drawn right now. */
+type Perch = { element: Element; left: number; top: number; right: number; radius: number; pile: Float32Array }
+
+function visiblePerches(now: number): Perch[] {
+  // The buttons are looked up a few times a second. Where they are is read every frame, so snow moves with them.
+  if (now - perchesAt > 300) {
+    perches = [...document.querySelectorAll(PERCHES)]
+    perchesAt = now
+  }
+  const shown: Perch[] = []
+  for (const element of perches) {
+    const box = element.getBoundingClientRect()
+    if (box.width === 0 || box.bottom < 0 || box.top > height) continue
+    const columns = Math.max(2, Math.round(box.width / COLUMN))
+    let pile = piles.get(element)
+    if (!pile || pile.length !== columns) {
+      pile = new Float32Array(columns)
+      piles.set(element, pile)
+    }
+    const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0
+    shown.push({ element, left: box.left, top: box.top, right: box.right, radius, pile })
+  }
+  return shown
+}
+
+/** How far the button's top edge has dropped `x` pixels in from its side, where the corner rounds off. */
+function cornerDrop(perch: Perch, x: number): number {
+  const fromSide = Math.min(x - perch.left, perch.right - x)
+  if (fromSide >= perch.radius) return 0
+  const inward = perch.radius - Math.max(0, fromSide)
+  return perch.radius - Math.sqrt(Math.max(0, perch.radius ** 2 - inward ** 2))
+}
+
+/** The most snow a column holds: less towards the ends, so a pile slopes off the corners. */
+function columnMost(pile: Float32Array, index: number): number {
+  const fromEnd = Math.min(index, pile.length - 1 - index) + 1
+  return PILE_MOST * Math.min(1, fromEnd / 5)
+}
+
+function settle(pile: Float32Array, index: number, amount: number) {
+  for (const [offset, share] of [
+    [0, 0.9],
+    [-1, 0.5],
+    [1, 0.5],
+    [-2, 0.2],
+    [2, 0.2],
+  ] as const) {
+    const at = index + offset
+    if (at >= 0 && at < pile.length) pile[at] = Math.min(columnMost(pile, at), pile[at]! + amount * share)
+  }
+}
+
+function settleOnGround(x: number, amount: number) {
+  const index = Math.floor(x / COLUMN)
+  for (const [offset, share] of [
+    [0, 0.5],
+    [-1, 0.25],
+    [1, 0.25],
+  ] as const) {
+    const at = index + offset
+    if (at >= 0 && at < ground.length) ground[at] = Math.min(GROUND_MOST * (0.75 + 0.25 * Math.sin(at * 0.21)), ground[at]! + amount * share)
+  }
+}
+
+function knockOff(element: Element) {
+  const pile = piles.get(element)
+  if (!pile) return
+  const box = element.getBoundingClientRect()
+  const middle = box.left + box.width / 2
+  pile.forEach((depth, index) => {
+    const x = box.left + index * COLUMN + COLUMN / 2
+    for (let lump = 0; lump < Math.ceil(depth / 1.5); lump++) {
+      bits.push({
+        x,
+        y: box.top - Math.random() * depth,
+        vx: ((x - middle) / box.width) * 3 + (Math.random() - 0.5) * 1.2,
+        vy: -1 - Math.random() * 2.2,
+        r: 0.8 + Math.random() * 1.2,
+      })
+    }
+  })
+  pile.fill(0)
+}
+
+function tick(now: number) {
+  if (!ctx || !canvas) return
+  frame = requestAnimationFrame(tick)
+  // Paced by the clock, so it falls at the same speed on any display.
+  const step = last ? Math.min(3, (now - last) / 16.7) : 1
+  last = now
+  const shown = visiblePerches(now)
+  ctx.clearRect(0, 0, width, height)
+  ctx.fillStyle = colors.snow
+
+  for (const f of flakes) {
+    const before = f.y
+    f.y += f.fall * step
+    f.sway += 0.02 * step
+    f.x += (Math.sin(f.sway) * 0.45 + 0.08) * step
+    // The pointer brushes flakes aside.
+    const dx = f.x - pointer.x
+    const dy = f.y - pointer.y
+    const distance = Math.hypot(dx, dy)
+    if (distance < 60) {
+      const push = (1 - distance / 60) * 2.2
+      f.x += (dx / (distance + 1)) * push
+      f.y += (dy / (distance + 1)) * push * 0.4
+    }
+    let landed = false
+    for (const perch of shown) {
+      if (f.x < perch.left || f.x > perch.right) continue
+      const index = Math.min(perch.pile.length - 1, Math.floor((f.x - perch.left) / COLUMN))
+      const surface = perch.top + cornerDrop(perch, f.x) - perch.pile[index]!
+      // Only a flake coming down from above lands, not one drifting in from the side.
+      if (f.y >= surface && before <= perch.top + 3) {
+        settle(perch.pile, index, f.r * 1.2)
+        landed = true
+        break
+      }
+    }
+    const column = Math.floor(f.x / COLUMN)
+    if (!landed && column >= 0 && column < ground.length && f.y >= height - ground[column]!) {
+      settleOnGround(f.x, f.r)
+      landed = true
+    }
+    if (f.x > width + 5) f.x = -5
+    if (landed || f.y > height + 5) Object.assign(f, flake(true))
+    ctx.globalAlpha = f.alpha
+    ctx.beginPath()
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+
+  ctx.shadowColor = colors.shade
+  ctx.shadowBlur = 3
+  for (const perch of shown) drawPile(perch)
+  drawGround()
+  ctx.shadowBlur = 0
+
+  for (let index = bits.length - 1; index >= 0; index--) {
+    const bit = bits[index]!
+    bit.vy += 0.22 * step
+    bit.x += bit.vx * step
+    bit.y += bit.vy * step
+    const column = Math.floor(bit.x / COLUMN)
+    if (column >= 0 && column < ground.length && bit.y >= height - ground[column]!) {
+      settleOnGround(bit.x, bit.r * 0.5)
+      bits.splice(index, 1)
+      continue
+    }
+    if (bit.y > height + 10) {
+      bits.splice(index, 1)
+      continue
+    }
+    ctx.beginPath()
+    ctx.arc(bit.x, bit.y, bit.r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
+/** A pile drawn along the button's top edge, sitting on it and following its corners down. */
+function drawPile(perch: Perch) {
+  const { pile } = perch
+  if (!pile.some((depth) => depth > 0.3)) return
+  const at = (index: number) => Math.min(perch.right, perch.left + index * COLUMN + COLUMN / 2)
+  // Drawn a pixel into the button, so no gap shows between the snow and the edge it sits on.
+  const base = (x: number) => perch.top + cornerDrop(perch, x) + 1
+  ctx!.beginPath()
+  ctx!.moveTo(perch.left, base(perch.left) + perch.radius * 0.3)
+  for (let index = 0; index < pile.length; index++) {
+    const x = at(index)
+    ctx!.lineTo(x, base(x) - pile[index]!)
+  }
+  ctx!.lineTo(perch.right, base(perch.right) + perch.radius * 0.3)
+  for (let index = pile.length - 1; index >= 0; index--) {
+    const x = at(index)
+    ctx!.lineTo(x, base(x))
+  }
+  ctx!.closePath()
+  ctx!.fill()
+}
+
+function drawGround() {
+  if (!ground.some((depth) => depth > 0.3)) return
+  ctx!.beginPath()
+  ctx!.moveTo(0, height)
+  ground.forEach((depth, index) => {
+    ctx!.lineTo(index * COLUMN + COLUMN / 2, height - depth)
+  })
+  ctx!.lineTo(width, height)
+  ctx!.closePath()
+  ctx!.fill()
+}
