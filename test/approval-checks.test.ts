@@ -148,6 +148,13 @@ describe('bypassing an approval check', () => {
     expect(reviewBypassBlock([ruleset('always', [REVIEW])], [])).toMatch(/nothing to bypass/)
   })
 
+  it('does not need to bypass a ruleset whose approval check passed', () => {
+    const probation = { ...ruleset('never', ['Probation']), name: 'probation' }
+    // Probation passed, so only Engineering review is waiting.
+    expect(reviewBypassBlock([ruleset('always', [REVIEW]), probation], [REVIEW])).toBeNull()
+    expect(reviewBypassBlock([ruleset('always', [REVIEW]), probation], [REVIEW, 'Probation'])).toMatch(/not allowed to bypass the ruleset "probation"/)
+  })
+
   it('does not need to bypass a separate CI ruleset', () => {
     expect(reviewBypassBlock([ruleset('always', [REVIEW]), ruleset('never', ['lint', 'test'])], [REVIEW])).toBeNull()
   })
