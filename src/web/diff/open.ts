@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PullDiff, StackNeighbour } from '../../shared/diff.ts'
+import { buildStacks, reviewLine, stackOf } from '../../shared/stacks.ts'
+import type { PullRequest } from '../../shared/types.ts'
+import { api } from '../api.ts'
+
+type ReviewPage = {
+  pr: PullRequest | undefined
+  /** The stack to move along, closest to the trunk first; empty when the pull request stands alone. */
+  stack: PullRequest[]
+  /** Open pull requests the stack sits on that are not on the lists, closest to the trunk first. */
+  below: StackNeighbour[]
+  switched: boolean
+  open: (key: string) => void
+  step: (key: string) => void
+  close: () => void
+  loadDiff: (pr: PullRequest) => Promise<PullDiff>
+}
+
+/**
+ * Which pull request the review page shows, and the stack it sits in. Changes are kept while the page is open, by
+ * when the pull request last changed, so stepping back and forth along a stack reads each one once.
+ */
+export function useReviewPage(prByKey: Map<string, PullRequest>): ReviewPage {
+  const [shown, setShown] = useState<{ key: string; switched: boolean } | null>(null)
+  const diffs = useRef(new Map<string, Promise<PullDiff>>())
+  const pr = shown ? prByKey.get(shown.key) : undefined
+  const stacks = useMemo(() => buildStacks([...prByKey.values()]), [prByKey])
+  const stack = useMemo(() => {
+    if (!pr) return []
+    const found = stackOf(stacks, pr.key)
+    return found ? reviewLine(found, pr.key) : []
+  }, [stacks, pr])
+
+  // Looked up once for each stack while the page is open, as moving along a stack keeps the same bottom.
+  const bottom = stack[0]
+  const gapKey = bottom && bottom.baseRef !== bottom.defaultBranch ? bottom.key : null
+  const [below, setBelow] = useState<{ key: string; prs: StackNeighbour[] } | null>(null)
+  useEffect(() => {
+    if (!gapKey || below?.key === gapKey) return
+    let cancel = false
+    api
+      .stackBelow(gapKey)
+      .then(({ below: prs }) => {
+        if (!cancel) setBelow({ key: gapKey, prs })
+      })
+      .catch(() => {
+        // The strip still names the branch the stack sits on.
+      })
+    return () => {
+      cancel = true
+    }
+  }, [gapKey, below?.key])
+
+  const loadDiff = useCallback((item: PullRequest) => {
+    const key = `${item.key}@${item.updatedAt}`
+    let read = diffs.current.get(key)
+    if (!read) {
+      read = api.pullDiff(item.key)
+      read.catch(() => diffs.current.delete(key))
+      diffs.current.set(key, read)
+    }
+    return read
+  }, [])
+
+  return {
+    pr,
+    stack,
+    below: below && below.key === gapKey ? below.prs : [],
+    switched: shown?.switched ?? false,
+    open: useCallback((key: string) => setShown({ key, switched: false }), []),
+    step: useCallback((key: string) => setShown({ key, switched: true }), []),
+    close: useCallback(() => {
+      diffs.current.clear()
+      setBelow(null)
+      setShown(null)
+    }, []),
+    loadDiff,
+  }
+}

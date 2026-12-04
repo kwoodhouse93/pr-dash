@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PROMPT_LIMIT, type AgentRequest } from '../shared/agents.ts'
 import {
@@ -208,15 +208,7 @@ function shownThreads(sections: Loaded[], filter: FeedbackFocus, viewer: string 
 }
 
 function FeedbackDrawer({ mode, focus, targets, onClose }: { mode: ListName; focus: FeedbackFocus; targets: FeedbackTarget[]; onClose: () => void }) {
-  const { viewer, onCounts } = useContext(FeedbackContext)
-  const [sections, setSections] = useState<Loaded[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [openNotes, setOpenNotes] = useState<Set<string>>(new Set())
-  const [filter, setFilter] = useState(focus)
-  const [shown, setShown] = useState<Record<string, string[]>>({})
-  const filterNow = useRef(filter)
   const scrimPress = useRef(false)
-  const key = targets.map((target) => target.key).join('\n')
   const [closing, close] = useClosing(onClose, 170)
 
   useEffect(() => {
@@ -231,54 +223,6 @@ function FeedbackDrawer({ mode, focus, targets, onClose }: { mode: ListName; foc
     return () => window.removeEventListener('keydown', onKey)
   }, [close])
 
-  useEffect(() => {
-    let cancel = false
-    setSections(null)
-    setError(null)
-    if (targets.length === 0) {
-      setSections([])
-      return
-    }
-    Promise.all(targets.map((target) => api.pullFeedback(target.key).then((payload) => ({ target, payload }))))
-      .then((loaded) => {
-        if (cancel) return
-        const next = loaded.map(({ target, payload }) => loadedFrom(target, payload))
-        for (const item of loaded) onCounts(item.target.key, item.payload.counts)
-        setSections(next)
-        setShown(shownThreads(next, filterNow.current, viewer))
-        if (viewer) {
-          const ids = next.flatMap((section) => {
-            const id = unansweredId(section.detail, viewer, section.local)
-            return id ? [id] : []
-          })
-          if (ids.length > 0) setOpenNotes(new Set(ids))
-        }
-      })
-      .catch((caught) => {
-        if (!cancel) setError(caught instanceof Error ? caught.message : 'Could not load feedback')
-      })
-    return () => {
-      cancel = true
-    }
-  }, [key, viewer, onCounts, targets])
-
-  function apply(targetKey: string, payload: FeedbackPayload) {
-    onCounts(targetKey, payload.counts)
-    setSections((current) => current?.map((section) => (section.target.key === targetKey ? loadedFrom(section.target, payload) : section)) ?? current)
-  }
-
-  function choose(next: FeedbackFocus) {
-    filterNow.current = next
-    setFilter(next)
-    if (sections) setShown(shownThreads(sections, next, viewer))
-  }
-
-  const live = sections?.map((section) => section.target) ?? targets
-  const visible = sections?.flatMap((section) => {
-    const threadIds = shown[section.target.key] ?? []
-    const notes = (filter === 'all' || filter === 'comments') && section.detail.notes.length > 0
-    return threadIds.length > 0 || notes ? [{ section, threadIds, notes }] : []
-  })
   const single = targets.length === 1 ? targets[0] : null
   const host = usePrLinkHost()
   return createPortal(
@@ -311,61 +255,172 @@ function FeedbackDrawer({ mode, focus, targets, onClose }: { mode: ListName; foc
           </div>
           <CloseButton onClose={close} />
         </header>
-        <div className="feedback-filters" role="group" aria-label="Show">
-          {FILTERS[mode].map((item) => (
-            <button key={item} type="button" aria-pressed={filter === item} onClick={() => choose(item)}>
-              {item === 'all' ? null : <FocusIcon focus={item} />}
-              {FOCUS_TITLE[item]}
-              {item === 'all' ? null : <span className="filter-count">{sum(live, FILTER_COUNT[item])}</span>}
-            </button>
-          ))}
-        </div>
-        <div className="drawer-body">
-          {error ? <p className="launch-error">{error}</p> : null}
-          {sections === null && !error ? <p className="faint">Loading feedback…</p> : null}
-          {visible && visible.length === 0 ? <p className="faint">{filter === 'all' ? 'No feedback yet.' : `Nothing under ${FOCUS_TITLE[filter]}.`}</p> : null}
-          {visible?.map(({ section, threadIds, notes }) => (
-            <section key={section.target.key} className="feedback-section">
-              {targets.length > 1 ? (
-                <h3>
-                  <a className="external" href={prHref(section.target.url, host)} target="_blank" rel="noreferrer">
-                    #{section.target.number} {section.target.title}
-                  </a>
-                </h3>
-              ) : null}
-              {notes && threadIds.length > 0 ? <p className="eyebrow">Conversation</p> : null}
-              {notes ? (
-                <NoteList
-                  detail={section.detail}
-                  local={section.local}
-                  onLocal={(itemId, resolved) =>
-                    api.setLocallyResolved(section.target.key, itemId, resolved).then((payload) => apply(section.target.key, payload))
-                  }
-                  openNotes={openNotes}
-                  onOpen={(id) => setOpenNotes((current) => new Set([...current, id]))}
-                  onReply={(noteId, body) => api.replyToNote(section.target.key, noteId, body).then((payload) => apply(section.target.key, payload))}
-                />
-              ) : null}
-              {notes && threadIds.length > 0 ? <p className="eyebrow">Review threads</p> : null}
-              {threadIds.length > 0 ? <FixAllThreads prKey={section.target.key} detail={section.detail} /> : null}
-              {threadIds.length > 0 ? (
-                <ThreadList
-                  prKey={section.target.key}
-                  detail={section.detail}
-                  threadIds={threadIds}
-                  prUrl={section.target.url}
-                  onReply={(threadId, body) => api.replyToThread(section.target.key, threadId, body).then((payload) => apply(section.target.key, payload))}
-                  onResolve={(threadId, resolved) =>
-                    api.setThreadResolved(section.target.key, threadId, resolved).then((payload) => apply(section.target.key, payload))
-                  }
-                />
-              ) : null}
-            </section>
-          ))}
-        </div>
+        <FeedbackList mode={mode} focus={focus} targets={targets} />
       </aside>
     </div>,
     document.body,
+  )
+}
+
+/**
+ * Feedback held by whoever shows the list, such as the review page, which keeps one pull request's threads for
+ * its diff too. Without it the list loads each target's feedback itself.
+ */
+export type FeedbackSource = { payload: FeedbackPayload | null; apply: (payload: FeedbackPayload) => void }
+
+/** How to show a thread's lines on the page the list is on, or null when they are not there. */
+export type ThreadLocator = (thread: FeedbackThread) => (() => void) | null
+
+/** The filters and the threads and comments under them, for one or more pull requests. */
+export function FeedbackList({
+  mode,
+  focus,
+  targets,
+  source,
+  locate,
+}: {
+  mode: ListName
+  focus: FeedbackFocus
+  targets: FeedbackTarget[]
+  source?: FeedbackSource
+  locate?: ThreadLocator
+}) {
+  const { viewer, onCounts } = useContext(FeedbackContext)
+  const [fetched, setFetched] = useState<Loaded[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [openNotes, setOpenNotes] = useState<Set<string>>(new Set())
+  const [filter, setFilter] = useState(focus)
+  const [shown, setShown] = useState<Record<string, string[]>>({})
+  const filterNow = useRef(filter)
+  const settled = useRef(false)
+  const key = targets.map((target) => target.key).join('\n')
+  const held = source !== undefined
+  const heldPayload = source?.payload ?? null
+  const first = targets[0]
+  const sections = useMemo(() => {
+    if (!held) return fetched
+    return heldPayload && first ? [loadedFrom(first, heldPayload)] : null
+  }, [held, fetched, heldPayload, first])
+
+  // Which threads show, and which unanswered comment is open, is settled once, when the feedback first arrives.
+  const settle = useCallback(
+    (next: Loaded[]) => {
+      settled.current = true
+      setShown(shownThreads(next, filterNow.current, viewer))
+      if (!viewer) return
+      const ids = next.flatMap((section) => {
+        const id = unansweredId(section.detail, viewer, section.local)
+        return id ? [id] : []
+      })
+      if (ids.length > 0) setOpenNotes(new Set(ids))
+    },
+    [viewer],
+  )
+
+  useEffect(() => {
+    if (held && sections && !settled.current) settle(sections)
+  }, [held, sections, settle])
+
+  useEffect(() => {
+    if (held) return
+    let cancel = false
+    setFetched(null)
+    setError(null)
+    if (targets.length === 0) {
+      setFetched([])
+      return
+    }
+    Promise.all(targets.map((target) => api.pullFeedback(target.key).then((payload) => ({ target, payload }))))
+      .then((loaded) => {
+        if (cancel) return
+        const next = loaded.map(({ target, payload }) => loadedFrom(target, payload))
+        for (const item of loaded) onCounts(item.target.key, item.payload.counts)
+        setFetched(next)
+        settle(next)
+      })
+      .catch((caught) => {
+        if (!cancel) setError(caught instanceof Error ? caught.message : 'Could not load feedback')
+      })
+    return () => {
+      cancel = true
+    }
+  }, [held, key, onCounts, targets, settle])
+
+  function apply(targetKey: string, payload: FeedbackPayload) {
+    if (source) return source.apply(payload)
+    onCounts(targetKey, payload.counts)
+    setFetched((current) => current?.map((section) => (section.target.key === targetKey ? loadedFrom(section.target, payload) : section)) ?? current)
+  }
+
+  function choose(next: FeedbackFocus) {
+    filterNow.current = next
+    setFilter(next)
+    if (sections) setShown(shownThreads(sections, next, viewer))
+  }
+
+  const live = sections?.map((section) => section.target) ?? targets
+  const visible = sections?.flatMap((section) => {
+    const threadIds = shown[section.target.key] ?? []
+    const notes = (filter === 'all' || filter === 'comments') && section.detail.notes.length > 0
+    return threadIds.length > 0 || notes ? [{ section, threadIds, notes }] : []
+  })
+  const host = usePrLinkHost()
+  return (
+    <>
+      <div className="feedback-filters" role="group" aria-label="Show">
+        {FILTERS[mode].map((item) => (
+          <button key={item} type="button" aria-pressed={filter === item} onClick={() => choose(item)}>
+            {item === 'all' ? null : <FocusIcon focus={item} />}
+            {FOCUS_TITLE[item]}
+            {item === 'all' ? null : <span className="filter-count">{sum(live, FILTER_COUNT[item])}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="drawer-body">
+        {error ? <p className="launch-error">{error}</p> : null}
+        {sections === null && !error ? <p className="faint">Loading feedback…</p> : null}
+        {visible && visible.length === 0 ? <p className="faint">{filter === 'all' ? 'No feedback yet.' : `Nothing under ${FOCUS_TITLE[filter]}.`}</p> : null}
+        {visible?.map(({ section, threadIds, notes }) => (
+          <section key={section.target.key} className="feedback-section">
+            {targets.length > 1 ? (
+              <h3>
+                <a className="external" href={prHref(section.target.url, host)} target="_blank" rel="noreferrer">
+                  #{section.target.number} {section.target.title}
+                </a>
+              </h3>
+            ) : null}
+            {notes && threadIds.length > 0 ? <p className="eyebrow">Conversation</p> : null}
+            {notes ? (
+              <NoteList
+                detail={section.detail}
+                local={section.local}
+                onLocal={(itemId, resolved) =>
+                  api.setLocallyResolved(section.target.key, itemId, resolved).then((payload) => apply(section.target.key, payload))
+                }
+                openNotes={openNotes}
+                onOpen={(id) => setOpenNotes((current) => new Set([...current, id]))}
+                onReply={(noteId, body) => api.replyToNote(section.target.key, noteId, body).then((payload) => apply(section.target.key, payload))}
+              />
+            ) : null}
+            {notes && threadIds.length > 0 ? <p className="eyebrow">Review threads</p> : null}
+            {threadIds.length > 0 ? <FixAllThreads prKey={section.target.key} detail={section.detail} /> : null}
+            {threadIds.length > 0 ? (
+              <ThreadList
+                prKey={section.target.key}
+                detail={section.detail}
+                threadIds={threadIds}
+                prUrl={section.target.url}
+                onReply={(threadId, body) => api.replyToThread(section.target.key, threadId, body).then((payload) => apply(section.target.key, payload))}
+                onResolve={(threadId, resolved) =>
+                  api.setThreadResolved(section.target.key, threadId, resolved).then((payload) => apply(section.target.key, payload))
+                }
+                locate={locate}
+              />
+            ) : null}
+          </section>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -389,6 +444,7 @@ function ThreadList({
   prUrl,
   onReply,
   onResolve,
+  locate,
 }: {
   prKey: string
   detail: FeedbackDetail
@@ -396,6 +452,7 @@ function ThreadList({
   prUrl: string
   onReply: (threadId: string, body: string) => Promise<void>
   onResolve: (threadId: string, resolved: boolean) => Promise<void>
+  locate?: ThreadLocator
 }) {
   const threads = threadIds.flatMap((id) => {
     const thread = detail.threads.find((item) => item.id === id)
@@ -414,7 +471,15 @@ function ThreadList({
         </p>
       ) : null}
       {threads.map((thread) => (
-        <ThreadCard key={thread.id} prKey={prKey} thread={thread} prUrl={prUrl} onReply={onReply} onResolve={onResolve} />
+        <ThreadCard
+          key={thread.id}
+          prKey={prKey}
+          thread={thread}
+          prUrl={prUrl}
+          onReply={onReply}
+          onResolve={onResolve}
+          onShow={locate?.(thread) ?? undefined}
+        />
       ))}
     </>
   )
@@ -427,6 +492,7 @@ export function ThreadCard({
   onReply,
   onResolve,
   compact = false,
+  onShow,
 }: {
   prKey: string
   thread: FeedbackThread
@@ -435,6 +501,8 @@ export function ThreadCard({
   onResolve: (threadId: string, resolved: boolean) => Promise<void>
   /** Among lines of code: the reply box is one line until it is used. */
   compact?: boolean
+  /** Shows the thread's lines on this page, when they are on it. The location then goes there rather than to GitHub. */
+  onShow?: () => void
 }) {
   const [open, setOpen] = useState(!thread.isResolved)
   const [pending, setPending] = useState<'reply' | 'resolve' | null>(null)
@@ -458,21 +526,32 @@ export function ThreadCard({
     }
   }
   return (
-    <article className={open ? 'thread-card' : 'thread-card collapsed'}>
+    <article className={open ? 'thread-card' : 'thread-card collapsed'} data-thread={thread.id}>
       <div
         className="thread-file"
         onClick={(event) => {
           const target = event.target
-          if (target instanceof Element && target.closest('a')) return
+          if (target instanceof Element && target.closest('a, .thread-show')) return
           setOpen((value) => !value)
         }}
       >
         <button type="button" className="thread-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`}>
           <Icon name="fold" />
         </button>
-        <a className="file-link external" href={href} target="_blank" rel="noreferrer" title={`Open this diff on ${hostName}`}>
-          {label}
-        </a>
+        {onShow ? (
+          <>
+            <button type="button" className="file-link thread-show" title="Show these lines in the diff" onClick={onShow}>
+              {label}
+            </button>
+            <a className="external thread-away" href={href} target="_blank" rel="noreferrer" title={`Open this diff on ${hostName}`}>
+              {hostName}
+            </a>
+          </>
+        ) : (
+          <a className="file-link external" href={href} target="_blank" rel="noreferrer" title={`Open this diff on ${hostName}`}>
+            {label}
+          </a>
+        )}
         {thread.isOutdated ? <span className="pill">Outdated</span> : null}
         {thread.isResolved ? <span className="pill">Resolved{thread.resolvedBy ? ` by ${thread.resolvedBy}` : ''}</span> : null}
         {open ? null : (

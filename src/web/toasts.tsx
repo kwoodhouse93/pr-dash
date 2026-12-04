@@ -172,6 +172,17 @@ export function toastSuccess(message: string) {
   toast.success(message, { duration: BRIEF })
 }
 
+/** Review comments left unsent when the review page closed. They are kept in this browser, so this only reminds. */
+export function toastUnsent(unsent: { number: number; count: number }[]) {
+  const total = unsent.reduce((sum, item) => sum + item.count, 0)
+  if (total === 0) return
+  notice('info', `${total} review comment${total === 1 ? '' : 's'} not sent yet`, {
+    id: 'review-unsent',
+    lines: [`On ${unsent.map((item) => `#${item.number}`).join(', ')}. They are kept until you send them from Finish review.`],
+    duration: 6000,
+  })
+}
+
 /** Merges that just landed: the pull request, or how many, then the day's count so far. */
 export function toastLanded(landed: { number: number; title: string }[], today: number) {
   if (landed.length === 0) return

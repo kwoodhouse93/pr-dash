@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FeedbackPayload } from '../src/shared/feedback.ts'
 import { api } from '../src/web/api.ts'
+import { firstToReview, shortTitle } from '../src/web/diff/stack-strip.tsx'
 import { DiffView } from '../src/web/diff/view.tsx'
 import { FeedbackProvider } from '../src/web/feedback.tsx'
 import { MenuProvider } from '../src/web/menus.tsx'
@@ -51,6 +52,7 @@ describe('review page', () => {
     vi.mocked(api.pullFeedback).mockResolvedValue(feedback)
     vi.mocked(api.pullDiff).mockResolvedValue({
       headSha: SHA,
+      description: 'Swaps **old** for new.',
       filesTruncated: false,
       files: [
         { path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -1,2 +1,2 @@\n keep\n-old\n+new' },
@@ -65,7 +67,7 @@ describe('review page', () => {
     document.body.innerHTML = ''
   })
 
-  async function render(viewer: string) {
+  async function render(viewer: string, extra: Partial<ComponentProps<typeof DiffView>> = {}) {
     const container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -73,7 +75,7 @@ describe('review page', () => {
       root?.render(
         <MenuProvider>
           <FeedbackProvider viewer={viewer} onCounts={() => {}}>
-            <DiffView pr={pullRequest(7, { author: 'grace' })} onClose={() => {}} onReviewed={reviewed} />
+            <DiffView pr={pullRequest(7, { author: 'grace' })} onClose={() => {}} onReviewed={reviewed} {...extra} />
           </FeedbackProvider>
         </MenuProvider>,
       )
@@ -93,6 +95,12 @@ describe('review page', () => {
     })
   }
 
+  async function key(target: Element | Window, name: string) {
+    await act(async () => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+    })
+  }
+
   function button(name: string): HTMLButtonElement | undefined {
     return [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === name)
   }
@@ -104,6 +112,26 @@ describe('review page', () => {
     const signs = [...document.querySelectorAll('.dv-table.unified .dv-sign')].map((cell) => cell.textContent)
     expect(signs).toEqual(['', '−', '+'])
     expect(document.querySelector('[aria-label="logo.png"]')?.textContent).toContain('binary or the diff is too large')
+  })
+
+  it('opens a pull request you have not reviewed on its description, and one you have on its comments', async () => {
+    await render('ada')
+    const about = document.querySelector('#dv-panel-about') as HTMLElement
+    expect(about.hidden).toBe(false)
+    expect(about.querySelector('.md strong')?.textContent).toBe('old')
+    expect(about.textContent).toContain('grace')
+
+    act(() => root?.unmount())
+    localStorage.clear()
+    vi.mocked(api.pullDiff).mockResolvedValue({ headSha: SHA, description: '  ', filesTruncated: false, files: [] })
+    await render('ada', { pr: pullRequest(7, { author: 'grace', viewerReviewedAt: '2026-12-01T00:00:00Z' }) })
+    expect(document.querySelector('aside[aria-label="Pull request"]')).toBeNull()
+
+    await click(document.querySelector('[aria-label="Show the description"]'))
+    expect(document.querySelector('#dv-panel-about')?.textContent).toContain('No description.')
+    await key(window, 'c')
+    expect((document.querySelector('#dv-panel-about') as HTMLElement).hidden).toBe(true)
+    expect((document.querySelector('#dv-panel-comments') as HTMLElement).hidden).toBe(false)
   })
 
   it('sets removed lines beside the lines that replaced them', async () => {
@@ -123,6 +151,7 @@ describe('review page', () => {
     vi.mocked(api.fileText).mockResolvedValue({ text: `${lines.join('\n')}\n` })
     vi.mocked(api.pullDiff).mockResolvedValue({
       headSha: SHA,
+      description: '',
       filesTruncated: false,
       files: [
         { path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -30,2 +30,2 @@\n line 30\n-old\n+line 31' },
@@ -195,7 +224,244 @@ describe('review page', () => {
       comments: [expect.objectContaining({ path: 'src/cart.ts', side: 'LEFT', line: 2, startLine: null, body: 'Why drop this?' })],
     })
     expect(reviewed).toHaveBeenCalled()
-    expect(localStorage.length).toBe(0)
+    expect(localStorage.getItem('pr-dash:review-draft:initech/frontend#7')).toBeNull()
+  })
+
+  it('opens Finish review with R and picks the event with the next key, typing anything after it', async () => {
+    await render('ada')
+    const chosen = () => document.querySelector<HTMLInputElement>('input[name="review-event"]:checked')?.value
+    const summary = () => document.querySelector('textarea[aria-label="Review summary"]') as HTMLTextAreaElement
+
+    await key(window, 'r')
+    expect(chosen()).toBe('COMMENT')
+    await key(summary(), 'n')
+    expect(chosen()).toBe('REQUEST_CHANGES')
+    await key(summary(), 'a')
+    expect(chosen()).toBe('REQUEST_CHANGES')
+
+    await key(window, 'Escape')
+    await click(document.querySelector('.dv-review-toggle'))
+    await key(summary(), 'a')
+    expect(chosen()).toBe('COMMENT')
+  })
+
+  it('hides and shows the file tree with F', async () => {
+    await render('ada')
+    expect(document.querySelector('.dv-side')).not.toBeNull()
+    await key(window, 'f')
+    expect(document.querySelector('.dv-side')).toBeNull()
+    await key(window, 'f')
+    expect(document.querySelector('.dv-side')).not.toBeNull()
+  })
+
+  describe('side panels', () => {
+    const withThread: FeedbackPayload = {
+      ...feedback,
+      counts: { ...feedback.counts, threadCount: 1, unresolvedCount: 1 },
+      detail: {
+        ...feedback.detail,
+        threads: [
+          {
+            id: 't1',
+            isResolved: false,
+            isOutdated: false,
+            resolvedBy: null,
+            path: 'src/cart.ts',
+            line: 2,
+            startLine: null,
+            url: null,
+            diffHunk: null,
+            commentsTruncated: false,
+            comments: [
+              {
+                id: 'c1',
+                author: { __typename: 'User', login: 'grace', avatarUrl: null },
+                createdAt: '2026-12-01T12:00:00Z',
+                body: 'Is new right here?',
+                url: null,
+                diffHunk: null,
+              },
+            ],
+          },
+        ],
+      },
+    }
+
+    function prefs(): Record<string, unknown> {
+      return JSON.parse(localStorage.getItem('pr-dash:diff-prefs') ?? '{}')
+    }
+
+    // Reviewed already, so the page does not open on the description by itself.
+    const seen = { pr: pullRequest(7, { author: 'grace', viewerReviewedAt: '2026-12-01T00:00:00Z' }) }
+
+    it('opens the comments beside the diff from the bar or C, loaded once with the diff, and remembers it', async () => {
+      vi.mocked(api.pullFeedback).mockClear().mockResolvedValue(withThread)
+      await render('ada', seen)
+      const panel = () => document.querySelector('aside[aria-label="Pull request"]')
+      const toggle = document.querySelector('[aria-label="Show comments"]')
+      expect(toggle?.textContent).toBe('1')
+      expect(panel()).toBeNull()
+
+      await click(toggle)
+      expect(panel()?.textContent).toContain('Is new right here?')
+      expect(document.querySelector('.drawer-back')).toBeNull()
+      expect(api.pullFeedback).toHaveBeenCalledTimes(1)
+      expect(prefs().talk).toBe(true)
+
+      vi.useFakeTimers()
+      try {
+        await key(window, 'c')
+        await act(async () => {
+          vi.runAllTimers()
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(panel()).toBeNull()
+      expect(prefs().talk).toBe(false)
+    })
+
+    it('takes you from a thread in the comments to its lines in the diff', async () => {
+      vi.mocked(api.pullFeedback).mockResolvedValue(withThread)
+      localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'unified', tree: true, talk: true }))
+      await render('ada', seen)
+      const inDiff = document.querySelector('.dv-main [data-thread="t1"]') as HTMLElement
+      const scrolled = vi.fn()
+      inDiff.scrollIntoView = scrolled
+
+      const show = document.querySelector('#dv-panel-comments .thread-show')
+      expect(show?.textContent).toBe('src/cart.ts:2')
+      await click(show)
+      await act(async () => {
+        await new Promise((done) => requestAnimationFrame(done))
+      })
+      expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
+      expect(document.querySelector('.dv-tree-file.active')?.textContent).toContain('cart.ts')
+    })
+
+    it('resizes the file tree and the comments with the arrow keys, within limits, and resets on double click', async () => {
+      localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'unified', tree: true, talk: true, treeWidth: 9000, talkWidth: 400 }))
+      await render('ada', seen)
+      const tree = document.querySelector('[aria-label="Resize the file tree"]')
+      const talk = document.querySelector('[aria-label="Resize the side panel"]')
+      expect(tree?.getAttribute('aria-valuenow')).toBe('520')
+
+      await key(tree!, 'ArrowLeft')
+      expect(prefs().treeWidth).toBe(504)
+      expect((document.querySelector('.dv-side') as HTMLElement).style.width).toBe('504px')
+
+      // The comments sit on the right, so the handle on their left edge widens them as it moves left.
+      await key(talk!, 'ArrowLeft')
+      expect(prefs().talkWidth).toBe(416)
+
+      await act(async () => {
+        tree?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      })
+      expect(prefs().treeWidth).toBe(272)
+    })
+  })
+
+  describe('in a stack', () => {
+    const stack = [
+      pullRequest(6, { author: 'grace', headRef: 'six', viewerReviewedAt: '2026-12-01T10:00:00Z', committedAt: '2026-12-01T09:00:00Z' }),
+      pullRequest(7, { author: 'grace', baseRef: 'six', headRef: 'seven' }),
+      pullRequest(8, { author: 'grace', baseRef: 'seven', headRef: 'eight', viewerReviewedAt: '2026-12-01T10:00:00Z', committedAt: '2026-12-02T09:00:00Z' }),
+    ]
+
+    it('shows where the pull request sits and how far each one is reviewed', async () => {
+      await render('ada', { stack, onOpen: vi.fn() })
+      const steps = [...document.querySelectorAll('.dv-stack-pr')].map((step) => [
+        step.querySelector('.dv-stack-number')?.textContent,
+        step.querySelector('.dv-stack-mark')?.getAttribute('aria-label'),
+        step.getAttribute('aria-current'),
+      ])
+      expect(steps).toEqual([
+        ['#6', 'Reviewed', null],
+        ['#7', 'Not reviewed', 'page'],
+        ['#8', 'Pushed to since your review', null],
+      ])
+    })
+
+    it('counts comments not yet sent on each pull request, and reminds of them on closing', async () => {
+      localStorage.setItem(
+        'pr-dash:review-draft:initech/frontend#8',
+        JSON.stringify({ headSha: SHA, body: '', comments: [{ id: 'x', path: 'a.ts', side: 'RIGHT', line: 1, startLine: null, body: 'Later' }] }),
+      )
+      await render('ada', { stack, onOpen: vi.fn() })
+      const counts = [...document.querySelectorAll('.dv-stack-pr')].map((step) => step.querySelector('.dv-stack-pending')?.textContent ?? null)
+      expect(counts).toEqual([null, null, '1'])
+    })
+
+    it('lists pull requests under the stack that are not on the lists, as links to GitHub', async () => {
+      const below = [
+        {
+          key: 'initech/frontend#5',
+          number: 5,
+          title: 'feat(core): five',
+          url: 'https://github.com/initech/frontend/pull/5',
+          author: 'grace',
+          isDraft: false,
+          baseRef: 'main',
+          headRef: 'five',
+        },
+      ]
+      const onTop = stack.map((pr, at) => (at === 0 ? { ...pr, baseRef: 'five' } : pr))
+      await render('ada', { stack: onTop, below, onOpen: vi.fn() })
+      const outside = document.querySelector<HTMLAnchorElement>('a.dv-stack-pr.outside')
+      expect(outside?.href).toBe('https://github.com/initech/frontend/pull/5')
+      expect(outside?.textContent).toContain('five')
+      expect(document.querySelector('.dv-stack-gap')).toBeNull()
+    })
+
+    it('gives each pull request its CI, reviews, threads and size, and colours it as the list does', async () => {
+      const broken = stack.map((pr, at) => (at === 2 ? { ...pr, ci: 'red' as const, unresolvedCount: 3, changesRequested: true } : pr))
+      await render('ada', { stack: broken, onOpen: vi.fn() })
+      const top = document.querySelectorAll('.dv-stack-pr')[2]
+      expect(top?.classList.contains('seg-broken')).toBe(true)
+      expect([...(top?.querySelectorAll('.dv-fact') ?? [])].map((fact) => fact.textContent)).toEqual(['CI', 'Changes requested', '3', '+1−0'])
+      expect(top?.querySelector('.dv-fact')?.classList.contains('ci-red')).toBe(true)
+    })
+
+    it('moves down and up the stack with [ and ]', async () => {
+      const onOpen = vi.fn()
+      await render('ada', { stack, onOpen })
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '[' }))
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: ']' }))
+      })
+      expect(onOpen.mock.calls).toEqual([['initech/frontend#6'], ['initech/frontend#8']])
+    })
+
+    it('opens the pull request stacked above once a review is sent', async () => {
+      const onOpen = vi.fn()
+      await render('ada', { stack, onOpen })
+      await click(document.querySelector('.dv-review-toggle'))
+      await click(document.querySelector('input[value="APPROVE"]'))
+      await click(button('Submit and open #8'))
+      expect(api.submitReview).toHaveBeenCalledWith(expect.objectContaining({ key: 'initech/frontend#7', event: 'APPROVE' }))
+      expect(onOpen).toHaveBeenCalledWith('initech/frontend#8')
+      expect(reviewed).toHaveBeenCalled()
+    })
+
+    it.each([
+      { title: "feat(transfer): a sale's carry estimate", want: "a sale's carry estimate" },
+      { title: 'fix!: stop double charging', want: 'stop double charging' },
+      { title: 'Show the prorated amount', want: 'Show the prorated amount' },
+    ])('shortens "$title" for the strip', ({ title, want }) => {
+      expect(shortTitle(title)).toBe(want)
+    })
+
+    it('starts a stack review at the lowest pull request still waiting on you', () => {
+      expect(firstToReview(stack, 'ada')?.number).toBe(7)
+      const done = stack.map((pr) => ({ ...pr, viewerReviewedAt: '2026-12-03T00:00:00Z', committedAt: '2026-12-01T00:00:00Z' }))
+      expect(firstToReview(done, 'ada')?.number).toBe(6)
+      expect(firstToReview(stack, 'grace')?.number).toBe(6)
+    })
+
+    it('shows no stack for a pull request on its own', async () => {
+      await render('ada', { stack: [], onOpen: vi.fn() })
+      expect(document.querySelector('.dv-stack')).toBeNull()
+    })
   })
 
   it('keeps drafts written on an earlier commit out of the review', async () => {

@@ -5,6 +5,7 @@ import { SEGMENT_LABEL, segmentState, type SegmentState } from '../../shared/seg
 import { downstackKeys, type Parents } from '../../shared/stacks.ts'
 import type { LinearIssue, PullRequest } from '../../shared/types.ts'
 import { blockRails, type Bucket, type StackBlock } from '../../shared/view.ts'
+import { firstToReview } from '../diff/stack-strip.tsx'
 import { Feedback, feedbackTarget, useViewer } from '../feedback.tsx'
 import { isLinearIdentifier, IssueControls } from '../issue-controls.tsx'
 import { usePrHref } from '../pr-links.tsx'
@@ -264,7 +265,7 @@ function SummaryRow({
   tone: 'a' | 'b' | null
   hideIssue?: string
 }) {
-  const { mode, prByKey, showRepo, queueByKey, onToggle } = useTable()
+  const { mode, prByKey, showRepo, queueByKey, onToggle, onOpenDiff } = useTable()
   const holds = useHolds()
   const summary = block.summary
   const summaryHref = usePrHref(summary.url)
@@ -331,7 +332,18 @@ function SummaryRow({
           <RepoIcon repo={summary.repo} label />
         </td>
       ) : null}
-      <Size additions={summary.additions} deletions={summary.deletions} files={summary.changedFiles} />
+      <Size
+        additions={summary.additions}
+        deletions={summary.deletions}
+        files={summary.changedFiles}
+        onOpen={() => {
+          const start = firstToReview(
+            segments.map((segment) => segment.pr),
+            viewer,
+          )
+          if (start) onOpenDiff(start.key)
+        }}
+      />
       <Age id={`age:${block.id}`} readyAt={summary.readyAt} createdAt={summary.createdAt} />
       <When iso={summary.updatedAt} />
       <td>

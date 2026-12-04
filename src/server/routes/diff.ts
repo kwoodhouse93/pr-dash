@@ -1,7 +1,7 @@
 import type { DraftComment, ReviewEvent, ReviewRequest } from '../../shared/diff.ts'
 import { Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
-import { fetchFileText, fetchPullDiff, submitReview } from '../github-diff.ts'
+import { fetchFileText, fetchPullDiff, fetchPullsBelow, submitReview } from '../github-diff.ts'
 import { listedPull, read, type Routes } from './http.ts'
 
 const EVENTS: ReviewEvent[] = ['COMMENT', 'APPROVE', 'REQUEST_CHANGES']
@@ -33,6 +33,11 @@ export const diffRoutes: Routes = (app, db) => {
     if (!path) throw new Refused('A file is required.')
     if (!ref || !/^[0-9a-f]{40}$/.test(ref)) throw new Refused('The commit to read the file at is missing.')
     return c.json({ text: await fetchFileText(loadGithubToken(), pr.repo, path, ref) })
+  })
+
+  app.get('/api/stack/below', async (c) => {
+    const pr = listedPull(db, c.req.query('key'))
+    return c.json({ below: await fetchPullsBelow(loadGithubToken(), pr.repo, pr.baseRef, pr.defaultBranch) })
   })
 
   app.post('/api/review', async (c) => {

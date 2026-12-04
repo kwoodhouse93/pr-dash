@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { DiffFile, DraftComment } from '../../shared/diff.ts'
 
 // What the review page keeps in this browser: the review being written, the files marked viewed, and how the
@@ -26,6 +26,11 @@ function readDrafts(prKey: string): Drafts {
   return { headSha: raw.headSha, body: typeof raw.body === 'string' ? raw.body : '', comments: raw.comments }
 }
 
+/** How many comments are waiting to be sent on a pull request, written on any commit. */
+export function pendingCount(prKey: string): number {
+  return readDrafts(prKey).comments.length
+}
+
 /** The review being written, kept until it is sent so closing the page loses nothing. */
 export function useDrafts(prKey: string): [Drafts, (next: Drafts) => void] {
   const [drafts, setDrafts] = useState(() => readDrafts(prKey))
@@ -37,9 +42,13 @@ export function useDrafts(prKey: string): [Drafts, (next: Drafts) => void] {
   return [drafts, save]
 }
 
-/** A short fingerprint of a file's diff, so a file marked viewed comes back unviewed once it changes. */
+/**
+ * A short fingerprint of a file's diff, so a file marked viewed comes back unviewed once it changes. The line numbers
+ * in hunk headings are left out: restacking onto a parent that moved lines shifts them without changing this diff.
+ */
 export function patchPrint(file: DiffFile): string {
-  const text = `${file.status}\n${file.patch ?? `${file.additions}/${file.deletions}`}`
+  const patch = file.patch?.replace(/^@@ [^@]*@@/gm, '@@')
+  const text = `${file.status}\n${patch ?? `${file.additions}/${file.deletions}`}`
   let hash = 5381
   for (let at = 0; at < text.length; at += 1) hash = ((hash << 5) + hash + text.charCodeAt(at)) | 0
   return (hash >>> 0).toString(36)
@@ -74,7 +83,17 @@ export function isViewed(viewed: Record<string, string>, file: DiffFile): boolea
 
 export type DiffLayout = 'split' | 'unified'
 
-export type DiffPrefs = { layout: DiffLayout; tree: boolean }
+/** The review page's settings. `talk` is the comments panel; widths are in pixels. */
+export type DiffPrefs = { layout: DiffLayout; tree: boolean; talk: boolean; treeWidth: number; talkWidth: number }
+
+export const PANEL_WIDTH = {
+  tree: { min: 180, max: 520, start: 272 },
+  talk: { min: 320, max: 720, start: 420 },
+} as const
+
+function width(raw: unknown, { min, max, start }: { min: number; max: number; start: number }): number {
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.min(max, Math.max(min, Math.round(raw))) : start
+}
 
 const PREFS_KEY = 'pr-dash:diff-prefs'
 
@@ -86,14 +105,17 @@ export function useDiffPrefs(): [DiffPrefs, (next: Partial<DiffPrefs>) => void] 
     return {
       layout: raw?.layout === 'split' || raw?.layout === 'unified' ? raw.layout : wide ? 'split' : 'unified',
       tree: typeof raw?.tree === 'boolean' ? raw.tree : true,
+      talk: raw?.talk === true,
+      treeWidth: width(raw?.treeWidth, PANEL_WIDTH.tree),
+      talkWidth: width(raw?.talkWidth, PANEL_WIDTH.talk),
     }
   })
-  function change(next: Partial<DiffPrefs>) {
+  const change = useCallback((next: Partial<DiffPrefs>) => {
     setPrefs((current) => {
       const merged = { ...current, ...next }
       localStorage.setItem(PREFS_KEY, JSON.stringify(merged))
       return merged
     })
-  }
+  }, [])
   return [prefs, change]
 }

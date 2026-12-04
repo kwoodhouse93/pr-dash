@@ -209,6 +209,15 @@ const ICONS = {
   },
   all: { draw: lines('M3 4.5h10M3 8h10M3 11.5h6') },
   sidebar: { draw: lines('M2.5 3.5h11v9h-11Z', 'M6.5 3.5v9') },
+  info: {
+    draw: (
+      <>
+        <circle cx="8" cy="8" r="5.5" />
+        <path d="M8 7.4v3.4" />
+        <circle {...solid} cx="8" cy="5.3" r="0.8" />
+      </>
+    ),
+  },
 } satisfies Record<string, Drawing>
 
 export type IconName = keyof typeof ICONS

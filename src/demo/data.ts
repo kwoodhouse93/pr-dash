@@ -440,7 +440,8 @@ function reviewPulls(): PullRequest[] {
       ci: 'pass',
       review: 'REVIEW_REQUIRED',
       issues: [ISSUES.proration],
-      over: { reviewPending: true },
+      // Reviewed before the last push, so the review page's stack marks it as pushed to since.
+      over: { viewerReviewedAt: ago(6), reviewPending: true },
     }),
     pull({
       repo: 'billing',
@@ -903,6 +904,7 @@ export function diff(pr: PullRequest): PullDiff {
       .replace(/^-|-$/g, '')
     return {
       headSha,
+      description: `${pr.title}.\n\nWaits for the config check before starting, so a bad config stops here instead of halfway through.`,
       filesTruncated: false,
       files: [
         {
@@ -925,6 +927,22 @@ export function diff(pr: PullRequest): PullDiff {
   }
   return {
     headSha,
+    description: [
+      '## What',
+      '',
+      'Customers can save a card at checkout and pick it next time instead of typing it again.',
+      '',
+      '- `saveCard` stores the vault token and the last four digits, never the number',
+      '- A customer can keep up to **5** cards',
+      '- Expired cards stay listed with an *Expired* pill so they can be removed',
+      '',
+      '## Testing',
+      '',
+      '1. Check out with a new card and tick **Save this card**',
+      '2. Start a second checkout: the card is offered at the top',
+      '',
+      'Closes ENG-418.',
+    ].join('\n'),
     filesTruncated: false,
     files: [
       {

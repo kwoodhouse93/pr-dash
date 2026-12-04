@@ -157,6 +157,39 @@ export function HoverCard({
   )
 }
 
+/**
+ * A hover card on a control that does something else when clicked, such as a tab: hovering shows the card, and
+ * clicking is left to the control.
+ */
+export function useHoverCard(id: string): {
+  hover: { onMouseEnter: (event: { currentTarget: HTMLElement }) => void; onMouseLeave: () => void }
+  card: (children: ReactNode) => ReactNode
+} {
+  const menu = useMenu()
+  const anchor = useRef<HTMLElement | null>(null)
+  const open = menu.active?.id === id
+  return {
+    hover: {
+      onMouseEnter: (event) => {
+        anchor.current = event.currentTarget
+        menu.hover(id, event.currentTarget)
+      },
+      onMouseLeave: () => menu.leave(),
+    },
+    card: (children) =>
+      open && menu.active ? (
+        <PopoverShell
+          anchor={menu.active.element}
+          pinned={menu.active.pinned}
+          onMouseEnter={() => anchor.current && menu.hover(id, anchor.current)}
+          onMouseLeave={() => menu.leave()}
+        >
+          {children}
+        </PopoverShell>
+      ) : null,
+  }
+}
+
 export function ClickCard({
   id,
   className,

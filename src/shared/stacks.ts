@@ -136,6 +136,25 @@ export function mergeLine(stack: Stack, key: string): PullRequest[] | null {
   return pick(stack, mergeLineKeys(order(stack), stack.parents, key))
 }
 
+/**
+ * The pull requests to review one after another, closest to the trunk first: the chosen one with those below it,
+ * then up through those stacked on it. Where the stack branches above, the first branch is followed.
+ */
+export function reviewLine(stack: Stack, key: string): PullRequest[] {
+  if (!(key in stack.parents)) return []
+  const keys = downstackKeys(stack.parents, key).reverse()
+  const seen = new Set(keys)
+  let current = key
+  for (;;) {
+    const child = stack.prs.find((pr) => stack.parents[pr.key] === current && !seen.has(pr.key))
+    if (!child) break
+    keys.push(child.key)
+    seen.add(child.key)
+    current = child.key
+  }
+  return pick(stack, keys)
+}
+
 export function stackOf(stacks: Stack[], key: string): Stack | null {
   return stacks.find((stack) => key in stack.parents) ?? null
 }

@@ -15,24 +15,37 @@ import {
   sideLine,
   spanAnchor,
   treeOrder,
+  type StackNeighbour,
 } from '../../shared/diff.ts'
 import type { FeedbackPayload, FeedbackThread } from '../../shared/feedback.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
-import { useFeedbackCounts, useViewer } from '../feedback.tsx'
+import { FeedbackList, feedbackTarget, type ThreadLocator, useFeedbackCounts, useViewer } from '../feedback.tsx'
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
 import { useClosing } from '../motion.tsx'
 import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { dismiss } from '../sounds.ts'
-import { toastSuccess } from '../toasts.tsx'
+import { toastSuccess, toastUnsent } from '../toasts.tsx'
 import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
-import { EMPTY_DRAFTS, isViewed, useDiffPrefs, useDrafts, useViewed } from './store.ts'
+import { Resizer } from './resize.tsx'
+import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, useDiffPrefs, useDrafts, useViewed } from './store.ts'
+import { reviewMark, StackStrip } from './stack-strip.tsx'
+import { About } from './about.tsx'
 import { FileTree } from './tree.tsx'
 
 /** Past this many lines in all, the files further down wait to be opened. */
 const OPEN_TOTAL_LINES = 6000
+
+const TALK_OUT_MS = 140
+
+type PanelTab = 'about' | 'comments'
+
+const PANEL_TABS: { tab: PanelTab; label: string; key: string }[] = [
+  { tab: 'about', label: 'About', key: 'I' },
+  { tab: 'comments', label: 'Comments', key: 'C' },
+]
 
 function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
@@ -41,8 +54,24 @@ function typing(target: EventTarget | null): boolean {
 const EMPTY_THREADS: FeedbackThread[] = []
 const EMPTY_COMMENTS: DraftComment[] = []
 
+type DiffViewProps = {
+  pr: PullRequest
+  onClose: () => void
+  onReviewed: () => Promise<void>
+  /** The stack to review along, closest to the trunk first, when the pull request is in one. */
+  stack?: PullRequest[]
+  below?: StackNeighbour[]
+  onOpen?: (key: string) => void
+  /** Reads a pull request's changes; the table caches them so moving along a stack is quick. */
+  loadDiff?: (pr: PullRequest) => Promise<PullDiff>
+  /** Opened from another pull request in its stack, so the page is already up and does not slide in. */
+  switched?: boolean
+}
+
+const readDiff = (pr: PullRequest) => api.pullDiff(pr.key)
+
 /** A pull request's changes over the whole window, to read file by file and review. */
-export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose: () => void; onReviewed: () => Promise<void> }) {
+export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOpen, loadDiff = readDiff, switched = false }: DiffViewProps) {
   const viewer = useViewer()
   const onCounts = useFeedbackCounts()
   const host = usePrLinkHost()
@@ -52,11 +81,44 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [composer, setComposer] = useState<Composer | null>(null)
   const [reviewing, setReviewing] = useState(false)
+  const [reviewByKey, setReviewByKey] = useState(false)
   const [active, setActive] = useState<string | null>(null)
   const [drafts, saveDrafts] = useDrafts(pr.key)
   const [viewedFiles, markViewed] = useViewed(pr.key)
   const [prefs, setPrefs] = useDiffPrefs()
-  const [closing, close] = useClosing(onClose, 170)
+  const [closing, shut] = useClosing(onClose, 170)
+  // Unsent comments are kept, but are easy to forget once the page is gone.
+  const close = useCallback(() => {
+    const line = stack.length > 0 ? stack : [pr]
+    toastUnsent(line.map((item) => ({ number: item.number, count: pendingCount(item.key) })).filter((item) => item.count > 0))
+    shut()
+  }, [stack, pr, shut])
+  // A pull request still waiting on your first review opens on what it is for.
+  const [firstLook] = useState(() => reviewMark(pr, viewer) === 'unreviewed')
+  const [tab, setTab] = useState<PanelTab>(firstLook ? 'about' : 'comments')
+  useEffect(() => {
+    if (firstLook) setPrefs({ talk: true })
+  }, [firstLook, setPrefs])
+  const [talkLeaving, setTalkLeaving] = useState(false)
+  const hidePanel = useCallback(() => {
+    setTalkLeaving(true)
+    window.setTimeout(() => {
+      setPrefs({ talk: false })
+      setTalkLeaving(false)
+    }, TALK_OUT_MS)
+  }, [setPrefs])
+  // Asking for the tab already showing puts the panel away.
+  const showPanel = useCallback(
+    (next: PanelTab) => {
+      if (prefs.talk && tab === next) return hidePanel()
+      setTab(next)
+      if (!prefs.talk) setPrefs({ talk: true })
+    },
+    [prefs.talk, tab, hidePanel, setPrefs],
+  )
+  const treePanel = useRef<HTMLDivElement>(null)
+  const talkPanel = useRef<HTMLElement>(null)
+  const targets = useMemo(() => [feedbackTarget(pr)], [pr])
   const main = useRef<HTMLDivElement>(null)
   const sections = useRef(new Map<string, HTMLElement>())
   const texts = useRef(new Map<string, Promise<string[]>>())
@@ -89,13 +151,17 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
     return map
   }, [threadsByPath, draftsByPath])
 
+  const place = stack.findIndex((item) => item.key === pr.key)
+  const down = place > 0 ? stack[place - 1] : undefined
+  const up = place >= 0 ? stack[place + 1] : undefined
+
   useEffect(() => {
     let cancel = false
-    api
-      .pullDiff(pr.key)
+    loadDiff(pr)
       .then((loaded) => {
         if (cancel) return
         setDiff(loaded)
+        if (up) loadDiff(up).catch(() => {})
         const shown = new Set<string>()
         let total = 0
         for (const file of treeOrder(fileTree(loaded.files))) {
@@ -134,6 +200,30 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
       setActive(path)
     })
   }, [])
+
+  const showThread = useCallback(
+    (thread: FeedbackThread) => {
+      const path = thread.path
+      if (!path) return
+      setOpen((current) => (current.has(path) ? current : new Set([...current, path])))
+      setActive(path)
+      requestAnimationFrame(() => {
+        const card = main.current?.querySelector(`[data-thread="${CSS.escape(thread.id)}"]`)
+        if (!card) return jump(path)
+        card.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        card.animate?.([{ boxShadow: '0 0 0 2px var(--accent)' }, { boxShadow: '0 0 0 2px transparent' }], { duration: 1400, easing: 'ease-in' })
+      })
+    },
+    [jump],
+  )
+  // Threads that sit on a line of a file shown here, which the comments panel can take you to.
+  const locate = useCallback<ThreadLocator>(
+    (thread) =>
+      thread.path && threadsByPath.get(thread.path)?.some((item) => item.id === thread.id) && files.some((file) => file.path === thread.path)
+        ? () => showThread(thread)
+        : null,
+    [threadsByPath, files, showThread],
+  )
 
   // The file whose header has reached the top is the one being read.
   useEffect(() => {
@@ -197,7 +287,30 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
         close()
         return
       }
-      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || files.length === 0) return
+      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
+      const step = event.key === '[' ? down : event.key === ']' ? up : undefined
+      if (step && onOpen) {
+        event.preventDefault()
+        onOpen(step.key)
+        return
+      }
+      if (event.key === 'c' || event.key === 'i') {
+        event.preventDefault()
+        showPanel(event.key === 'c' ? 'comments' : 'about')
+        return
+      }
+      if (event.key === 'f') {
+        event.preventDefault()
+        setPrefs({ tree: !prefs.tree })
+        return
+      }
+      if (event.key === 'r' && diff) {
+        event.preventDefault()
+        setReviewByKey(!reviewing)
+        setReviewing(!reviewing)
+        return
+      }
+      if (files.length === 0) return
       const at = Math.max(
         0,
         files.findIndex((file) => file.path === active),
@@ -218,7 +331,7 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, reviewing, files, active, jump, viewedFiles, setViewed])
+  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, showPanel, setPrefs, prefs.tree, diff])
 
   async function applyFeedback(payload: FeedbackPayload) {
     setFeedback(payload)
@@ -305,11 +418,12 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
   const actionsRef = useRef(actions)
   actionsRef.current = actions
 
+  const unresolved = feedback?.counts.unresolvedCount ?? pr.unresolvedCount
   const totals = diff?.files.reduce((sum, file) => ({ add: sum.add + file.additions, del: sum.del + file.deletions }), { add: 0, del: 0 })
 
   return createPortal(
     <div
-      className={`dv-page${closing ? ' closing' : ''}${prefs.tree ? '' : ' no-tree'}${composer?.dragging ? ' dragging' : ''}`}
+      className={`dv-page${switched ? ' switched' : ''}${closing ? ' closing' : ''}${prefs.tree ? '' : ' no-tree'}${composer?.dragging ? ' dragging' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="dv-title"
@@ -320,7 +434,7 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
           className="dv-icon-btn"
           aria-pressed={prefs.tree}
           aria-label={prefs.tree ? 'Hide the file tree' : 'Show the file tree'}
-          title={prefs.tree ? 'Hide the file tree' : 'Show the file tree'}
+          title={`${prefs.tree ? 'Hide' : 'Show'} the file tree (F)`}
           onClick={() => setPrefs({ tree: !prefs.tree })}
         >
           <Icon name="sidebar" />
@@ -358,13 +472,38 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
               Unified
             </button>
           </div>
+          <button
+            type="button"
+            className="dv-icon-btn"
+            aria-pressed={prefs.talk && !talkLeaving && tab === 'about'}
+            aria-label={prefs.talk && tab === 'about' ? 'Hide the description' : 'Show the description'}
+            title={`${prefs.talk && tab === 'about' ? 'Hide' : 'Show'} the description (I)`}
+            onClick={() => showPanel('about')}
+          >
+            <Icon name="info" />
+          </button>
+          <button
+            type="button"
+            className="dv-icon-btn dv-comments-toggle"
+            aria-pressed={prefs.talk && !talkLeaving && tab === 'comments'}
+            aria-label={prefs.talk && tab === 'comments' ? 'Hide comments' : 'Show comments'}
+            title={`${prefs.talk && tab === 'comments' ? 'Hide' : 'Show'} comments (C)`}
+            onClick={() => showPanel('comments')}
+          >
+            <Icon name="comments" />
+            {unresolved > 0 ? <span className="dv-comments-count">{unresolved}</span> : null}
+          </button>
           <div className="dv-review-anchor">
             <button
               type="button"
               className="primary dv-review-toggle"
               aria-expanded={reviewing}
               disabled={!diff}
-              onClick={() => setReviewing((value) => !value)}
+              title={`${own ? 'Finish comments' : 'Finish review'} (R)`}
+              onClick={() => {
+                setReviewByKey(false)
+                setReviewing((value) => !value)
+              }}
             >
               {own ? 'Finish comments' : 'Finish review'}
               {placed.length > 0 ? <span className="dv-review-count">{placed.length}</span> : null}
@@ -373,6 +512,7 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
             {reviewing && diff ? (
               <ReviewPanel
                 own={own}
+                byKey={reviewByKey}
                 drafts={drafts}
                 placed={placed}
                 onBody={(body) => saveDrafts({ ...drafts, headSha: drafts.headSha || diff.headSha, body })}
@@ -380,10 +520,16 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
                   setReviewing(false)
                   jump(draft.path)
                 }}
-                onSubmit={async (event) => {
+                next={up && onOpen ? up : null}
+                onSubmit={async (event, thenNext) => {
                   await api.submitReview({ key: pr.key, commitId: diff.headSha, event, body: drafts.body, comments: placed })
                   saveDrafts(EMPTY_DRAFTS)
                   toastSuccess(REVIEW_SENT[event](pr.number))
+                  if (thenNext && up && onOpen) {
+                    onOpen(up.key)
+                    await onReviewed()
+                    return
+                  }
                   close()
                   await onReviewed()
                 }}
@@ -393,8 +539,30 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
           <CloseButton onClose={close} />
         </div>
       </header>
+      {(stack.length > 1 || below.length > 0) && onOpen ? (
+        <StackStrip
+          line={stack}
+          below={below}
+          current={pr.key}
+          viewer={viewer}
+          pending={(key) => (key === pr.key ? drafts.comments.length : pendingCount(key))}
+          onOpen={onOpen}
+        />
+      ) : null}
       <div className="dv-body">
-        {prefs.tree && diff ? <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} /> : null}
+        {prefs.tree && diff ? (
+          <div className="dv-side" ref={treePanel} style={{ width: prefs.treeWidth }}>
+            <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} />
+            <Resizer
+              label="Resize the file tree"
+              panel={treePanel}
+              edge="right"
+              width={prefs.treeWidth}
+              limits={PANEL_WIDTH.tree}
+              onResize={(width) => setPrefs({ treeWidth: width })}
+            />
+          </div>
+        ) : null}
         <div className="dv-main" ref={main}>
           {error ? <p className="launch-error dv-message">{error}</p> : null}
           {!diff && !error ? <p className="faint dv-message">Loading changes…</p> : null}
@@ -449,6 +617,47 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
           </DiffActionsContext.Provider>
           {files.length > 0 ? <p className="faint dv-end">End of changes</p> : null}
         </div>
+        {prefs.talk ? (
+          <aside className={`dv-comments${talkLeaving ? ' leaving' : ''}`} ref={talkPanel} style={{ width: prefs.talkWidth }} aria-label="Pull request">
+            <Resizer
+              label="Resize the side panel"
+              panel={talkPanel}
+              edge="left"
+              width={prefs.talkWidth}
+              limits={PANEL_WIDTH.talk}
+              onResize={(width) => setPrefs({ talkWidth: width })}
+            />
+            <header className="dv-comments-head">
+              <div className="dv-tabs" role="tablist" aria-label="Show">
+                {PANEL_TABS.map((item) => (
+                  <button
+                    key={item.tab}
+                    type="button"
+                    role="tab"
+                    id={`dv-tab-${item.tab}`}
+                    aria-selected={tab === item.tab}
+                    aria-controls={`dv-panel-${item.tab}`}
+                    title={`${item.label} (${item.key})`}
+                    onClick={() => setTab(item.tab)}
+                  >
+                    {item.label}
+                    {item.tab === 'comments' && unresolved > 0 ? <span className="dv-tab-count">{unresolved}</span> : null}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="dv-icon-btn" aria-label="Hide the side panel" title="Hide the side panel" onClick={hidePanel}>
+                <Icon name="x" />
+              </button>
+            </header>
+            {/* Both stay mounted, so a half-written reply survives a look at the description. */}
+            <div className="dv-tab-panel" role="tabpanel" id="dv-panel-about" aria-labelledby="dv-tab-about" hidden={tab !== 'about'}>
+              <About pr={pr} description={diff?.description ?? null} />
+            </div>
+            <div className="dv-tab-panel" role="tabpanel" id="dv-panel-comments" aria-labelledby="dv-tab-comments" hidden={tab !== 'comments'}>
+              <FeedbackList mode={own ? 'mine' : 'review'} focus="all" targets={targets} source={{ payload: feedback, apply: applyFeedback }} locate={locate} />
+            </div>
+          </aside>
+        ) : null}
       </div>
     </div>,
     document.body,
@@ -469,25 +678,35 @@ const EVENT_HINT: Record<ReviewEvent, string> = {
   REQUEST_CHANGES: 'Changes are needed before this merges.',
 }
 
+// After R opens the panel, the next key inside this window picks the event instead of typing.
+const PICK_MS = 1000
+const PICK_KEYS: Record<string, ReviewEvent> = { a: 'APPROVE', c: 'COMMENT', n: 'REQUEST_CHANGES' }
+
 function ReviewPanel({
   own,
+  byKey,
   drafts,
   placed,
   onBody,
   onJump,
   onSubmit,
+  next,
 }: {
   /** The viewer wrote the pull request, and GitHub lets an author only comment. */
   own: boolean
+  byKey: boolean
+  /** The pull request stacked on this one, to open once the review is sent. */
+  next: PullRequest | null
   drafts: { body: string }
   placed: DraftComment[]
   onBody: (body: string) => void
   onJump: (draft: DraftComment) => void
-  onSubmit: (event: ReviewEvent) => Promise<void>
+  onSubmit: (event: ReviewEvent, thenNext: boolean) => Promise<void>
 }) {
   const [event, setEvent] = useState<ReviewEvent>('COMMENT')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const pickUntil = useRef(byKey ? Date.now() + PICK_MS : 0)
   const events: ReviewEvent[] = own ? ['COMMENT'] : ['COMMENT', 'APPROVE', 'REQUEST_CHANGES']
   const problem = reviewProblem(event, drafts.body, placed.length)
   return (
@@ -499,7 +718,8 @@ function ReviewPanel({
         if (problem || pending) return
         setPending(true)
         setError(null)
-        onSubmit(event)
+        const button = (submit.nativeEvent as SubmitEvent).submitter
+        onSubmit(event, button instanceof HTMLElement && button.dataset.next === 'true')
           .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send the review'))
           .finally(() => setPending(false))
       }}
@@ -513,6 +733,16 @@ function ReviewPanel({
         disabled={pending}
         onChange={(change) => onBody(change.target.value)}
         onKeyDown={(key) => {
+          if (pickUntil.current && key.key !== 'Shift') {
+            const plain = !key.metaKey && !key.ctrlKey && !key.altKey
+            const picked = plain && Date.now() < pickUntil.current ? PICK_KEYS[key.key.toLowerCase()] : undefined
+            pickUntil.current = 0
+            if (picked && events.includes(picked)) {
+              key.preventDefault()
+              setEvent(picked)
+              return
+            }
+          }
           if ((key.metaKey || key.ctrlKey) && key.key === 'Enter') {
             key.preventDefault()
             key.currentTarget.form?.requestSubmit()
@@ -552,6 +782,17 @@ function ReviewPanel({
         <button type="submit" className="primary" disabled={problem !== null || pending} title={problem ?? undefined}>
           {pending ? 'Sending…' : `Submit ${own ? 'comments' : 'review'}`}
         </button>
+        {next ? (
+          <button
+            type="submit"
+            className="ghost"
+            data-next="true"
+            disabled={problem !== null || pending}
+            title={problem ?? `Then open #${next.number}, stacked on this one`}
+          >
+            Submit and open #{next.number}
+          </button>
+        ) : null}
         <span className="faint dv-hint">
           {placed.length === 0 ? 'No line comments' : `${placed.length} line comment${placed.length === 1 ? '' : 's'}`} · <kbd>⌘↵</kbd> sends
         </span>

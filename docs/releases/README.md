@@ -32,6 +32,20 @@ A pull request whose branch is on a fork has a Fork tag beside its title. It alw
 
 ![A pull request from a fork](media/2026-12-04/fork-pill.png)
 
+### Review a stack one pull request at a time
+
+When the pull request you are reviewing is part of a stack, a strip under the review page's header lists the stack from the bottom up, each marked reviewed, pushed to since your review, or not reviewed, with its CI, reviews, open threads and size underneath and a line along the top in the same colours as the list's stack segments. Hover one for who approved and which checks failed. Click one, or press [ and ], to move down and up, and finish a review with Submit and open the next to go straight on to the pull request stacked above. To start from the list, choose Review stack (S) from a stacked row's menu, or click a folded stack's file count: it opens at the lowest pull request still waiting on you. A tab shows how many comments you have written there and not sent, closing the page reminds you of any, and pull requests the stack sits on that are not on your lists still get a tab, which opens them on GitHub. Files marked Viewed stay viewed when a stack is restacked and only the line numbers move.
+
+![The stack strip on the review page](media/2026-12-04/review-stack.png)
+
+### What a pull request is for, and its comments, beside the diff
+
+The review page has a panel on the right with two tabs, About and Comments, opened with the ⓘ and speech-bubble buttons at the top, or I and C. About has the pull request's description, who opened it, its CI, reviews and Linear issues, and a pull request you have not reviewed yet opens on it; Comments has the threads, to reply to, resolve, or click to go to their lines in the diff. Drag the edge of the panel or the file tree to resize it, and close either when you want the room; F hides and shows the tree. R opens Finish review, and pressing A, C or N straight after picks Approve, Comment or Request changes.
+
+![A pull request's description beside its files](media/2026-12-04/review-description.png)
+
+![Comments in a panel beside the diff](media/2026-12-04/review-comments.png)
+
 ### Christmas decorations
 
 Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace, a tree or both sit at the foot of the sidebar. None of it changes what anything does.
