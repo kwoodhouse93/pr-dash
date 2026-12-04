@@ -71,7 +71,7 @@ describe('colour themes', () => {
 
   it('keeps colours out of the other stylesheets', () => {
     const literal = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/i
-    for (const file of ['../src/web/styles.css', '../desktop/src/chrome/chrome.css']) {
+    for (const file of ['../src/web/styles.css', '../src/web/scene.css', '../desktop/src/chrome/chrome.css']) {
       const lines = read(file).split('\n')
       const found = lines.flatMap((line, index) => (literal.test(line) ? [`${index + 1}: ${line.trim()}`] : []))
       expect(found, file).toEqual([])

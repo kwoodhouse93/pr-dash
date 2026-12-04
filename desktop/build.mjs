@@ -23,5 +23,17 @@ await build({
   globalName: 'flight',
   target: 'chrome130',
 })
+// The clocks in the sidebar's Christmas scene keep time as the ones in the dashboard's Settings do.
+await build({
+  entryPoints: ['../src/shared/clocks.ts'],
+  outfile: 'dist/chrome/clocks.js',
+  bundle: true,
+  platform: 'browser',
+  format: 'iife',
+  globalName: 'clocks',
+  target: 'chrome130',
+})
 // The window wears the dashboard's colours, so it is built with the dashboard's themes.
 cpSync('../src/web/themes.css', 'dist/chrome/themes.css')
+// The Christmas scene in the sidebar moves as the one in the dashboard's Settings does.
+cpSync('../src/web/scene.css', 'dist/chrome/scene.css')

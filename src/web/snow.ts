@@ -212,6 +212,35 @@ function settleOnGround(x: number, amount: number) {
   }
 }
 
+/** How much snow lies along the bottom of the window, from 0 to 1. */
+export function groundCover(): number {
+  if (!ground.length) return 0
+  return ground.reduce((sum, depth) => sum + depth, 0) / (ground.length * GROUND_MOST * 0.75)
+}
+
+/**
+ * A plough's blade going right from `from` to `to` along the bottom of the window: the snow there is lifted and
+ * thrown ahead of the blade, where it lands and is pushed on again, until it goes off the edge.
+ */
+export function plough(from: number, to: number) {
+  const first = Math.max(0, Math.floor(from / COLUMN))
+  const last = Math.min(ground.length - 1, Math.floor(to / COLUMN))
+  for (let index = first; index <= last; index++) {
+    const depth = ground[index]!
+    if (depth <= 0) continue
+    ground[index] = 0
+    for (let lump = 0; lump < Math.ceil(depth / 2.5); lump++) {
+      bits.push({
+        x: to + 1 + Math.random() * 3,
+        y: height - Math.random() * depth,
+        vx: 1.6 + Math.random() * 2.6,
+        vy: -1.2 - Math.random() * 2.6,
+        r: 0.8 + Math.random() * 1.2,
+      })
+    }
+  }
+}
+
 function knockOff(element: Element) {
   const pile = piles.get(element)
   if (!pile) return

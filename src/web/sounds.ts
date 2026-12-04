@@ -45,6 +45,7 @@ export function soundFor(target: EventTarget | null): Sound | null {
 export function setSoundsEnabled(on: boolean) {
   enabled = on
   if (on) for (const sound of SOUNDS) load(sound)
+  if (on && sleighbellMerges) loadSleighbells()
 }
 
 /** Listens once for the whole page, so a button needs no wiring of its own. */
@@ -124,7 +125,10 @@ const CHIMES: Record<Chime, [sound: Sound, rate: number, at: number][]> = {
 /** Plays the sound for a notice. Nobody pressed anything, so this is the only sound that plays unprompted. */
 export function chime(kind: Chime) {
   if (!enabled) return
-  if (kind === 'landed' && sleighbellMerges) return sleighbells()
+  if (kind === 'landed' && sleighbellMerges) {
+    void sleighbells()
+    return
+  }
   for (const [sound, playbackRate, at] of CHIMES[kind]) {
     // One recording throughout, so the notes differ only by the pitch asked for.
     window.setTimeout(() => press(sound, { volume: VOLUME, playbackRate, sampleIndex: 0 }), at)
@@ -149,6 +153,8 @@ let sleighbellMerges = false
 /** Whether a merge landing jingles sleighbells instead of its usual chord. Christmas decorations choose. */
 export function setSleighbellMerges(on: boolean) {
   sleighbellMerges = on
+  // Fetched ahead, so the first merge jingles straight away.
+  if (on && enabled) loadSleighbells()
 }
 
 /** One strike of something small and metal or glass: a few partials that ring and die away. */
@@ -188,23 +194,37 @@ function hiss(at: number, hz: number, level: number, seconds: number) {
   source.start(start)
 }
 
-/** A shake of a strap of sleighbells: each shake is a handful of little bells hit close together. */
-export function sleighbells() {
+/**
+ * A strap of sleighbells shaken four times: "Single jingle bells shaking 045" by Wastefield, CC0,
+ * https://freesound.org/people/Wastefield/sounds/691327/, trimmed of its tail and layered in src/web/public/assets/sounds.
+ */
+const SLEIGHBELLS = '/assets/sounds/sleighbells.mp3'
+let bells: Promise<AudioBuffer | null> | null = null
+
+function loadSleighbells() {
+  const ctx = context()
+  if (!ctx) return null
+  bells ??= fetch(SLEIGHBELLS)
+    .then((response) => response.arrayBuffer())
+    .then((data) => ctx.decodeAudioData(data))
+    .catch(() => {
+      bells = null
+      return null
+    })
+  return bells
+}
+
+export async function sleighbells() {
   if (!enabled) return
-  const shakes = [0, 0.13, 0.26, 0.39, 0.47, 0.55, 0.7]
-  shakes.forEach((at, shake) => {
-    const level = shake === shakes.length - 1 ? 0.55 : 0.35 + 0.1 * (shake % 2)
-    for (let bell = 0; bell < 6; bell++) {
-      const when = at + Math.random() * 0.035
-      const hz = 2600 + Math.random() * 3400
-      strike(when, [
-        [hz, level * 0.22, 0.09 + Math.random() * 0.08],
-        [hz * 1.48, level * 0.12, 0.06],
-        [hz * 2.21, level * 0.07, 0.04],
-      ])
-    }
-    hiss(at, 6000, level * 0.5, 0.07)
-  })
+  const ctx = context()
+  const buffer = await loadSleighbells()
+  if (!ctx || !buffer) return
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  const gain = ctx.createGain()
+  gain.gain.value = VOLUME
+  source.connect(gain).connect(ctx.destination)
+  source.start()
 }
 
 /** A glass bauble knocked with a finger. */

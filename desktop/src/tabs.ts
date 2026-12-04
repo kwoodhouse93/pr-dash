@@ -7,6 +7,7 @@ import { queueSummary, type QueueSnapshot, type QueueSummary } from '../../src/s
 import { DockIcon, RASTERIZE } from './dock-icon.ts'
 import { themeOf, type Theme, type ThemeId } from '../../src/shared/themes.ts'
 import { activeChristmas, christmasOf } from '../../src/shared/christmas.ts'
+import { sceneSvg } from '../../src/shared/scene.ts'
 import { animationsOf, type Animations } from '../../src/web/animations.ts'
 import type { Snapshot, Sort } from '../../src/shared/types.ts'
 import {
@@ -171,8 +172,8 @@ export class Tabs {
   private theme: Theme
   /** The dashboard's choice of animations, which the strip and sidebar follow. */
   private animations: Animations = 'system'
-  /** Whether the dashboard's Christmas decorations put a fireplace at the foot of the sidebar. */
-  private fireplace = false
+  /** The Christmas scene the dashboard's decorations put at the foot of the sidebar, as SVG markup, or empty for none. */
+  private scene = ''
   private overlay = false
   /** Agent runs read in the active tab, kept in their row until another tab is chosen. */
   private held: string[] = []
@@ -521,7 +522,8 @@ export class Tabs {
     }
     this.setTheme(themeOf(theme))
     this.animations = animationsOf(animations)
-    this.fireplace = Boolean(activeChristmas(christmasOf(christmas), seasonal !== false, new Date())?.fireplace)
+    const decorations = activeChristmas(christmasOf(christmas), seasonal !== false, new Date())
+    this.scene = decorations ? sceneSvg(decorations.scene) : ''
   }
 
   /** Paints the window behind its pages in the theme's page colour. The strip and sidebar take the theme when it is next published. */
@@ -1218,7 +1220,7 @@ export class Tabs {
       fullscreen: this.win.isFullScreen(),
       theme: this.theme.id,
       animations: this.animations,
-      fireplace: this.fireplace,
+      scene: this.scene,
     })
   }
 }

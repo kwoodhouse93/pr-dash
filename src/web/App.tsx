@@ -42,6 +42,7 @@ import {
   ChristmasProvider,
   ChristmasSettings,
   Countdown,
+  SnowploughButton,
   FairyLights,
   FestiveButton,
   MergeTrees,
@@ -422,6 +423,7 @@ export function App() {
           <Toasts scheme={themeOf(prefs.theme).scheme} />
           <Shortcuts open={shortcutsOpen} onOpen={openShortcuts} onClose={closeShortcuts} />
           <ChristmasProvider value={christmas}>
+            {christmas && christmas.snow !== 'off' ? <SnowploughButton /> : null}
             <div className="app">
               <header className="top">
                 {christmas && christmas.lights !== 'off' ? <FairyLights pattern={christmas.lights} colours={christmas.colours} /> : null}
