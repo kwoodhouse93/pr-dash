@@ -4,17 +4,9 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 4 December 2026
 
-### A Christmas scene in the sidebar
-
-The fireplace at the foot of the desktop sidebar can now be a Christmas tree, or both side by side. Settings > Appearance > Sidebar scene dresses them: the fireplace's surround, mantel and what hangs above it, what stands on the mantel, the garland, stockings, fire and hearth, a sleeping cat or dog among them; the tree's topper, bead garland, stand, presents and lights. Hang baubles yourself by clicking the tree in the preview there, and click one to take it down. When your tabs grow into the scene they fade out over its top, and it hides once they cover most of it.
-
-![The fireplace and tree under the tabs](media/2026-12-04/christmas-sidebar-scene.png)
-
-![Dressing the scene in Settings](media/2026-12-04/christmas-sidebar-scene-settings.png)
-
 ### Christmas decorations
 
-Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace burns at the foot of the sidebar when there is room. None of it changes what anything does.
+Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace, a tree or both sit at the foot of the sidebar. None of it changes what anything does.
 
 ![Plugging in the fairy lights](media/2026-12-04/christmas-lights-on.gif)
 
@@ -24,7 +16,11 @@ Once they are up, Settings > Appearance lists them: the lights' pattern and colo
 
 ![The Christmas choices in Appearance](media/2026-12-04/christmas-settings.png)
 
-![The fireplace in the desktop sidebar](media/2026-12-04/christmas-fireplace.png)
+In the desktop app, Sidebar scene in the same list chooses the fireplace, the tree or both, and dresses them: the fireplace's surround, mantel and what hangs above it, what stands on the mantel, the garland, stockings, fire and hearth, with a sleeping cat or dog; the tree's topper, bead garland, stand, presents and lights. Hang baubles by clicking the tree in the preview there, and click one to take it down. When your tabs grow into the scene they fade out over its top, and it hides once they cover most of it.
+
+![The fireplace and tree under the tabs](media/2026-12-04/christmas-sidebar-scene.png)
+
+![Dressing the scene in Settings](media/2026-12-04/christmas-sidebar-scene-settings.png)
 
 ## 3 December 2026
 
