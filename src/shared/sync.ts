@@ -33,7 +33,8 @@ export type SyncStatus = {
   queue: SyncJob[]
   history: SyncHistoryEntry[]
   graphql: GraphqlView
-  rules: { repo: string; fetchedAt: string }[]
+  /** When each repository's rules were last read, and the checks they require. */
+  rules: { repo: string; fetchedAt: string; checks?: string[] }[]
 }
 
 export type FeedbackLoad = {

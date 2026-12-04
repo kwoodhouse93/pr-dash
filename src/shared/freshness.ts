@@ -116,7 +116,8 @@ export function readsAfterProbe(
 /** Keep the stored check list and apply required names learned on this refresh. */
 export function reuseChecks(previous: PullRequest, requiredNames: string[]): Pick<PullRequest, 'checks' | 'ci' | 'committedAt' | 'checkCursor'> {
   const names = new Set(requiredNames)
-  const checks = previous.checks.map((check) => ({
+  // A pull request read from the snapshot holds its approval checks apart.
+  const checks = [...previous.checks, ...(previous.approvalChecks ?? [])].map((check) => ({
     ...check,
     required: names.has(check.name) || check.required,
   }))

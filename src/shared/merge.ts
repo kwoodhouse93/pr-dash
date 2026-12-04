@@ -1,3 +1,4 @@
+import { approvalsWaiting, gateCheckNames } from './approval.ts'
 import { checkPhase } from './ci.ts'
 import type { PullRequest } from './types.ts'
 
@@ -62,7 +63,7 @@ export function canSquashMerge(pr: PullRequest): boolean {
     !pr.isDraft &&
     mergeStateReady(pr.mergeable, pr.mergeStateStatus) &&
     pr.unresolvedCount === 0 &&
-    requiredCheckGate(pr.checks, pr.requiredCheckNames ?? [], pr.mergeable, pr.mergeStateStatus)?.action !== 'fail'
+    requiredCheckGate(pr.checks, gateCheckNames(pr), pr.mergeable, pr.mergeStateStatus)?.action !== 'fail'
   )
 }
 
@@ -98,18 +99,19 @@ export function upstackBlock(pr: PullRequest, bar: ReviewBar): string | null {
   } else if (approved.length < bar.requiredApprovals) {
     return `#${pr.number} is missing a required approval.`
   }
-  const gate = requiredCheckGate(pr.checks, pr.requiredCheckNames ?? [], pr.mergeable, pr.mergeStateStatus)
+  const gate = requiredCheckGate(pr.checks, gateCheckNames(pr), pr.mergeable, pr.mergeStateStatus)
   if (gate?.action === 'fail') return `#${pr.number} has a required check failing: ${gate.names.join(', ')}.`
   if (gate?.action === 'wait') return `#${pr.number} is waiting on required checks: ${gate.names.join(', ')}.`
   return null
 }
 
 /**
- * Whether a required approval is missing. GitHub leaves the review decision empty on a pull request whose
+ * Whether a required approval is missing: an approval check that has not passed, or a review. GitHub leaves the review decision empty on a pull request whose
  * changed paths need a team's review, so those are judged against the rulesets: an approval from each
  * such team, and the count of approvals the trunk asks for.
  */
-export function awaitingApproval(pr: Pick<PullRequest, 'reviewDecision' | 'reviewers' | 'teamReviews'>, requiredApprovals: number): boolean {
+export function awaitingApproval(pr: Pick<PullRequest, 'reviewDecision' | 'reviewers' | 'teamReviews' | 'approvalChecks'>, requiredApprovals: number): boolean {
+  if (approvalsWaiting(pr.approvalChecks).length > 0) return true
   if (pr.reviewDecision === 'REVIEW_REQUIRED') return true
   if (pr.reviewDecision != null) return false
   const approved = pr.reviewers.filter((reviewer) => reviewer.state === 'APPROVED')

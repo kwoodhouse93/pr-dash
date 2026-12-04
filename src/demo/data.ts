@@ -1,6 +1,6 @@
 import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type { AgentChecks } from '../shared/agents.ts'
-import { mergeReview } from '../shared/approval.ts'
+import { mergeReview, withApprovalChecks, withoutApprovalChecks } from '../shared/approval.ts'
 import { ciLevel } from '../shared/ci.ts'
 import { parsePatch, type PullDiff } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
@@ -87,6 +87,19 @@ function checks(state: 'pass' | 'fail' | 'running' | 'flaky', hoursAgo: number, 
   ]
 }
 
+/** The api repository's rules require an approval check, which the demo marks as one. */
+const REVIEW_CHECK = 'Engineering review'
+const APPROVAL_REPO = 'api'
+
+function requiredNames(repo: string): string[] {
+  return ['Typecheck', 'Unit tests', 'End to end', ...(repo === APPROVAL_REPO ? [REVIEW_CHECK] : [])]
+}
+
+/** Applies the repositories' approval checks to the pull requests, as the server does when it reads the snapshot. */
+export function withApprovals(list: PullRequest[], approvals: Record<string, string[]>): PullRequest[] {
+  return list.map((pr) => withApprovalChecks(withoutApprovalChecks(pr), approvals[pr.repo] ?? []))
+}
+
 function approval(login: string, hoursAgo: number, state: Reviewer['state'] = 'APPROVED'): Reviewer {
   return { login, avatarUrl: null, human: true, state, submittedAt: ago(hoursAgo) }
 }
@@ -131,7 +144,12 @@ function pull(sketch: Sketch): PullRequest {
   const reviewers = sketch.reviewers ?? []
   const isDraft = sketch.draft === true
   const merge = mergeReview(sketch.review, isDraft)
-  const list = checks(sketch.ci, sketch.updated, sketch.number * 10)
+  const list = [
+    ...checks(sketch.ci, sketch.updated, sketch.number * 10),
+    ...(sketch.repo === APPROVAL_REPO
+      ? [check(REVIEW_CHECK, sketch.review === 'APPROVED' ? 'pass' : 'running', true, sketch.updated, sketch.number * 10)]
+      : []),
+  ]
   return {
     id: `pull-${sketch.repo}-${sketch.number}`,
     key: `${repo}#${sketch.number}`,
@@ -156,7 +174,7 @@ function pull(sketch: Sketch): PullRequest {
     squashMergeAllowed: true,
     requiredApprovals: 1,
     dismissStale: false,
-    requiredCheckNames: ['Typecheck', 'Unit tests', 'End to end'],
+    requiredCheckNames: requiredNames(sketch.repo),
     mergeable: 'MERGEABLE',
     mergeStateStatus: sketch.review === 'APPROVED' && sketch.ci !== 'fail' && sketch.ci !== 'running' ? 'CLEAN' : 'BLOCKED',
     reviewDecision: sketch.review,
@@ -508,6 +526,7 @@ function departed(): DepartedPull[] {
 
 export function snapshot(): Snapshot {
   const repos = ['api', 'billing', 'infra', 'web'].map((name) => `${ORG}/${name}`)
+  const approvalChecks = { [`${ORG}/${APPROVAL_REPO}`]: [REVIEW_CHECK] }
   return {
     viewer: VIEWER,
     syncedAt: ago(0.02),
@@ -520,6 +539,7 @@ export function snapshot(): Snapshot {
       [`${ORG}/billing`]: { icon: 'layers', color: '#cdb065' },
       [`${ORG}/infra`]: { icon: 'cloud', color: '#b79bd0' },
     },
+    approvalChecks,
     agents: {
       defaultProvider: 't3',
       repos: { [`${ORG}/infra`]: 'cursor' },
@@ -527,8 +547,8 @@ export function snapshot(): Snapshot {
       environments: { [`${ORG}/api`]: 'env-studio' },
       defaultEnvironmentId: null,
     },
-    pullRequests: minePulls(),
-    reviewPullRequests: reviewPulls(),
+    pullRequests: withApprovals(minePulls(), approvalChecks),
+    reviewPullRequests: withApprovals(reviewPulls(), approvalChecks),
     departed: departed(),
     initiatives: [{ id: LAUNCH, name: 'Winter launch', createdAt: ago(600), updatedAt: ago(600) }],
     linearConfigured: true,
@@ -562,7 +582,7 @@ export function syncStatus(snap: Snapshot): SyncStatus {
       { id: 'sync-1', kind: 'full', outcome: 'done', message: 'Read 13 pull requests', startedAt: ago(26.03), finishedAt: ago(26.02) },
     ],
     graphql: { paused: false, limit: 5000, remaining: 4312, resetAt, message: null, windows: [{ limit: 5000, remaining: 4312, resetAt }] },
-    rules: snap.repos.map((repo) => ({ repo, fetchedAt: ago(26) })),
+    rules: snap.repos.map((repo) => ({ repo, fetchedAt: ago(26), checks: requiredNames(repo.slice(ORG.length + 1)) })),
   }
 }
 

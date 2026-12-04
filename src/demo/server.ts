@@ -7,7 +7,7 @@ import { parseAgentRequest, sessionNote } from '../shared/agents.ts'
 import type { MergeEntry } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
-import { activity, agentChecks, catalog, diff, feedback, fileText, ISSUES, queue, snapshot, STATUSES, syncStatus, USERS } from './data.ts'
+import { activity, agentChecks, catalog, diff, feedback, fileText, ISSUES, queue, snapshot, STATUSES, syncStatus, USERS, withApprovals } from './data.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
 // it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
@@ -64,6 +64,17 @@ app.post('/api/repos', async (c) => {
 app.post('/api/repos/remove', async (c) => {
   const { repo } = await body<{ repo: string }>(c)
   snap.repos = snap.repos.filter((name) => name !== repo)
+  return c.json(snap)
+})
+
+app.post('/api/repos/approval-checks', async (c) => {
+  const { repo, checks } = await body<{ repo: string; checks: string[] }>(c)
+  if (repo && Array.isArray(checks)) {
+    const approvals = { ...snap.approvalChecks, [repo]: checks }
+    snap.approvalChecks = approvals
+    snap.pullRequests = withApprovals(snap.pullRequests, approvals)
+    snap.reviewPullRequests = withApprovals(snap.reviewPullRequests, approvals)
+  }
   return c.json(snap)
 })
 

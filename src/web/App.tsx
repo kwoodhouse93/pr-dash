@@ -649,6 +649,10 @@ export function App() {
                     onRepoMark={async (repo, mark) => {
                       snapshot.show(await api.setRepoMark(repo, mark))
                     }}
+                    approvalChecks={data?.approvalChecks}
+                    onApprovalChecks={async (repo, checks) => {
+                      snapshot.show(await api.setApprovalChecks(repo, checks))
+                    }}
                     onAgents={snapshot.show}
                     agentRouting={data?.agents}
                     agentChecks={agentChecks}

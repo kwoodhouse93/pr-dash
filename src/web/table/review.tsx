@@ -1,4 +1,5 @@
 import { approvedByLogin } from '../../shared/approval.ts'
+import { checkPhase } from '../../shared/ci.ts'
 import type { StackSummary } from '../../shared/stacks.ts'
 import type { MergeMark, PullRequest } from '../../shared/types.ts'
 import { useViewer } from '../feedback.tsx'
@@ -74,7 +75,16 @@ export function ReviewControl({ id, prs, summary }: { id: string; prs: PullReque
         {prs.map((pr) => (
           <div key={pr.id} className="review-line">
             {prs.length > 1 ? <span className="review-num">#{pr.number}</span> : null}
-            {pr.reviewers.length === 0 ? <span className="review-none">No reviews yet</span> : null}
+            {pr.reviewers.length === 0 && !pr.approvalChecks?.length ? <span className="review-none">No reviews yet</span> : null}
+            {(pr.approvalChecks ?? []).map((check) => {
+              const passed = checkPhase(check) === 'success'
+              return (
+                <span key={check.name} className="approval-check">
+                  {check.name}
+                  <span className={passed ? 'approval-passed' : 'review-none'}>{passed ? 'passed' : 'waiting'}</span>
+                </span>
+              )
+            })}
             {pr.reviewers.map((reviewer) => (
               <span
                 key={reviewer.login}

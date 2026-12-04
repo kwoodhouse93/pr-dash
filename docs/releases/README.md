@@ -10,6 +10,16 @@ Click a row's file count, or choose Review changes (D) from its menu, to read th
 
 ![A pull request read side by side, with review threads under their lines](media/2026-12-04/review-changes.png)
 
+### Approval checks
+
+When a repository asks for approval through a required check, such as an Engineering review check, rather than a review rule, mark that check in Settings > Workspace > Approval checks. It then counts towards the review column, not CI, so a pull request waiting for approval no longer shows CI as running or failing, and the Reviews card says whether the check is waiting or passed.
+
+![Marking Engineering review as an approval check](media/2026-12-04/approval-checks-settings.png)
+
+![An approval check in the Reviews card](media/2026-12-04/approval-check-review.png)
+
+With Allow merge without approval on, Merge without approval also works for these pull requests: it merges past the approval check when you may bypass the ruleset that requires it, and every other required check still has to pass.
+
 ### Every open pull request on Review
 
 Review now lists every open pull request someone else wrote in your repositories, not only the ones that ask for your review. Turn on Requested in the filter bar to narrow it back to the ones that request your review, by name or through a team, and the ones you have already reviewed. The Review count in the tab still counts only those.

@@ -338,7 +338,11 @@ function RowMenuBody(props: RowMenuProps) {
             {confirming ? (
               <div className="menu-confirm" role="group" aria-label={`Merge #${unapproved.number} without approval`}>
                 <h4>Merge #{unapproved.number} without approval?</h4>
-                <p>It joins the merge queue without its required approval. Checks, threads and conflicts still have to be clear.</p>
+                <p>
+                  It joins the merge queue without its required approval
+                  {unapproved.approvalChecks?.length ? `, merging past ${unapproved.approvalChecks.map((check) => check.name).join(', ')}` : ''}. Other checks,
+                  threads and conflicts still have to be clear.
+                </p>
                 <div>
                   <button type="button" className="ghost" autoFocus disabled={pending} onClick={() => setConfirming(false)}>
                     Cancel

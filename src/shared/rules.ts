@@ -140,10 +140,12 @@ const CAN_BYPASS: ReadonlySet<string> = new Set(['always', 'pull_requests_only',
 
 /**
  * Why the viewer cannot merge a pull request that lacks its required review, or null when they can.
+ * A ruleset that requires one of the repository's approval checks counts as a review rule.
  * GitHub skips every rule in a ruleset the viewer bypasses, so a ruleset holding a rule the queue
  * does not check itself refuses the merge.
  */
-export function reviewBypassBlock(rulesets: Ruleset[]): string | null {
+export function reviewBypassBlock(rulesets: Ruleset[], approvalChecks: readonly string[] = []): string | null {
+  const approvals = new Set(approvalChecks)
   let reviewRules = 0
   for (const ruleset of rulesets) {
     if (ruleset.enforcement !== 'active') continue
@@ -152,6 +154,13 @@ export function reviewBypassBlock(rulesets: Ruleset[]): string | null {
     for (const rule of ruleset.rules ?? []) {
       if (allowed && !CHECKED_RULES.has(rule.type ?? '')) {
         return `Merging without approval would also skip a rule this app does not check (${rule.type ?? 'unknown'}, in ${label}).`
+      }
+      if (rule.type === 'required_status_checks') {
+        const approval = (rule.parameters?.required_status_checks ?? []).some((check) => check.context != null && approvals.has(check.context))
+        if (!approval) continue
+        reviewRules += 1
+        if (!allowed) return `You are not allowed to bypass ${label}.`
+        continue
       }
       if (rule.type !== 'pull_request') continue
       const needs = rule.parameters
@@ -162,5 +171,5 @@ export function reviewBypassBlock(rulesets: Ruleset[]): string | null {
       if (!allowed) return `You are not allowed to bypass ${label}.`
     }
   }
-  return reviewRules > 0 ? null : 'No ruleset requires a review here, so there is no review rule to bypass.'
+  return reviewRules > 0 ? null : 'No ruleset requires a review or an approval check here, so there is nothing to bypass.'
 }
