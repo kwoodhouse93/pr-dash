@@ -35,6 +35,11 @@ let colors = { snow: '#fff', shade: 'transparent' }
 let pointer = { x: -1e4, y: -1e4 }
 /** Snow on each button, by column. Kept on the element, so it goes when the button does. */
 const piles = new WeakMap<Element, Float32Array>()
+/** Which columns of each button's top are in sight, and when that was last looked at. */
+const sight = new WeakMap<Element, { at: number; open: Uint8Array }>()
+/** How often, in milliseconds, what covers the buttons is looked at again, and how far apart along the top. */
+const SIGHT_MS = 150
+const SIGHT_STEP = 4
 let perches: Element[] = []
 let perchesAt = 0
 
@@ -122,7 +127,7 @@ function flake(fromTop: boolean): Flake {
 }
 
 /** Where a button's top is and how its corners round off, as it is drawn right now. */
-type Perch = { element: Element; left: number; top: number; right: number; radius: number; pile: Float32Array }
+type Perch = { element: Element; left: number; top: number; right: number; radius: number; pile: Float32Array; open: Uint8Array }
 
 function visiblePerches(now: number): Perch[] {
   // The buttons are looked up a few times a second. Where they are is read every frame, so snow moves with them.
@@ -140,10 +145,32 @@ function visiblePerches(now: number): Perch[] {
       pile = new Float32Array(columns)
       piles.set(element, pile)
     }
+    const open = inSight(element, box, columns, now)
+    if (!open.some(Boolean)) continue
     const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0
-    shown.push({ element, left: box.left, top: box.top, right: box.right, radius, pile })
+    shown.push({ element, left: box.left, top: box.top, right: box.right, radius, pile, open })
   }
   return shown
+}
+
+/**
+ * Which columns of a button's top nothing is drawn over, such as a drawer, a popup or the header: the button's
+ * own edge and the space just above it where snow sits must both be what is under the pointer there.
+ */
+function inSight(element: Element, box: DOMRect, columns: number, now: number): Uint8Array {
+  const kept = sight.get(element)
+  if (kept && kept.open.length === columns && now - kept.at < SIGHT_MS) return kept.open
+  const open = new Uint8Array(columns)
+  const row = element.closest('tr')
+  for (let start = 0; start < columns; start += SIGHT_STEP) {
+    const x = Math.min(box.right - 1, box.left + (start + SIGHT_STEP / 2) * COLUMN)
+    const edge = document.elementFromPoint(x, box.top + 2)
+    const above = document.elementFromPoint(x, box.top - 3)
+    const clear = Boolean(edge && element.contains(edge) && above && row?.contains(above))
+    open.fill(clear ? 1 : 0, start, start + SIGHT_STEP)
+  }
+  sight.set(element, { at: now, open })
+  return open
 }
 
 /** How far the button's top edge has dropped `x` pixels in from its side, where the corner rounds off. */
@@ -233,6 +260,7 @@ function tick(now: number) {
     for (const perch of shown) {
       if (f.x < perch.left || f.x > perch.right) continue
       const index = Math.min(perch.pile.length - 1, Math.floor((f.x - perch.left) / COLUMN))
+      if (!perch.open[index]) continue
       const surface = perch.top + cornerDrop(perch, f.x) - perch.pile[index]!
       // Only a flake coming down from above lands, not one drifting in from the side.
       if (f.y >= surface && before <= perch.top + 3) {
@@ -289,6 +317,13 @@ function drawPile(perch: Perch) {
   const at = (index: number) => Math.min(perch.right, perch.left + index * COLUMN + COLUMN / 2)
   // Drawn a pixel into the button, so no gap shows between the snow and the edge it sits on.
   const base = (x: number) => perch.top + cornerDrop(perch, x) + 1
+  // Only where the button is in sight: snow on a covered part stays there, unseen, until it is uncovered.
+  ctx!.save()
+  ctx!.beginPath()
+  for (let index = 0; index < pile.length; index++) {
+    if (perch.open[index]) ctx!.rect(perch.left + index * COLUMN, perch.top - PILE_MOST - 6, COLUMN, PILE_MOST + perch.radius + 10)
+  }
+  ctx!.clip()
   ctx!.beginPath()
   ctx!.moveTo(perch.left, base(perch.left) + perch.radius * 0.3)
   for (let index = 0; index < pile.length; index++) {
@@ -302,6 +337,7 @@ function drawPile(perch: Perch) {
   }
   ctx!.closePath()
   ctx!.fill()
+  ctx!.restore()
 }
 
 function drawGround() {
