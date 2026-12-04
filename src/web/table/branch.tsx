@@ -123,14 +123,18 @@ export function UpToDate({ id, targetKey, stackKeys, parents }: { id: string; ta
       >
         <PopHead title={`Rebase #${target.number}`} />
         <PopBody>
-          <p>{rebaseCopy(target, above)}</p>
+          <p>
+            {target.fromFork ? `#${target.number}’s branch is on a fork, so it cannot be rebased from here. Update it on GitHub.` : rebaseCopy(target, above)}
+          </p>
           {error ? <p className="launch-error">{error}</p> : null}
         </PopBody>
-        <PopFoot>
-          <button type="button" className="primary" disabled={pending || locked} onClick={() => void rebase(target)}>
-            {pending ? 'Rebasing…' : 'Rebase'}
-          </button>
-        </PopFoot>
+        {target.fromFork ? null : (
+          <PopFoot>
+            <button type="button" className="primary" disabled={pending || locked} onClick={() => void rebase(target)}>
+              {pending ? 'Rebasing…' : 'Rebase'}
+            </button>
+          </PopFoot>
+        )}
       </ClickCard>
     </td>
   )

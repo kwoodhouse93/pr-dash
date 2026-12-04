@@ -3,6 +3,7 @@ import {
   agentKindLabel,
   agentWork,
   DEFAULT_ROUTING,
+  forkAgentNote,
   providerFor,
   providerLabel,
   sessionLinks,
@@ -113,9 +114,15 @@ export function useAgentLaunch(): AgentLaunch {
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  async function launch(pr: { key: string }, request: AgentRequest, override?: AgentProviderId): Promise<boolean> {
+  async function launch(pr: { key: string; number?: number; fromFork?: boolean }, request: AgentRequest, override?: AgentProviderId): Promise<boolean> {
     const provider = override ?? providerFor(routing, pullKeyRepo(pr.key))
     const name = providerLabel(provider)
+    if (pr.fromFork && pr.number != null) {
+      const message = forkAgentNote(pr.number)
+      setError(message)
+      toastError(message, { heading: `Could not start ${name}` })
+      return false
+    }
     setError(null)
     setPending(launchTag(pr.key, request))
     // Open during the click so the browser allows the tab. Paint the loading

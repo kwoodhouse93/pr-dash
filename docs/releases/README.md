@@ -10,6 +10,18 @@ Click a row's file count, or choose Review changes (D) from its menu, to read th
 
 ![A pull request read side by side, with review threads under their lines](media/2026-12-04/review-changes.png)
 
+### Every open pull request on Review
+
+Review now lists every open pull request someone else wrote in your repositories, not only the ones that ask for your review. Turn on Requested in the filter bar to narrow it back to the ones that request your review, by name or through a team, and the ones you have already reviewed. The Review count in the tab still counts only those.
+
+![The Requested filter on Review](media/2026-12-04/review-requested-filter.png)
+
+### Pull requests from forks
+
+A pull request whose branch is on a fork has a Fork tag beside its title. It always stands on its own rather than in a stack, and agents and Rebase explain that they cannot work on a fork's branch instead of failing or picking up a branch of the same name.
+
+![A pull request from a fork](media/2026-12-04/fork-pill.png)
+
 ### Christmas decorations
 
 Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace, a tree or both sit at the foot of the sidebar. None of it changes what anything does.

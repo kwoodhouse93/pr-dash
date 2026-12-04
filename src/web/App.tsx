@@ -711,7 +711,7 @@ export function App() {
                 {page === 'review' && !booting && data && data.repos.length > 0 && prs.length === 0 && !refreshing ? (
                   <div className="empty">
                     <h2>No pull requests to review</h2>
-                    <p>This view is open pull requests that request your review, including your teams, and open pull requests you have already reviewed.</p>
+                    <p>This view is every open pull request someone else wrote in your repositories. Refresh again after the next one is open.</p>
                   </div>
                 ) : null}
                 {listPage && prs.length > 0 && !visible ? (

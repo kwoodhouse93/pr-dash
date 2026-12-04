@@ -1,16 +1,20 @@
 # Agent notes
 
-When you change files in this repository, commit the change and push it to `main` before you finish. Do not wait to be asked.
+When you change files in this repository, open a pull request for the change before you finish. Do not wait to be asked.
 
-- Commit on `main` and push to `origin/main`.
+- Start a branch from the latest `origin/main`, named `{type}/{oneliner}`, such as `feat/agents-page-filter` or `fix/stale-review-count`.
 - Stage only the files for the change. Leave unrelated edits alone.
+- Run `npm run lint`, `npm run typecheck` and `npm test` before you push. CI runs the same checks, and `main` requires them to pass.
+- Push the branch and open a pull request against `main`. Write a short title and a plain description of what changed and why.
+- Do not merge the pull request, push to `main` or approve your own work unless the user asks. A merge to `main` publishes the build the desktop app downloads.
+- If CI fails on the pull request, fix it on the same branch.
 - Do not commit secrets (`.env`, credentials, tokens).
 - Do not force-push `main`, skip hooks, or change git config.
-- Skip the commit when there is nothing to commit, or when the user said not to commit or push.
+- Skip the pull request when there is nothing to commit, or when the user said not to commit or push.
 
 ## Release notes
 
-`docs/releases/README.md` is what changed in the dashboard, newest first, one section for each day that changed something. When a change you push is one a person using the dashboard would see or do differently, add a note to it in the same commit. Decide this yourself; do not ask.
+`docs/releases/README.md` is what changed in the dashboard, newest first, one section for each day that changed something. When a change is one a person using the dashboard would see or do differently, add a note to it in the same pull request. Decide this yourself; do not ask.
 
 - Put the note under today's heading at the top, such as `## 30 November 2026`. Add the heading if today has none.
 - A note is a `###` heading that names the thing, then one to three sentences on what it is and where to find it. Plain words, present tense, nothing about how it was built.

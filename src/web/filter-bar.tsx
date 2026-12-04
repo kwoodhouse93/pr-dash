@@ -56,6 +56,7 @@ export function activeFilterLabels(filters: Filters, page: ListName, initiatives
     const name = initiatives.find((initiative) => initiative.id === filters.initiativeId)?.name
     labels.push(`initiative: ${name ?? 'one that no longer exists'}`)
   }
+  if (filters.requestedOnly && page === 'review') labels.push('Requested')
   if (filters.awaitingOnly) labels.push(awaitingLabel(page))
   if (filters.hideDrafts) labels.push('Hide drafts')
   return labels
@@ -125,10 +126,9 @@ export function FilterBar({
         })),
       ] as Option<string | null>[],
       awaiting: count({ awaitingOnly: true }),
+      requested: count({ requestedOnly: true }),
     }
   }, [prs, repos, initiatives, filters, page, viewer])
-
-  const noun = page === 'review' ? 'to review' : 'open'
 
   return (
     <div className="filters">
@@ -180,6 +180,18 @@ export function FilterBar({
           footer={{ label: 'Manage initiatives in Settings', onClick: onManageInitiatives }}
         />
         <span className="filter-rule" aria-hidden="true" />
+        {page === 'review' ? (
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={filters.requestedOnly}
+            title="Only pull requests your review was asked for, or that you have reviewed"
+            onClick={() => onPatch({ requestedOnly: !filters.requestedOnly })}
+          >
+            Requested
+            <span className="chip-count">{options.requested}</span>
+          </button>
+        ) : null}
         <button type="button" className="chip" aria-pressed={filters.awaitingOnly} onClick={() => onPatch({ awaitingOnly: !filters.awaitingOnly })}>
           {awaitingLabel(page)}
           <span className="chip-count">{options.awaiting}</span>
@@ -197,11 +209,11 @@ export function FilterBar({
         <span className="filter-count">
           {filtersOn ? (
             <>
-              <strong>{matched}</strong> of {prs.length} {noun}
+              <strong>{matched}</strong> of {prs.length} open
             </>
           ) : (
             <>
-              <strong>{prs.length}</strong> {noun}
+              <strong>{prs.length}</strong> open
             </>
           )}
         </span>

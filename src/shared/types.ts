@@ -91,6 +91,8 @@ export type PullRequest = {
   changedFiles: number
   baseRef: string
   headRef: string
+  /** The head branch lives in a fork, so this dashboard cannot fetch or push it from the repository. Missing on snapshots saved before this was read. */
+  fromFork?: boolean
   defaultBranch: string
   squashMergeAllowed: boolean
   requiredApprovals: number
@@ -260,6 +262,8 @@ export type Filters = {
   /** Whether the signed-in viewer's own approval should include or exclude a pull request. Only meaningful on the review tab. */
   approvedByMe: 'all' | 'only' | 'exclude'
   awaitingOnly: boolean
+  /** Only pull requests your review was asked for, or that you have reviewed. Only meaningful on the review tab. */
+  requestedOnly: boolean
   initiativeId: string | null
 }
 
@@ -273,5 +277,6 @@ export const DEFAULT_FILTERS: Filters = {
   review: 'all',
   approvedByMe: 'all',
   awaitingOnly: false,
+  requestedOnly: false,
   initiativeId: null,
 }

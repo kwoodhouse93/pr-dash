@@ -188,6 +188,11 @@ function DataRow({
       <td className="title-block">
         <div className="title-line">
           {pr.isDraft ? <span className="pill draft">Draft</span> : null}
+          {pr.fromFork ? (
+            <span className="pill" title="The branch is on a fork. Agents and rebasing work only on branches in the repository.">
+              Fork
+            </span>
+          ) : null}
           <a href={prHref} target="_blank" rel="noreferrer" title={pr.title}>
             {pr.title}
           </a>
