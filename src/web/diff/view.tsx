@@ -24,6 +24,7 @@ import { FeedbackList, feedbackTarget, type ThreadLocator, useFeedbackCounts, us
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
+import { Markdown } from '../markdown.tsx'
 import { useClosing } from '../motion.tsx'
 import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { dismiss } from '../sounds.ts'
@@ -539,6 +540,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
               </button>
             </div>
           ) : null}
+          {diff ? <Description text={diff.description} author={pr.author} /> : null}
           {diff?.filesTruncated ? (
             <p className="faint dv-message">
               GitHub lists the first {formatCount(diff.files.length)} files.{' '}
@@ -590,6 +592,22 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
       </div>
     </div>,
     document.body,
+  )
+}
+
+/** What the author says the pull request is for, above its files so it is read first. A long one scrolls within itself. */
+function Description({ text, author }: { text: string; author: string }) {
+  const [open, setOpen] = useState(true)
+  const empty = !text.trim()
+  return (
+    <section className="dv-about" aria-label="Description">
+      <button type="button" className="dv-about-head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <Icon name="fold" className="dv-about-caret" />
+        <span className="dv-about-title">Description</span>
+        <span className="faint">{author}</span>
+      </button>
+      {open ? <div className="dv-about-body">{empty ? <p className="faint">No description.</p> : <Markdown className="md" text={text} />}</div> : null}
+    </section>
   )
 }
 

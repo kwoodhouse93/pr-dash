@@ -3039,6 +3039,30 @@ body:has(.dv-page) .popover { z-index: 41; }
 .dv-stale details { margin: 0 0 8px; }
 .dv-stale pre { margin: 4px 0 8px; white-space: pre-wrap; font-size: 12px; }
 
+.dv-about { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.dv-about-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.dv-about-head[aria-expanded="true"] { border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; }
+.dv-about-caret { width: 14px; height: 14px; margin: 0 4px; color: var(--muted); transition: transform 120ms ease; }
+.dv-about-head[aria-expanded="true"] .dv-about-caret { transform: rotate(90deg); }
+.dv-about-title { font-weight: 600; }
+.dv-about-body { max-height: 40vh; overflow: auto; padding: 12px 16px 4px; font-size: 14px; }
+.dv-about-body .md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 10px; }
+.dv-about-body .md img { max-width: 100%; }
+.dv-about-body .md :is(h1, h2, h3, h4) { margin: 14px 0 8px; font-size: 15px; }
+.dv-about-body .md > :first-child { margin-top: 0; }
 .dv-file {
   margin: 0 0 12px;
   border: 1px solid var(--line);

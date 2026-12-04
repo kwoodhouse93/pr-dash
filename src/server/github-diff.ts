@@ -34,7 +34,7 @@ async function json<T>(response: Response): Promise<T> {
 }
 
 export async function fetchPullDiff(token: string, repo: string, number: number): Promise<PullDiff> {
-  const pull = await json<{ head: { sha: string } }>(await rest(token, `/repos/${repo}/pulls/${number}`))
+  const pull = await json<{ head: { sha: string }; body: string | null }>(await rest(token, `/repos/${repo}/pulls/${number}`))
   const files: DiffFile[] = []
   for (let page = 1; files.length < FILE_LIMIT; page += 1) {
     const batch = await json<RawFile[]>(await rest(token, `/repos/${repo}/pulls/${number}/files?per_page=${PAGE}&page=${page}`))
@@ -50,7 +50,7 @@ export async function fetchPullDiff(token: string, repo: string, number: number)
     }
     if (batch.length < PAGE) break
   }
-  return { headSha: pull.head.sha, files, filesTruncated: files.length >= FILE_LIMIT }
+  return { headSha: pull.head.sha, description: pull.body ?? '', files, filesTruncated: files.length >= FILE_LIMIT }
 }
 
 export async function submitReview(token: string, repo: string, number: number, request: Omit<ReviewRequest, 'key'>): Promise<void> {

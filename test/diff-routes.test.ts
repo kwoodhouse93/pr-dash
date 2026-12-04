@@ -52,11 +52,12 @@ describe('diff and review routes', () => {
     answer = (url) =>
       url.includes('/files')
         ? Response.json([{ filename: 'b.ts', previous_filename: 'a.ts', status: 'renamed', additions: 1, deletions: 0, patch: '@@ -1 +1 @@\n+x' }])
-        : Response.json({ head: { sha: SHA } })
+        : Response.json({ head: { sha: SHA }, body: 'Why this changes.' })
     const { status, body } = await call('GET', `/api/diff?key=${encodeURIComponent(key)}`)
     expect(status).toBe(200)
     expect(body).toEqual({
       headSha: SHA,
+      description: 'Why this changes.',
       filesTruncated: false,
       files: [{ path: 'b.ts', previousPath: 'a.ts', status: 'renamed', additions: 1, deletions: 0, patch: '@@ -1 +1 @@\n+x' }],
     })

@@ -52,6 +52,7 @@ describe('review page', () => {
     vi.mocked(api.pullFeedback).mockResolvedValue(feedback)
     vi.mocked(api.pullDiff).mockResolvedValue({
       headSha: SHA,
+      description: 'Swaps **old** for new.',
       filesTruncated: false,
       files: [
         { path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -1,2 +1,2 @@\n keep\n-old\n+new' },
@@ -107,6 +108,21 @@ describe('review page', () => {
     expect(document.querySelector('[aria-label="logo.png"]')?.textContent).toContain('binary or the diff is too large')
   })
 
+  it('shows the description above the files, folds it away, and says when there is none', async () => {
+    await render('ada')
+    const about = document.querySelector('section[aria-label="Description"]')
+    expect(about?.compareDocumentPosition(document.querySelector('.dv-file')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(about?.querySelector('strong')?.textContent).toBe('old')
+
+    await click(about?.querySelector('button[aria-expanded="true"]'))
+    expect(about?.querySelector('.md')).toBeNull()
+
+    act(() => root?.unmount())
+    vi.mocked(api.pullDiff).mockResolvedValue({ headSha: SHA, description: '  ', filesTruncated: false, files: [] })
+    await render('ada')
+    expect(document.querySelector('section[aria-label="Description"]')?.textContent).toContain('No description.')
+  })
+
   it('sets removed lines beside the lines that replaced them', async () => {
     localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'split', tree: true }))
     await render('ada')
@@ -124,6 +140,7 @@ describe('review page', () => {
     vi.mocked(api.fileText).mockResolvedValue({ text: `${lines.join('\n')}\n` })
     vi.mocked(api.pullDiff).mockResolvedValue({
       headSha: SHA,
+      description: '',
       filesTruncated: false,
       files: [
         { path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -30,2 +30,2 @@\n line 30\n-old\n+line 31' },

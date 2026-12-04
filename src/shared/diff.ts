@@ -17,6 +17,8 @@ export type DiffFile = {
 export type PullDiff = {
   /** The commit the files were read at. Comments are placed against it. */
   headSha: string
+  /** The pull request's description, in Markdown; empty when it has none. */
+  description: string
   files: DiffFile[]
   /** More files changed than GitHub will list. */
   filesTruncated: boolean

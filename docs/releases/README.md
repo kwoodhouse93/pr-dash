@@ -38,6 +38,12 @@ When the pull request you are reviewing is part of a stack, a strip under the re
 
 ![The stack strip on the review page](media/2026-12-04/review-stack.png)
 
+### The description on the review page
+
+The review page opens with the pull request's description above its files, so you know what it is for before reading the code. Click its heading to fold it away.
+
+![A pull request's description above its files](media/2026-12-04/review-description.png)
+
 ### Comments beside the diff
 
 The review page has the pull request's conversation and review threads in a panel on the right: press the speech-bubble button at the top, which shows how many threads are unresolved, or C. Reply and resolve there without leaving the diff, or click a thread's file and line to go to it in the diff. Drag the edge of the panel or the file tree to make it wider or narrower, and close either when you want the room; both stay as you left them.
