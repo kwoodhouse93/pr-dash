@@ -190,55 +190,12 @@ img.fav, .dot { flex: none; width: 14px; height: 14px; border-radius: 3px; }
 .pop .sec { margin-top: 2px; }
 .pop .row:hover { background: var(--chip); }
 
-/* The Christmas fireplace at the foot of the sidebar, when the dashboard's decorations have it and there is room. */
-.fireplace { position: relative; flex: none; height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 10px; overflow: hidden; pointer-events: none; }
-.fireplace[hidden] { display: none; }
-.fire-light {
-  position: absolute; left: -20%; right: -20%; bottom: -30px; height: 110px;
-  background: radial-gradient(ellipse at 50% 70%, var(--xmas-glow), transparent 70%); animation: hearth-light 2.4s ease-in-out infinite alternate;
-}
-.mantel { position: relative; z-index: 1; width: 172px; height: 9px; border-radius: 2px; background: linear-gradient(var(--xmas-bark), var(--xmas-mortar)); }
-.stocking {
-  position: absolute; top: 8px; left: 34px; width: 16px; height: 26px; background: var(--xmas-red);
-  clip-path: polygon(0 0, 70% 0, 70% 62%, 100% 74%, 100% 100%, 40% 100%, 0 82%);
-  box-shadow: inset 0 6px 0 var(--snow); animation: stocking 4s ease-in-out infinite alternate; transform-origin: 50% 0;
-}
-.stocking.two { left: 118px; background: var(--xmas-green); animation-delay: -2s; }
-.hearth {
-  position: relative; width: 150px; height: 92px; display: flex; align-items: flex-end; justify-content: center;
-  background:
-    repeating-linear-gradient(0deg, var(--xmas-mortar) 0 2px, transparent 2px 13px),
-    repeating-linear-gradient(90deg, var(--xmas-mortar) 0 2px, transparent 2px 26px),
-    linear-gradient(var(--xmas-brick), var(--xmas-brick-dark));
-  border-radius: 2px 2px 0 0;
-}
-.firebox {
-  position: relative; width: 92px; height: 60px; overflow: hidden; border-radius: 46px 46px 0 0;
-  background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--xmas-flame) 40%, var(--xmas-hearth)), var(--xmas-hearth) 70%);
-  box-shadow: inset 0 4px 10px var(--xmas-dark);
-}
-.log { position: absolute; bottom: 4px; left: 18px; width: 56px; height: 9px; border-radius: 5px; background: var(--xmas-bark); transform: rotate(8deg); }
-.log.two { transform: rotate(-9deg); bottom: 6px; }
-.flame {
-  position: absolute; bottom: 9px; left: 32px; width: 26px; height: 40px; transform-origin: 50% 100%; mix-blend-mode: screen;
-  border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
-  background: radial-gradient(ellipse at 50% 80%, var(--xmas-flame-core) 0 15%, var(--xmas-gold) 35%, var(--xmas-flame) 60%, transparent 72%);
-  animation: hearth-flame 1.3s ease-in-out infinite alternate;
-}
-.flame.two { left: 20px; height: 30px; animation-duration: 1.1s; animation-delay: -0.4s; }
-.flame.three { left: 46px; height: 33px; animation-duration: 1.6s; animation-delay: -0.8s; }
-.flame.four { left: 34px; width: 20px; height: 24px; animation-duration: 0.9s; animation-delay: -0.2s; }
-.spark { position: absolute; bottom: 24px; left: 44px; width: 2px; height: 2px; border-radius: 50%; background: var(--xmas-gold); opacity: 0; animation: hearth-spark 2.2s ease-out infinite; }
-.spark.two { left: 36px; animation-delay: -0.9s; }
-.spark.three { left: 54px; animation-delay: -1.6s; }
-@keyframes hearth-flame {
-  0% { transform: scale(1, 1) skewX(0); }
-  30% { transform: scale(0.92, 1.1) skewX(4deg); }
-  60% { transform: scale(1.06, 0.92) skewX(-3deg); }
-  100% { transform: scale(0.96, 1.05) skewX(2deg); }
-}
-@keyframes hearth-spark { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(8px, -40px); } }
-@keyframes hearth-light { from { opacity: 0.7; } }
-@keyframes stocking { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
-@media (prefers-reduced-motion: reduce) { :root:not([data-animations="on"]) .fireplace * { animation: none; } }
-:root[data-animations="off"] .fireplace * { animation: none; }
+/*
+ * The Christmas scene at the foot of the sidebar, under the tabs. The tabs draw over it on a background that fades
+ * out below the last of them, and it hides once they would cover most of it.
+ */
+.side-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.side-main > .side-body { position: relative; z-index: 1; }
+.side-body.over-scene { background: linear-gradient(var(--bg-side) var(--solid, 0), transparent calc(var(--solid, 0px) + 56px)); }
+.scene { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
+.scene[hidden] { display: none; }

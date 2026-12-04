@@ -352,7 +352,7 @@ function render() {
     $('grouping').textContent = state.grouping
     const nodes = state.nodes.map(treeNode)
     $('nodes').replaceChildren(...(nodes.length ? nodes : [el('div', 'empty', 'No tabs open. A link on the dashboard opens here.')]))
-    placeFireplace()
+    placeScene()
   } else {
     $('tabs').replaceChildren(...state.tabs.map(stripTab))
   }
@@ -407,22 +407,35 @@ window.shell.onFlight(async (job) => {
   render()
 })
 
-/** How tall the fireplace is, with room above it. */
-const FIREPLACE_ROOM = 150
+/** How much of the Christmas scene the tabs may cover before it hides. */
+const SCENE_COVER = 0.6
+let sceneMarkup = ''
 
-/** The Christmas fireplace sits at the foot of the sidebar, only where the tabs and agents leave it room. */
-function placeFireplace() {
-  const fireplace = $('fireplace')
+/**
+ * The Christmas scene sits at the foot of the sidebar with the tabs and agents drawn over it. Their background fades
+ * out below the last of them, so the top of the scene softens away, and the scene hides once they would cover most of
+ * it. The markup is drawn by the main process from the dashboard's choices.
+ */
+function placeScene() {
+  const scene = $('scene')
   const body = document.querySelector('.side-body')
-  if (!state.fireplace) {
-    fireplace.hidden = true
+  if (state.scene !== sceneMarkup) {
+    sceneMarkup = state.scene ?? ''
+    scene.innerHTML = sceneMarkup
+  }
+  scene.hidden = !sceneMarkup
+  if (scene.hidden) {
+    body.classList.remove('over-scene')
     return
   }
   const content = [...body.children].reduce((height, child) => height + child.offsetHeight, 0)
-  const room = body.clientHeight + (fireplace.hidden ? 0 : fireplace.offsetHeight)
-  fireplace.hidden = content + FIREPLACE_ROOM > room
+  const height = scene.offsetHeight
+  const covered = content - (body.clientHeight - height)
+  scene.hidden = covered > height * SCENE_COVER
+  body.classList.toggle('over-scene', !scene.hidden)
+  body.style.setProperty('--solid', `${content}px`)
 }
-window.addEventListener('resize', () => state?.sidebar && placeFireplace())
+window.addEventListener('resize', () => state?.sidebar && placeScene())
 
 window.shell.onState((next) => {
   const wasOpen = menuOpen

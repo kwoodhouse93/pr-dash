@@ -1,0 +1,52 @@
+/*
+ * What moves in the Christmas scene drawn by src/shared/scene.ts: flames, sparks, lights, stockings and sleeping
+ * pets. Shared by the dashboard's Settings preview and the desktop sidebar, which copies this file at build.
+ */
+/* The scene sets its own paint: icon styles on svg elsewhere on the page must not reach it. */
+.hs { display: block; width: 100%; height: auto; overflow: visible; fill: black; stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
+.hs * { transform-box: fill-box; }
+.hs .hs-flame { transform-origin: 50% 100%; mix-blend-mode: screen; animation: hs-flicker 1.3s ease-in-out infinite alternate; }
+.hs .hs-candle { transform-origin: 50% 100%; animation: hs-flicker 0.9s ease-in-out infinite alternate; }
+.hs .hs-spark { opacity: 0; animation: hs-spark 2.4s ease-out infinite; }
+.hs .hs-pulse { animation: hs-pulse 2.6s ease-in-out infinite alternate; }
+.hs .hs-glow { animation: hs-pulse 1.8s ease-in-out infinite alternate; }
+.hs .hs-sway { transform-origin: 50% 0; animation: hs-sway 4s ease-in-out infinite alternate; }
+.hs .hs-twinkle { animation: hs-twinkle 1.8s ease-in-out infinite; }
+.hs .hs-breathe { transform-origin: 50% 100%; animation: hs-breathe 3.2s ease-in-out infinite; }
+.hs .hs-flurry { animation: hs-flurry 3s linear infinite; }
+.hs .hs-pop { transform-origin: 50% 0; animation: hs-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.hs .hs-accent { fill: var(--accent); }
+
+.hs .hs-u0 { animation-duration: 1.3s; }
+.hs .hs-u1 { animation-duration: 1.1s; }
+.hs .hs-u2 { animation-duration: 1.6s; }
+.hs .hs-u3 { animation-duration: 0.9s; }
+.hs .hs-u4 { animation-duration: 1.2s; }
+.hs .hs-d0 { animation-delay: 0s; }
+.hs .hs-d1 { animation-delay: -0.2s; }
+.hs .hs-d2 { animation-delay: -0.4s; }
+.hs .hs-d3 { animation-delay: -0.6s; }
+.hs .hs-d4 { animation-delay: -0.8s; }
+.hs .hs-d5 { animation-delay: -1s; }
+.hs .hs-d6 { animation-delay: -1.5s; }
+.hs .hs-d7 { animation-delay: -1.3s; }
+.hs .hs-d8 { animation-delay: -1.6s; }
+
+@keyframes hs-flicker {
+  0% { transform: scale(1, 1) skewX(0); }
+  35% { transform: scale(0.9, 1.12) skewX(5deg); }
+  70% { transform: scale(1.07, 0.9) skewX(-4deg); }
+  100% { transform: scale(0.96, 1.05) skewX(2deg); }
+}
+@keyframes hs-spark { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(7px, -38px); } }
+@keyframes hs-pulse { from { opacity: 0.65; } to { opacity: 1; } }
+@keyframes hs-sway { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes hs-twinkle { 50% { opacity: 0.25; } }
+@keyframes hs-breathe { 50% { transform: scale(1.03, 1.06); } }
+@keyframes hs-flurry { from { transform: translateY(-7px); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(7px); opacity: 0; } }
+@keyframes hs-pop { from { transform: scale(0) rotate(-20deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-animations="on"]) .hs * { animation: none; }
+}
+:root[data-animations="off"] .hs * { animation: none; }

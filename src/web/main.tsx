@@ -9,6 +9,7 @@ import { installSounds } from './sounds.ts'
 import { applyTheme } from './theme.ts'
 import './themes.css'
 import './styles.css'
+import './scene.css'
 
 applyTheme(loadPreferences().theme)
 installSounds()

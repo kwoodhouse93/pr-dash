@@ -2581,3 +2581,24 @@ tr.draft .cobweb { opacity: 0.5; }
 /* Settings: the trimmings wrap as a set of chips. */
 .xmas-setting .segmented { flex-wrap: wrap; justify-content: flex-end; }
 .xmas-extras { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 460px; }
+
+/* Settings: the desktop sidebar's scene, a preview beside its choices. */
+.panel-row.xmas-scene { display: grid; grid-template-columns: minmax(200px, 280px) 1fr; align-items: start; gap: 20px; padding: 4px 16px 16px; border-top: 0; }
+@media (max-width: 760px) { .panel-row.xmas-scene { grid-template-columns: 1fr; } }
+.xmas-scene-side { position: sticky; top: 12px; display: grid; gap: 10px; }
+.xmas-scene-preview { padding-top: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-side); overflow: hidden; }
+.xmas-scene-preview.hanging svg { cursor: crosshair; }
+.xmas-scene-preview .hs-bauble { cursor: pointer; }
+.xmas-baubles { display: grid; gap: 8px; }
+.xmas-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.xmas-swatch {
+  width: 22px; height: 22px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--c);
+  box-shadow: inset -3px -4px 6px var(--xmas-dark), inset 3px 3px 5px var(--xmas-shine);
+}
+.xmas-swatch[aria-pressed="true"] { border-color: var(--text); }
+.xmas-bauble-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.xmas-scene-options { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 8px 14px; min-width: 0; }
+.xmas-scene-options h4 { margin: 0; color: var(--muted); font-size: 14px; font-weight: 400; }
+.xmas-scene-options .segmented { flex-wrap: wrap; justify-self: start; }
+.xmas-scene-options .xmas-extras { justify-content: flex-start; }
+.xmas-scene-options .segmented button { padding: 4px 9px; }

@@ -25,3 +25,5 @@ await build({
 })
 // The window wears the dashboard's colours, so it is built with the dashboard's themes.
 cpSync('../src/web/themes.css', 'dist/chrome/themes.css')
+// The Christmas scene in the sidebar moves as the one in the dashboard's Settings does.
+cpSync('../src/web/scene.css', 'dist/chrome/scene.css')

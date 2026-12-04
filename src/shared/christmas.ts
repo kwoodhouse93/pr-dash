@@ -6,6 +6,8 @@
  * the year it was done in, so they come down by themselves and are offered again the next December.
  */
 
+import { SCENE_DEFAULTS, type Scene, sceneOf } from './scene.ts'
+
 export const LIGHT_PATTERNS = ['steady', 'twinkle', 'chase', 'alternate', 'wave', 'glow'] as const
 export type LightPattern = (typeof LIGHT_PATTERNS)[number]
 export const LIGHT_COLOURS = ['multi', 'warm', 'accent'] as const
@@ -14,7 +16,7 @@ export const SNOW_AMOUNTS = ['flurry', 'snowfall', 'blizzard'] as const
 export type SnowAmount = (typeof SNOW_AMOUNTS)[number]
 
 /** The decorations that are simply on or off. */
-export const EXTRAS = ['gifts', 'sleighbells', 'baubles', 'trees', 'candles', 'sleigh', 'countdown', 'fireplace'] as const
+export const EXTRAS = ['gifts', 'sleighbells', 'baubles', 'trees', 'candles', 'sleigh', 'countdown'] as const
 export type Extra = (typeof EXTRAS)[number]
 
 export type Christmas = {
@@ -25,6 +27,8 @@ export type Christmas = {
   lights: LightPattern | 'off'
   colours: LightColours
   snow: SnowAmount | 'off'
+  /** What the desktop sidebar shows at its foot. */
+  scene: Scene
 } & Record<Extra, boolean>
 
 export const CHRISTMAS_DEFAULTS: Omit<Christmas, 'on' | 'year'> = {
@@ -38,7 +42,7 @@ export const CHRISTMAS_DEFAULTS: Omit<Christmas, 'on' | 'year'> = {
   candles: true,
   sleigh: true,
   countdown: true,
-  fireplace: true,
+  scene: SCENE_DEFAULTS,
 }
 
 /** Saved choices read back, or null when the decorations have never been turned on in this browser. */
@@ -56,6 +60,7 @@ export function christmasOf(raw: unknown): Christmas | null {
     lights: value.lights === 'off' || LIGHT_PATTERNS.includes(value.lights as LightPattern) ? (value.lights as Christmas['lights']) : CHRISTMAS_DEFAULTS.lights,
     colours: LIGHT_COLOURS.includes(value.colours as LightColours) ? (value.colours as LightColours) : CHRISTMAS_DEFAULTS.colours,
     snow: value.snow === 'off' || SNOW_AMOUNTS.includes(value.snow as SnowAmount) ? (value.snow as Christmas['snow']) : CHRISTMAS_DEFAULTS.snow,
+    scene: sceneOf(value.scene, (raw as { fireplace?: unknown }).fireplace),
     ...extras,
   }
 }
