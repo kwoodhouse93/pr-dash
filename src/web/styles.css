@@ -2675,6 +2675,8 @@ tr.draft .cobweb { opacity: 0.5; }
 }
 .dv-number { color: var(--faint); font-weight: 400; }
 .dv-page.switched { animation: none; }
+/* Popovers open from inside the review page, which sits over the list's own popovers. */
+body:has(.dv-page) .popover { z-index: 41; }
 
 /* The stack the pull request is in, as tabs closest to the trunk first; the open one is underlined. */
 .dv-stack {
@@ -2694,12 +2696,14 @@ tr.draft .cobweb { opacity: 0.5; }
 .dv-stack-gap span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-stack-gap::after { content: "→"; margin-left: 8px; font-style: normal; }
 .dv-stack-pr {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 7px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
   width: 100%;
   min-width: 0;
-  height: 38px;
+  height: 50px;
   padding: 0 12px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -2708,8 +2712,30 @@ tr.draft .cobweb { opacity: 0.5; }
   color: var(--muted);
   text-align: left;
 }
+/* The pull request's state as the list's stack segments show it: broken, needs you, ready, draft or waiting. */
+.dv-stack-pr::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: transparent; }
+.dv-stack-pr.seg-broken::before { background: var(--red); }
+.dv-stack-pr.seg-you::before { background: var(--amber); }
+.dv-stack-pr.seg-ready::before { background: var(--green); }
+.dv-stack-pr.seg-draft::before { background: repeating-linear-gradient(90deg, var(--faint) 0 4px, transparent 4px 8px); }
 .dv-stack-pr:hover { background: var(--bg-hover); color: var(--text); }
 .dv-stack-pr.current { border-bottom-color: var(--accent); color: var(--text); }
+.dv-stack-pr.outside { text-decoration: none; }
+.dv-stack-pr.outside .dv-stack-title { color: var(--faint); font-style: italic; }
+.dv-stack-line, .dv-stack-facts { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.dv-stack-facts { gap: 10px; padding-left: 19px; color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.dv-fact { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.dv-fact svg { width: 12px; height: 12px; }
+.dv-fact-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.dv-fact.ci-green { color: var(--green); }
+.dv-fact.ci-red, .dv-fact.conflict { color: var(--red); }
+.dv-fact.ci-yellow { color: var(--yellow); }
+.dv-fact.ci-pending { color: var(--blue); }
+.dv-fact.review-approved { color: var(--green); }
+.dv-fact.review-changes { color: var(--red); }
+.dv-fact.size { gap: 4px; margin-left: auto; }
+.dv-fact.size .add { color: var(--green); }
+.dv-fact.size .del { color: var(--red); }
 .dv-stack-mark { flex: none; width: 12px; font-size: 12px; text-align: center; }
 .dv-stack-mark.reviewed { color: var(--green); }
 .dv-stack-mark.changed { color: var(--amber); }
@@ -2717,8 +2743,6 @@ tr.draft .cobweb { opacity: 0.5; }
 .dv-stack-number { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
 .dv-stack-pr.current .dv-stack-number { color: var(--muted); }
 .dv-stack-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dv-stack-pr.outside { text-decoration: none; font-style: italic; }
-.dv-stack-pr.outside .dv-stack-title { color: var(--faint); }
 .dv-stack-pending {
   flex: none;
   min-width: 18px;
@@ -2731,7 +2755,12 @@ tr.draft .cobweb { opacity: 0.5; }
   line-height: 16px;
   text-align: center;
 }
-.dv-stack-draft { flex: none; padding: 0 6px; border-radius: 4px; background: var(--chip-strong); color: var(--faint); font-size: 11px; }
+.dv-stack-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.dv-stack-card dt { color: var(--faint); }
+.dv-stack-card dd { margin: 0; }
+.seg-text.broken { color: var(--red); }
+.seg-text.you { color: var(--amber); }
+.seg-text.ready { color: var(--green); }
 .dv-stack .dv-hint { flex: none; display: flex; align-items: center; gap: 3px; }
 @media (max-width: 900px) { .dv-stack .dv-hint { display: none; } }
 .dv-title p {

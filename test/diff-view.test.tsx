@@ -251,6 +251,15 @@ describe('review page', () => {
       expect(document.querySelector('.dv-stack-gap')).toBeNull()
     })
 
+    it('gives each pull request its CI, reviews, threads and size, and colours it as the list does', async () => {
+      const broken = stack.map((pr, at) => (at === 2 ? { ...pr, ci: 'red' as const, unresolvedCount: 3, changesRequested: true } : pr))
+      await render('ada', { stack: broken, onOpen: vi.fn() })
+      const top = document.querySelectorAll('.dv-stack-pr')[2]
+      expect(top?.classList.contains('seg-broken')).toBe(true)
+      expect([...(top?.querySelectorAll('.dv-fact') ?? [])].map((fact) => fact.textContent)).toEqual(['CI', 'Changes requested', '3', '+1−0'])
+      expect(top?.querySelector('.dv-fact')?.classList.contains('ci-red')).toBe(true)
+    })
+
     it('moves down and up the stack with [ and ]', async () => {
       const onOpen = vi.fn()
       await render('ada', { stack, onOpen })
