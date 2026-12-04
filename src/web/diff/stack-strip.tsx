@@ -16,6 +16,16 @@ const MARK: Record<ReviewMark, { glyph: string; label: string }> = {
   unreviewed: { glyph: '○', label: 'Not reviewed' },
 }
 
+/** Where reviewing a stack starts: the lowest pull request still waiting on you, or the bottom when none is. */
+export function firstToReview(bottomFirst: PullRequest[], viewer: string | null): PullRequest | undefined {
+  return (
+    bottomFirst.find((pr) => {
+      const mark = reviewMark(pr, viewer)
+      return mark === 'unreviewed' || mark === 'changed'
+    }) ?? bottomFirst[0]
+  )
+}
+
 /** A title without its conventional-commit type, which every pull request in a stack tends to share. */
 export function shortTitle(title: string): string {
   return title.replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, '') || title

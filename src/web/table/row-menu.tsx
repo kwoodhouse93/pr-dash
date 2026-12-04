@@ -5,7 +5,9 @@ import { downstackKeys, type Parents } from '../../shared/stacks.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { launchTag, useAgentLaunch, useAgentName } from '../agent-launch.tsx'
 import { reviewChase } from '../chase.ts'
+import { firstToReview } from '../diff/stack-strip.tsx'
 import { TagEditor } from '../editors.tsx'
+import { useViewer } from '../feedback.tsx'
 import { copyPrIdsLabel, prCopyList } from '../format.ts'
 import { LinkIssueForm } from '../issue-controls.tsx'
 import { ClickCard, MenuItem, PopBody, PopFoot, PopHead, useMenuClose } from '../menus.tsx'
@@ -78,6 +80,7 @@ function RowMenuBody(props: RowMenuProps) {
   const mergeUnapproved = useContext(UnapprovedMergeContext)
   const { initiatives, prByKey, linearConfigured, onAssign, onCreateAssigned, onRefreshPr, onLinkIssue, onOpenDiff } = useTable()
   const pr = prByKey.get(props.primaryKey)
+  const viewer = useViewer()
   const unapproved = mergeUnapproved && pr && !props.defaultWholeStack && !props.queued && unapprovedMergeBlock(pr) === null ? pr : null
   const name = useAgentName(pr?.repo ?? props.prs[0]?.repo ?? null)
   const promptTargets = props.prs.length ? props.prs : pr ? [pr] : []
@@ -85,6 +88,7 @@ function RowMenuBody(props: RowMenuProps) {
   const unresolved = props.prs.filter((item) => item.unresolvedCount > 0)
   const copyTargets = downstackTargets(props.parents, props.primaryKey, prByKey, props.prs)
   const stack = props.stackKeys.length > 1 ? stackTargets(props.stackKeys, props.parents, prByKey) : []
+  const stackStart = stack.length > 1 ? firstToReview(stack, viewer) : undefined
   const stackUnresolved = stack.reduce((sum, item) => sum + item.unresolvedCount, 0)
   const stackThreads = stack.length > 1 && stackUnresolved > 0 ? { bottom: stack[0]!, request: { kind: 'stack-threads' } as AgentRequest } : null
   const chases = [
@@ -198,6 +202,19 @@ function RowMenuBody(props: RowMenuProps) {
             onClick={() => {
               close()
               onOpenDiff(pr.key)
+            }}
+          />
+        ) : null}
+        {stackStart ? (
+          <MenuItem
+            icon="file"
+            label="Review stack"
+            name={`Review the stack from #${stackStart.number}`}
+            right={`from #${stackStart.number}`}
+            hotkey="s"
+            onClick={() => {
+              close()
+              onOpenDiff(stackStart.key)
             }}
           />
         ) : null}

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FeedbackPayload } from '../src/shared/feedback.ts'
 import { api } from '../src/web/api.ts'
-import { shortTitle } from '../src/web/diff/stack-strip.tsx'
+import { firstToReview, shortTitle } from '../src/web/diff/stack-strip.tsx'
 import { DiffView } from '../src/web/diff/view.tsx'
 import { FeedbackProvider } from '../src/web/feedback.tsx'
 import { MenuProvider } from '../src/web/menus.tsx'
@@ -247,6 +247,13 @@ describe('review page', () => {
       { title: 'Show the prorated amount', want: 'Show the prorated amount' },
     ])('shortens "$title" for the strip', ({ title, want }) => {
       expect(shortTitle(title)).toBe(want)
+    })
+
+    it('starts a stack review at the lowest pull request still waiting on you', () => {
+      expect(firstToReview(stack, 'ada')?.number).toBe(7)
+      const done = stack.map((pr) => ({ ...pr, viewerReviewedAt: '2026-12-03T00:00:00Z', committedAt: '2026-12-01T00:00:00Z' }))
+      expect(firstToReview(done, 'ada')?.number).toBe(6)
+      expect(firstToReview(stack, 'grace')?.number).toBe(6)
     })
 
     it('shows no stack for a pull request on its own', async () => {
