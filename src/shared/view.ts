@@ -48,8 +48,14 @@ export function attentionOf(list: ListName): Attention {
   return list === 'review' ? 'reviewer' : 'author'
 }
 
+/** Your review was asked for, by name or through a team, or you have reviewed it. */
+export function reviewRequested(pr: PullRequest): boolean {
+  return pr.reviewPending || Boolean(pr.viewerReviewedAt)
+}
+
 export function needsAttention(pr: PullRequest, attention: Attention): boolean {
-  if (attention === 'reviewer') return (pr.unreadCount ?? 0) > 0 || (pr.reviewCommentAwaitingCount ?? 0) > 0
+  // A new review from someone else only waits on you where you are one of its reviewers.
+  if (attention === 'reviewer') return (pr.unreadCount ?? 0) > 0 || ((pr.reviewCommentAwaitingCount ?? 0) > 0 && reviewRequested(pr))
   return (pr.awaitingYouCount ?? 0) > 0 || (pr.commentAwaitingCount ?? 0) > 0
 }
 
@@ -64,6 +70,7 @@ export function prMatches(
   if (filters.hideDrafts && pr.isDraft) return false
   if (filters.ci !== 'all' && pr.ci !== filters.ci) return false
   if (filters.awaitingOnly && !needsAttention(pr, attention)) return false
+  if (filters.requestedOnly && attention === 'reviewer' && !reviewRequested(pr)) return false
   if (filters.initiativeId === 'none' && pr.initiativeIds.length > 0) return false
   if (filters.initiativeId && filters.initiativeId !== 'none' && !pr.initiativeIds.includes(filters.initiativeId)) {
     return false

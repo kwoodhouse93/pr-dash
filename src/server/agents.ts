@@ -1,4 +1,4 @@
-import { AGENT_PROVIDERS, environmentFor, providerFor, type AgentRequest, type AgentChecks, type T3Environment } from '../shared/agents.ts'
+import { AGENT_PROVIDERS, environmentFor, forkAgentNote, providerFor, type AgentRequest, type AgentChecks, type T3Environment } from '../shared/agents.ts'
 import { buildStacks, downstackKeys, restackChain, type Stack, stackOf } from '../shared/stacks.ts'
 import type { AgentProviderId, AgentSession, PullRequest } from '../shared/types.ts'
 import { AgentUnavailable, type AgentProvider } from './agent-provider.ts'
@@ -36,6 +36,7 @@ export class AgentLaunchUnavailable extends Refused {
  * Another provider is only ever offered, never used unasked: it can cost money and run somewhere else.
  */
 export async function launchAgent(db: DashboardDb, pr: PullRequest, request: AgentRequest, override: AgentProviderId | null): Promise<AgentSession> {
+  if (pr.fromFork) throw new Refused(forkAgentNote(pr.number), 409)
   const id = override ?? providerFor(db.agentRouting(), pr.repo)
   const repo = db.repoAgents().get(pr.repo)
   try {

@@ -26,6 +26,7 @@ export type GitHubPull = {
   changedFiles: number
   baseRefName: string
   headRefName: string
+  isCrossRepository?: boolean
   reviewDecision: ReviewDecision
   mergeStateStatus: string | null
   mergeable: string | null
@@ -292,6 +293,7 @@ export function mapPullRequest(
     changedFiles: node.changedFiles,
     baseRef: node.baseRefName,
     headRef: node.headRefName,
+    fromFork: node.isCrossRepository === true,
     defaultBranch: node.repository.defaultBranchRef?.name ?? '',
     squashMergeAllowed: node.repository.squashMergeAllowed,
     requiredApprovals: extras.requiredApprovals,

@@ -94,10 +94,16 @@ describe('dashboard preferences', () => {
       review: 'all',
       approvedByMe: 'all',
       awaitingOnly: true,
+      requestedOnly: false,
       initiativeId: null,
     })
     expect(opened.views.review.flat).toEqual(['band:loose'])
     expect(locationSearch(opened)).toBe('?view=review&q=retry+hook&repo=acme%2Fapp&ci=red&awaiting=1')
+
+    const requested = withLocation(saved, '?view=review&requested=1')
+    expect(requested.views.review.filters.requestedOnly).toBe(true)
+    expect(locationSearch(requested)).toBe('?view=review&requested=1')
+    expect(withLocation(saved, '?requested=1').views.mine.filters.requestedOnly).toBe(false)
 
     expect(withLocation(saved, '?drafts=hide').page).toBe('mine')
     expect(withLocation(saved, '?drafts=hide').views.mine.filters.hideDrafts).toBe(true)

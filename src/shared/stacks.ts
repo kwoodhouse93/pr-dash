@@ -152,15 +152,20 @@ export function buildStacks(prs: PullRequest[]): Stack[] {
   return stacks
 }
 
-/** One stack for each pull request that sits on the trunk, with every branch that grows from it. */
+/**
+ * One stack for each pull request that sits on the trunk, with every branch that grows from it.
+ * A branch on a fork only shares its name with the repository's branches, so it always stands alone.
+ */
 function trees(repo: string, group: PullRequest[]): Stack[] {
   const byHead = new Map<string, PullRequest[]>()
   for (const pr of group) {
+    if (pr.fromFork) continue
     const list = byHead.get(pr.headRef) ?? []
     list.push(pr)
     byHead.set(pr.headRef, list)
   }
   const parentOf = (pr: PullRequest): PullRequest | null => {
+    if (pr.fromFork) return null
     const candidates = (byHead.get(pr.baseRef) ?? []).filter((other) => other.id !== pr.id)
     return candidates.length === 1 ? candidates[0]! : null
   }

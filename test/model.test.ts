@@ -669,11 +669,12 @@ describe('feedback', () => {
 })
 
 describe('review search', () => {
-  it('limits review search to selected repositories and includes team review requests', () => {
+  it('searches every open pull request by someone else, after the ones that request your review', () => {
     expect(reviewSearchQueries([], [])).toEqual([])
     expect(reviewSearchQueries([], ['acme/app'])).toEqual([
       'sort:updated-desc is:open is:pr archived:false -author:@me review-requested:@me repo:acme/app',
       'sort:updated-desc is:open is:pr archived:false -author:@me reviewed-by:@me repo:acme/app',
+      'sort:updated-desc is:open is:pr archived:false -author:@me repo:acme/app',
     ])
     expect(reviewSearchQueries(['initech/eng'], ['acme/app'])).toContain(
       'sort:updated-desc is:open is:pr archived:false -author:@me team-review-requested:initech/eng repo:acme/app',
@@ -851,6 +852,16 @@ describe('stacks and grouping', () => {
     })
     const stacks = buildStacks([...stack, other])
     expect(stacks).toHaveLength(2)
+  })
+
+  it('never stacks a pull request whose branch is on a fork', () => {
+    const fork = pr({ id: 'f', number: 7, baseRef: 'dev', headRef: 'dev', fromFork: true })
+    const onDev = pr({ id: 'd', number: 8, baseRef: 'dev', headRef: 'feature' })
+    const onSameName = pr({ id: 'e', number: 6, baseRef: 'trunk', headRef: 'branch-a', fromFork: true })
+    const stacks = buildStacks([fork, onDev, onSameName, ...stack])
+    for (const key of [fork.key, onDev.key, onSameName.key]) {
+      expect(stacks.find((item) => item.prs.some((member) => member.key === key))?.prs).toHaveLength(1)
+    }
   })
 
   it('shows a partial stack with rows above and below an issue slice', () => {
