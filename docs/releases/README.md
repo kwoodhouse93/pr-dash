@@ -40,7 +40,7 @@ When the pull request you are reviewing is part of a stack, a strip under the re
 
 ### Comments beside the diff
 
-The review page has the pull request's conversation and review threads in a panel on the right: press the speech-bubble button at the top, which shows how many threads are unresolved, or C. Reply and resolve there without leaving the diff. Drag the edge of the panel or the file tree to make it wider or narrower, and close either when you want the room; both stay as you left them.
+The review page has the pull request's conversation and review threads in a panel on the right: press the speech-bubble button at the top, which shows how many threads are unresolved, or C. Reply and resolve there without leaving the diff, or click a thread's file and line to go to it in the diff. Drag the edge of the panel or the file tree to make it wider or narrower, and close either when you want the room; both stay as you left them.
 
 ![Comments in a panel beside the diff](media/2026-12-04/review-comments.png)
 

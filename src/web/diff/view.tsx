@@ -20,7 +20,7 @@ import {
 import type { FeedbackPayload, FeedbackThread } from '../../shared/feedback.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
-import { FeedbackList, feedbackTarget, useFeedbackCounts, useViewer } from '../feedback.tsx'
+import { FeedbackList, feedbackTarget, type ThreadLocator, useFeedbackCounts, useViewer } from '../feedback.tsx'
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
@@ -177,6 +177,30 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
       setActive(path)
     })
   }, [])
+
+  const showThread = useCallback(
+    (thread: FeedbackThread) => {
+      const path = thread.path
+      if (!path) return
+      setOpen((current) => (current.has(path) ? current : new Set([...current, path])))
+      setActive(path)
+      requestAnimationFrame(() => {
+        const card = main.current?.querySelector(`[data-thread="${CSS.escape(thread.id)}"]`)
+        if (!card) return jump(path)
+        card.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        card.animate?.([{ boxShadow: '0 0 0 2px var(--accent)' }, { boxShadow: '0 0 0 2px transparent' }], { duration: 1400, easing: 'ease-in' })
+      })
+    },
+    [jump],
+  )
+  // Threads that sit on a line of a file shown here, which the comments panel can take you to.
+  const locate = useCallback<ThreadLocator>(
+    (thread) =>
+      thread.path && threadsByPath.get(thread.path)?.some((item) => item.id === thread.id) && files.some((file) => file.path === thread.path)
+        ? () => showThread(thread)
+        : null,
+    [threadsByPath, files, showThread],
+  )
 
   // The file whose header has reached the top is the one being read.
   useEffect(() => {
@@ -560,7 +584,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
                 <Icon name="x" />
               </button>
             </header>
-            <FeedbackList mode={own ? 'mine' : 'review'} focus="all" targets={targets} source={{ payload: feedback, apply: applyFeedback }} />
+            <FeedbackList mode={own ? 'mine' : 'review'} focus="all" targets={targets} source={{ payload: feedback, apply: applyFeedback }} locate={locate} />
           </aside>
         ) : null}
       </div>

@@ -1934,6 +1934,10 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
   line-height: 1.4;
   word-break: break-all;
 }
+.thread-show { padding: 0; border: 0; background: none; color: var(--accent); text-align: left; cursor: pointer; }
+.thread-show:hover { text-decoration: underline; }
+.thread-away { color: var(--faint); font-size: 12px; }
+.thread-away:hover { color: var(--text); }
 .note-kind {
   color: var(--faint);
   font-size: 12px;

@@ -268,8 +268,23 @@ function FeedbackDrawer({ mode, focus, targets, onClose }: { mode: ListName; foc
  */
 export type FeedbackSource = { payload: FeedbackPayload | null; apply: (payload: FeedbackPayload) => void }
 
+/** How to show a thread's lines on the page the list is on, or null when they are not there. */
+export type ThreadLocator = (thread: FeedbackThread) => (() => void) | null
+
 /** The filters and the threads and comments under them, for one or more pull requests. */
-export function FeedbackList({ mode, focus, targets, source }: { mode: ListName; focus: FeedbackFocus; targets: FeedbackTarget[]; source?: FeedbackSource }) {
+export function FeedbackList({
+  mode,
+  focus,
+  targets,
+  source,
+  locate,
+}: {
+  mode: ListName
+  focus: FeedbackFocus
+  targets: FeedbackTarget[]
+  source?: FeedbackSource
+  locate?: ThreadLocator
+}) {
   const { viewer, onCounts } = useContext(FeedbackContext)
   const [fetched, setFetched] = useState<Loaded[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -399,6 +414,7 @@ export function FeedbackList({ mode, focus, targets, source }: { mode: ListName;
                 onResolve={(threadId, resolved) =>
                   api.setThreadResolved(section.target.key, threadId, resolved).then((payload) => apply(section.target.key, payload))
                 }
+                locate={locate}
               />
             ) : null}
           </section>
@@ -428,6 +444,7 @@ function ThreadList({
   prUrl,
   onReply,
   onResolve,
+  locate,
 }: {
   prKey: string
   detail: FeedbackDetail
@@ -435,6 +452,7 @@ function ThreadList({
   prUrl: string
   onReply: (threadId: string, body: string) => Promise<void>
   onResolve: (threadId: string, resolved: boolean) => Promise<void>
+  locate?: ThreadLocator
 }) {
   const threads = threadIds.flatMap((id) => {
     const thread = detail.threads.find((item) => item.id === id)
@@ -453,7 +471,15 @@ function ThreadList({
         </p>
       ) : null}
       {threads.map((thread) => (
-        <ThreadCard key={thread.id} prKey={prKey} thread={thread} prUrl={prUrl} onReply={onReply} onResolve={onResolve} />
+        <ThreadCard
+          key={thread.id}
+          prKey={prKey}
+          thread={thread}
+          prUrl={prUrl}
+          onReply={onReply}
+          onResolve={onResolve}
+          onShow={locate?.(thread) ?? undefined}
+        />
       ))}
     </>
   )
@@ -466,6 +492,7 @@ export function ThreadCard({
   onReply,
   onResolve,
   compact = false,
+  onShow,
 }: {
   prKey: string
   thread: FeedbackThread
@@ -474,6 +501,8 @@ export function ThreadCard({
   onResolve: (threadId: string, resolved: boolean) => Promise<void>
   /** Among lines of code: the reply box is one line until it is used. */
   compact?: boolean
+  /** Shows the thread's lines on this page, when they are on it. The location then goes there rather than to GitHub. */
+  onShow?: () => void
 }) {
   const [open, setOpen] = useState(!thread.isResolved)
   const [pending, setPending] = useState<'reply' | 'resolve' | null>(null)
@@ -497,21 +526,32 @@ export function ThreadCard({
     }
   }
   return (
-    <article className={open ? 'thread-card' : 'thread-card collapsed'}>
+    <article className={open ? 'thread-card' : 'thread-card collapsed'} data-thread={thread.id}>
       <div
         className="thread-file"
         onClick={(event) => {
           const target = event.target
-          if (target instanceof Element && target.closest('a')) return
+          if (target instanceof Element && target.closest('a, .thread-show')) return
           setOpen((value) => !value)
         }}
       >
         <button type="button" className="thread-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`}>
           <Icon name="fold" />
         </button>
-        <a className="file-link external" href={href} target="_blank" rel="noreferrer" title={`Open this diff on ${hostName}`}>
-          {label}
-        </a>
+        {onShow ? (
+          <>
+            <button type="button" className="file-link thread-show" title="Show these lines in the diff" onClick={onShow}>
+              {label}
+            </button>
+            <a className="external thread-away" href={href} target="_blank" rel="noreferrer" title={`Open this diff on ${hostName}`}>
+              {hostName}
+            </a>
+          </>
+        ) : (
+          <a className="file-link external" href={href} target="_blank" rel="noreferrer" title={`Open this diff on ${hostName}`}>
+            {label}
+          </a>
+        )}
         {thread.isOutdated ? <span className="pill">Outdated</span> : null}
         {thread.isResolved ? <span className="pill">Resolved{thread.resolvedBy ? ` by ${thread.resolvedBy}` : ''}</span> : null}
         {open ? null : (

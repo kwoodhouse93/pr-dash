@@ -269,6 +269,24 @@ describe('review page', () => {
       expect(prefs().talk).toBe(false)
     })
 
+    it('takes you from a thread in the comments to its lines in the diff', async () => {
+      vi.mocked(api.pullFeedback).mockResolvedValue(withThread)
+      localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'unified', tree: true, talk: true }))
+      await render('ada')
+      const inDiff = document.querySelector('.dv-main [data-thread="t1"]') as HTMLElement
+      const scrolled = vi.fn()
+      inDiff.scrollIntoView = scrolled
+
+      const show = document.querySelector('aside[aria-label="Comments"] .thread-show')
+      expect(show?.textContent).toBe('src/cart.ts:2')
+      await click(show)
+      await act(async () => {
+        await new Promise((done) => requestAnimationFrame(done))
+      })
+      expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
+      expect(document.querySelector('.dv-tree-file.active')?.textContent).toContain('cart.ts')
+    })
+
     it('resizes the file tree and the comments with the arrow keys, within limits, and resets on double click', async () => {
       localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'unified', tree: true, talk: true, treeWidth: 9000, talkWidth: 400 }))
       await render('ada')
