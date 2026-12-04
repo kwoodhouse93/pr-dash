@@ -1,6 +1,7 @@
-import { summarizeReviews } from '../shared/approval.ts'
+import { splitApprovalChecks, summarizeReviews } from '../shared/approval.ts'
 import { checksFromRaw, type RawCheck, type RawCheckSuite, shadowedRuns } from '../shared/map.ts'
 import type { LivePull, RemotePullState } from '../shared/queue.ts'
+import type { Check } from '../shared/types.ts'
 import { graphql, messageFrom, rest } from './github-client.ts'
 import { ACTION_SUITES, fetchBehind, readCommitChecks } from './github.ts'
 
@@ -171,7 +172,8 @@ type LiveData = {
   } | null
 }
 
-export async function fetchLivePull(token: string, repo: string, number: number, requiredNames: string[]): Promise<LivePull> {
+/** `approvalNames` are the repository's approval checks. They come back in `approvalChecks`, not `checks`. */
+export async function fetchLivePull(token: string, repo: string, number: number, requiredNames: string[], approvalNames: string[] = []): Promise<LivePull> {
   const [owner, name] = repo.split('/')
   if (!owner || !name) throw new Error(`Unknown repository ${repo}.`)
   const data = await graphql<LiveData>(token, LIVE_QUERY, { owner, name, number })
@@ -198,9 +200,17 @@ export async function fetchLivePull(token: string, repo: string, number: number,
     committedAt: loaded.committedAt,
     reviewers: reviews.reviewers,
     changesRequested: reviews.changesRequested,
-    checks: checksFromRaw(loaded.checks, requiredNames, { suites: loaded.suites, mergeStateStatus: pull.mergeStateStatus }),
+    ...liveChecks(
+      checksFromRaw(loaded.checks, [...requiredNames, ...approvalNames], { suites: loaded.suites, mergeStateStatus: pull.mergeStateStatus }),
+      approvalNames,
+    ),
     shadowed: shadowedRuns(loaded.checks, requiredNames),
   }
+}
+
+function liveChecks(checks: Check[], approvalNames: string[]): Pick<LivePull, 'checks' | 'approvalChecks'> {
+  const split = splitApprovalChecks(checks, approvalNames)
+  return approvalNames.length > 0 ? { checks: split.checks, approvalChecks: split.approval } : { checks }
 }
 
 export async function updatePullBase(token: string, repo: string, number: number, base: string): Promise<void> {

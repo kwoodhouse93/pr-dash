@@ -1,4 +1,5 @@
-import type { MergeMark, PullRequest, Reviewer } from './types.ts'
+import { checkPhase, ciLevel, selectChecks } from './ci.ts'
+import type { Check, MergeMark, PullRequest, Reviewer } from './types.ts'
 
 /** True when `login` is a person whose latest review on the pull request is an approval. */
 export function approvedByLogin(pr: Pick<PullRequest, 'reviewers'>, login: string | null): boolean {
@@ -83,4 +84,67 @@ export function summarizeReviews(reviews: RawReview[]): {
     changesRequested: reviewers.some((reviewer) => reviewer.state === 'CHANGES_REQUESTED'),
     reviewers,
   }
+}
+
+/** Splits off the checks a repository marks as approvals. They stand for a review, so CI does not count them. */
+export function splitApprovalChecks(checks: Check[], names: readonly string[]): { checks: Check[]; approval: Check[] } {
+  if (names.length === 0) return { checks, approval: [] }
+  const marked = new Set(names)
+  return { checks: checks.filter((check) => !marked.has(check.name)), approval: checks.filter((check) => marked.has(check.name)) }
+}
+
+/** Approval checks that have not passed yet. */
+export function approvalsWaiting(checks: Check[] | undefined): Check[] {
+  return (checks ?? []).filter((check) => checkPhase(check) !== 'success')
+}
+
+function listNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? ''
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+function approvalMerge(pr: PullRequest, approval: Check[]): { mark: MergeMark; detail: string } {
+  if (pr.isDraft || approval.length === 0) return { mark: pr.mergeMark, detail: pr.mergeDetail }
+  const waiting = approvalsWaiting(approval).map((check) => check.name)
+  if (waiting.length > 0) {
+    const detail = `Waiting on ${listNames(waiting)}.`
+    return { mark: 'unmet', detail: pr.mergeMark === 'unmet' ? `${pr.mergeDetail} ${detail}` : detail }
+  }
+  if (pr.mergeMark === 'unmet') return { mark: pr.mergeMark, detail: pr.mergeDetail }
+  return { mark: 'met', detail: `${listNames(approval.map((check) => check.name))} passed.` }
+}
+
+/**
+ * Moves the checks a repository marks as approvals out of the pull request's CI and into its review:
+ * they leave `checks` and `ci`, and decide the review mark along with GitHub's own decision.
+ * `requiredCheckNames` keeps them; `gateCheckNames` leaves them out.
+ */
+export function withApprovalChecks(pr: PullRequest, names: readonly string[]): PullRequest {
+  if (names.length === 0) return pr
+  const split = splitApprovalChecks(pr.checks, names)
+  const merge = approvalMerge(pr, split.approval)
+  return {
+    ...pr,
+    checks: split.checks,
+    ci: ciLevel(split.checks),
+    approvalCheckNames: [...names],
+    approvalChecks: split.approval,
+    mergeMark: merge.mark,
+    mergeDetail: merge.detail,
+  }
+}
+
+/** Undoes `withApprovalChecks`, so the stored pull request does not depend on the setting at the time. */
+export function withoutApprovalChecks(pr: PullRequest): PullRequest {
+  if (pr.approvalCheckNames === undefined && pr.approvalChecks === undefined) return pr
+  const { approvalCheckNames: _names, approvalChecks, ...rest } = pr
+  const checks = selectChecks([...rest.checks, ...(approvalChecks ?? [])])
+  const merge = mergeReview(rest.reviewDecision, rest.isDraft)
+  return { ...rest, checks, ci: ciLevel(checks), mergeMark: merge.mark, mergeDetail: merge.detail }
+}
+
+/** The required checks that gate a merge as CI: every required check except the approval checks. */
+export function gateCheckNames(pr: Pick<PullRequest, 'requiredCheckNames' | 'approvalCheckNames'>): string[] {
+  const approvals = new Set(pr.approvalCheckNames ?? [])
+  return (pr.requiredCheckNames ?? []).filter((name) => !approvals.has(name))
 }

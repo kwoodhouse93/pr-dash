@@ -77,7 +77,7 @@ export function describeSync(db: DashboardDb): SyncStatus {
     queue: queue.upcoming,
     history: queue.history,
     graphql: graphqlStatus(GRAPHQL_PAUSE_BELOW),
-    rules: db.ruleCache().map((rule) => ({ repo: rule.repo, fetchedAt: rule.fetchedAt })),
+    rules: db.ruleCache().map((rule) => ({ repo: rule.repo, fetchedAt: rule.fetchedAt, checks: rule.checks })),
   }
 }
 

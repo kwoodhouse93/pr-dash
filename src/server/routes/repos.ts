@@ -27,6 +27,17 @@ export const repoRoutes: Routes = (app, db) => {
     return c.json(db.snapshot())
   })
 
+  app.post('/api/repos/approval-checks', async (c) => {
+    const body = await read<{ repo: string; checks: unknown }>(c)
+    const repo = repoNamed(body.repo)
+    const checks = body.checks
+    if (!Array.isArray(checks) || checks.length > 50 || !checks.every((name) => typeof name === 'string' && name.length > 0 && name.length <= 200)) {
+      throw new Refused('Send the approval checks as a list of check names.')
+    }
+    db.setApprovalChecks(repo, [...new Set(checks as string[])].sort())
+    return c.json(db.snapshot())
+  })
+
   app.post('/api/repos/remove', async (c) => {
     const repo = repoNamed((await read<{ repo: string }>(c)).repo)
     db.forgetRepo(repo)

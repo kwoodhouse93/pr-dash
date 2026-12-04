@@ -1,6 +1,7 @@
 import { ciLevel } from '../shared/ci.ts'
 import { isBehindBase } from '../shared/map.ts'
 import { canSquashMerge, sliceParts, stackReviewBar, unapprovedMergeBlock, upstackBlock } from '../shared/merge.ts'
+import { gateCheckNames } from '../shared/approval.ts'
 import { reviewBypassBlock } from '../shared/rules.ts'
 import {
   bootAction,
@@ -56,11 +57,11 @@ export async function enqueuePull(db: DashboardDb, key: string, unapproved = fal
   const stale = block(pr)
   if (stale) throw new MergeRejected(stale)
   const token = loadGithubToken()
-  const live = await fetchLivePull(token, pr.repo, pr.number, pr.requiredCheckNames ?? [])
+  const live = await fetchLivePull(token, pr.repo, pr.number, gateCheckNames(pr), pr.approvalCheckNames)
   const reason = block(withLive(pr, live))
   if (reason) throw new MergeRejected(reason)
   if (unapproved) {
-    const refused = reviewBypassBlock(await readRulesets(token, pr.repo))
+    const refused = reviewBypassBlock(await readRulesets(token, pr.repo), pr.approvalCheckNames)
     if (refused) throw new MergeRejected(refused)
   }
   const entry = db.queue.enqueue({
@@ -87,7 +88,7 @@ export async function enqueueDownstack(db: DashboardDb, key: string) {
   const token = loadGithubToken()
   const live = new Map<string, LivePull>()
   for (const pr of [...parts.merge, ...parts.restack]) {
-    const next = await fetchLivePull(token, pr.repo, pr.number, pr.requiredCheckNames ?? [])
+    const next = await fetchLivePull(token, pr.repo, pr.number, gateCheckNames(pr), pr.approvalCheckNames)
     if (next.headRef !== pr.headRef) throw new MergeRejected('The stack changed. Refresh and try again.')
     live.set(pr.key, next)
   }
@@ -148,8 +149,8 @@ export async function retryEntry(db: DashboardDb, id: string) {
   const live: { stepId: string; headOid: string; onTrunk: boolean; restacked: boolean }[] = []
   for (const step of entry.steps) {
     if (step.status === 'merged' || step.status === 'restacked' || step.status === 'cancelled') continue
-    const names = pulls.find((pr) => pr.key === step.prKey)?.requiredCheckNames ?? []
-    const now = await fetchLivePull(token, entry.repo, step.number, names)
+    const saved = pulls.find((pr) => pr.key === step.prKey)
+    const now = await fetchLivePull(token, entry.repo, step.number, saved ? gateCheckNames(saved) : [], saved?.approvalCheckNames)
     // GitHub moves a pull request onto the trunk by itself when the branch below it merges and is deleted,
     // without rebasing it. Only a new head on the trunk means someone moved it there themselves.
     const onTrunk = now.baseRef === entry.trunk && (step.baseOid == null || now.headOid !== step.headOid)
@@ -222,6 +223,7 @@ function withLive(pr: PullRequest, live: LivePull): PullRequest {
     changesRequested: live.changesRequested,
     anyApproval: live.reviewers.some((reviewer) => reviewer.state === 'APPROVED'),
     checks: live.checks,
+    approvalChecks: live.approvalChecks,
     ci: ciLevel(live.checks),
     conflict: live.mergeable === 'CONFLICTING' || live.mergeStateStatus === 'DIRTY',
     behind: isBehindBase(live.mergeStateStatus, live.behindBy),
@@ -455,7 +457,7 @@ async function waitUntilReady(entry: MergeEntry, step: MergeStep): Promise<{ hea
     const names = namesFor(step)
     let live: LivePull
     try {
-      live = await fetchLivePull(loadGithubToken(), entry.repo, step.number, names)
+      live = await fetchLivePull(loadGithubToken(), entry.repo, step.number, names, savedPull(step)?.approvalCheckNames)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'GitHub request failed'
       note(entry.id, `Could not read #${step.number}. ${message}`, lastReason)
@@ -643,8 +645,10 @@ function savedPull(step: MergeStep): PullRequest | undefined {
     .pullRequests.find((pr) => pr.key === step.prKey)
 }
 
+/** The required checks that gate the merge. The approval checks are left out: `approvalsFor` has those. */
 function namesFor(step: MergeStep): string[] {
-  return savedPull(step)?.requiredCheckNames ?? []
+  const saved = savedPull(step)
+  return saved ? gateCheckNames(saved) : []
 }
 
 function settle(database: DashboardDb, entry: MergeEntry) {

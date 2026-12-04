@@ -239,8 +239,8 @@ describe('merging without approval', () => {
     expect(reviewBypassBlock([review('always'), { enforcement: 'active', current_user_can_bypass: 'never', rules: [{ type: 'deletion' }] }])).toBeNull()
     expect(reviewBypassBlock([review('never')])).toMatch(/not allowed to bypass the ruleset "require review"/)
     expect(reviewBypassBlock([review('always'), review('never')])).toMatch(/not allowed/)
-    expect(reviewBypassBlock([])).toMatch(/no review rule to bypass/)
-    expect(reviewBypassBlock([{ ...review('always'), enforcement: 'disabled' }])).toMatch(/no review rule to bypass/)
+    expect(reviewBypassBlock([])).toMatch(/nothing to bypass/)
+    expect(reviewBypassBlock([{ ...review('always'), enforcement: 'disabled' }])).toMatch(/nothing to bypass/)
   })
 
   it('counts path reviewers and code owners as reviews', () => {

@@ -6,6 +6,7 @@ import type { FeedbackCounts, LocalResolutions } from '../shared/feedback.ts'
 import { pullKeyRepo, repoKeyLike } from '../shared/repos.ts'
 import { ciLevel, selectChecks } from '../shared/ci.ts'
 import { mergeLinkedIssues } from '../shared/linear.ts'
+import { withApprovalChecks, withoutApprovalChecks } from '../shared/approval.ts'
 import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type {
   AgentProviderId,
@@ -52,6 +53,8 @@ export type DashboardDb = {
   watchRepo(repo: string): void
   storedRepos(): string[]
   setRepoMark(repo: string, mark: RepoMark): void
+  /** Saves the required checks a repository treats as an approval. An empty list clears them. */
+  setApprovalChecks(repo: string, checks: string[]): void
   forgetRepo(repo: string): void
   createInitiative(name: string): Initiative
   renameInitiative(id: string, name: string): Initiative
@@ -283,17 +286,24 @@ export function openDatabase(file = databasePath()): DashboardDb {
     return map
   }
 
-  function decorate(list: PullRequest[], tags: Map<string, string[]>, sessions: Map<string, AgentSession[]>, links: Map<string, string[]>): PullRequest[] {
+  function decorate(
+    list: PullRequest[],
+    tags: Map<string, string[]>,
+    sessions: Map<string, AgentSession[]>,
+    links: Map<string, string[]>,
+    approvals: Record<string, string[]>,
+  ): PullRequest[] {
     return list.map((pr) => {
       const merged = mergeLinkedIssues(pr, links.get(pr.key) ?? [])
       const checks = Array.isArray(pr.checks) ? selectChecks(pr.checks) : pr.checks
-      return {
+      const decorated = {
         ...merged,
         checks,
         ci: Array.isArray(checks) ? ciLevel(checks) : pr.ci,
         initiativeIds: tags.get(pr.key) ?? [],
         agentSessions: sessions.get(pr.key) ?? [],
       }
+      return Array.isArray(checks) ? withApprovalChecks(decorated, approvals[pr.repo] ?? []) : decorated
     })
   }
 
@@ -361,6 +371,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
     const tags = assignments()
     const sessions = sessionsByPull()
     const links = linearLinks()
+    const approvals = approvalChecks()
     const held = queue.heldKeys()
     const visible = (list: PullRequest[]) => (held.size === 0 ? list : list.filter((pr) => !held.has(pr.key)))
     return {
@@ -370,9 +381,10 @@ export function openDatabase(file = databasePath()): DashboardDb {
       reviewSyncedAt: row?.review_synced_at ?? null,
       repos: watchedRepos(),
       repoMarks: repoMarks(),
+      approvalChecks: approvals,
       agents: agentRouting(),
-      pullRequests: row ? visible(decorate(parseList(row.pull_requests), tags, sessions, links)) : [],
-      reviewPullRequests: row ? visible(decorate(parseList(row.review_pull_requests), tags, sessions, links)) : [],
+      pullRequests: row ? visible(decorate(parseList(row.pull_requests), tags, sessions, links, approvals)) : [],
+      reviewPullRequests: row ? visible(decorate(parseList(row.review_pull_requests), tags, sessions, links, approvals)) : [],
       departed: departed(tags, sessions),
       initiatives: initiatives(),
       linearConfigured: row ? row.linear_configured === 1 : Boolean(process.env.LINEAR_API_KEY),
@@ -389,6 +401,11 @@ export function openDatabase(file = databasePath()): DashboardDb {
     return Object.fromEntries(rows.map((row) => [row.repo, { icon: row.icon, color: row.color }]))
   }
 
+  function approvalChecks(): Record<string, string[]> {
+    const rows = db.prepare('SELECT repo, checks FROM repo_approval_checks').all() as { repo: string; checks: string }[]
+    return Object.fromEntries(rows.map((row) => [row.repo, JSON.parse(row.checks) as string[]]))
+  }
+
   function storedRepos(): string[] {
     const names = new Set<string>()
     const row = readSnapshotRow.get() as SnapshotRow | undefined
@@ -403,7 +420,10 @@ export function openDatabase(file = databasePath()): DashboardDb {
   }
 
   function stripStored(list: PullRequest[]): PullRequest[] {
-    return list.map(({ agentSessions: _sessions, ...pr }) => ({ ...pr, initiativeIds: [] }))
+    return list.map((item) => {
+      const { agentSessions: _sessions, ...pr } = withoutApprovalChecks(item)
+      return { ...pr, initiativeIds: [] }
+    })
   }
 
   function assertUniqueName(name: string, ignoreId?: string) {
@@ -493,6 +513,14 @@ export function openDatabase(file = databasePath()): DashboardDb {
         'INSERT INTO repo_marks (repo, icon, color) VALUES (?, ?, ?) ON CONFLICT(repo) DO UPDATE SET icon = excluded.icon, color = excluded.color',
       ).run(repo, mark.icon, mark.color)
     },
+    setApprovalChecks(repo, checks) {
+      if (checks.length === 0) db.prepare('DELETE FROM repo_approval_checks WHERE repo = ?').run(repo)
+      else
+        db.prepare('INSERT INTO repo_approval_checks (repo, checks) VALUES (?, ?) ON CONFLICT(repo) DO UPDATE SET checks = excluded.checks').run(
+          repo,
+          JSON.stringify(checks),
+        )
+    },
     forgetRepo(repo) {
       if (queue.repoActive(repo)) {
         throw new Refused(`A merge is in progress for ${repo}. Cancel it before removing the repository.`, 409)
@@ -511,6 +539,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
         db.prepare(`DELETE FROM review_log WHERE pr_key LIKE ? ESCAPE '\\'`).run(like)
         db.prepare('DELETE FROM watched_repos WHERE repo = ?').run(repo)
         db.prepare('DELETE FROM repo_marks WHERE repo = ?').run(repo)
+        db.prepare('DELETE FROM repo_approval_checks WHERE repo = ?').run(repo)
         db.prepare('DELETE FROM repo_agents WHERE repo = ?').run(repo)
         if (row) {
           const mine = stripStored(parseList(row.pull_requests).filter((pr) => pr.repo !== repo))

@@ -6,7 +6,7 @@ import type { PullRequest } from '../shared/types.ts'
  * One step for each change to the tables. A database records how many steps it has had and is given the rest,
  * in order, when it is opened. A change to a table is a new step at the end; a step that has shipped is never edited.
  */
-const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment, pathReviews, sessionOrganized]
+const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment, pathReviews, sessionOrganized, approvalChecks]
 
 export function migrate(db: DatabaseSync) {
   const { user_version: done } = db.prepare('PRAGMA user_version').get() as { user_version: number }
@@ -258,4 +258,9 @@ function baseline(db: DatabaseSync) {
 /** How each agent session is filed in its provider's own app, such as settled in T3 Code. */
 function sessionOrganized(db: DatabaseSync) {
   db.exec('ALTER TABLE agent_sessions ADD COLUMN organized TEXT')
+}
+
+/** The required checks each repository treats as an approval, as a JSON list of names. */
+function approvalChecks(db: DatabaseSync) {
+  db.exec('CREATE TABLE repo_approval_checks (repo TEXT PRIMARY KEY, checks TEXT NOT NULL)')
 }

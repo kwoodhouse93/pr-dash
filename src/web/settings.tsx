@@ -3,6 +3,7 @@ import type { AgentChecks } from '../shared/agents.ts'
 import { parseRepoName, removalWarning, type RepoCatalog, type RepoChoice } from '../shared/repos.ts'
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/themes.ts'
 import { AgentSettingsPanel, agentsNeedAttention } from './agent-settings.tsx'
+import { ApprovalChecksPanel } from './approval-settings.tsx'
 import { api, type SyncKind, type SyncStatus } from './api.ts'
 import { formatAgo, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
@@ -81,6 +82,8 @@ export function SettingsPage({
   onSeasonal = () => {},
   christmas = null,
   mergeUnapproved = false,
+  approvalChecks = {},
+  onApprovalChecks,
   onMergeUnapproved = () => {},
 }: {
   /** The group on screen, kept by the caller so Settings comes back to it. */
@@ -128,6 +131,10 @@ export function SettingsPage({
   /** Whether a pull request's menu offers to merge it without its required approval. */
   mergeUnapproved?: boolean
   onMergeUnapproved?: (on: boolean) => void
+  /** The required checks each repository treats as an approval, from the snapshot. */
+  approvalChecks?: Record<string, string[]>
+  /** Saves a repository's approval checks. Left out, the section is not shown. */
+  onApprovalChecks?: (repo: string, checks: string[]) => Promise<void>
 }) {
   const [catalog, setCatalog] = useState<RepoCatalog | null>(null)
   const [draft, setDraft] = useState('')
@@ -355,6 +362,9 @@ export function SettingsPage({
                 </ul>
               </Fold>
             </section>
+            {onApprovalChecks && repos.length > 0 ? (
+              <ApprovalChecksPanel repos={repos} rules={status?.rules ?? []} approvalChecks={approvalChecks} onChange={onApprovalChecks} />
+            ) : null}
             {initiatives ? <section className="panel initiatives">{initiatives}</section> : null}
             <section className="panel">
               <header className="panel-head">

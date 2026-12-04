@@ -98,6 +98,10 @@ export type PullRequest = {
   requiredApprovals: number
   dismissStale: boolean
   requiredCheckNames: string[]
+  /** Required checks the repository marks as approvals. Absent when it marks none. */
+  approvalCheckNames?: string[]
+  /** The approval checks on this commit. They are kept out of `checks` and `ci`. */
+  approvalChecks?: Check[]
   mergeable: Mergeable | null
   mergeStateStatus: string | null
   reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null
@@ -231,6 +235,8 @@ export type Snapshot = {
   repos: string[]
   /** Icon and colour the user picked for a repository. A repository without one gets a default from its name. */
   repoMarks?: Record<string, RepoMark>
+  /** Required checks each repository treats as an approval rather than CI. */
+  approvalChecks?: Record<string, string[]>
   /** Absent on a snapshot from a server that only starts Cursor agents. */
   agents?: AgentRouting
   pullRequests: PullRequest[]

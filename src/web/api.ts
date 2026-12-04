@@ -42,6 +42,7 @@ export const api = {
   addRepo: (repo: string) => post<Snapshot>('/api/repos', { repo }),
   removeRepo: (repo: string) => post<Snapshot>('/api/repos/remove', { repo }),
   setRepoMark: (repo: string, mark: RepoMark) => post<Snapshot>('/api/repos/mark', { repo, ...mark }),
+  setApprovalChecks: (repo: string, checks: string[]) => post<Snapshot>('/api/repos/approval-checks', { repo, checks }),
   refresh: (focus: ListName = 'mine', full = false, interactive = false) => post<Snapshot>('/api/refresh', { focus, full, interactive }),
   enqueueSync: (kind: 'full' | 'rules', focus: ListName) => post<SyncStatus>('/api/sync', { kind, focus }),
   cancelSync: (id: string) => post<SyncStatus>(`/api/sync/${encodeURIComponent(id)}/cancel`, {}),

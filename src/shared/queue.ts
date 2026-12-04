@@ -1,7 +1,7 @@
 import { isBehindBase, type ShadowedRun } from './map.ts'
 import { awaitingApproval, mergeStateReady, requiredCheckGate } from './merge.ts'
 import type { Check, Mergeable, Reviewer, TeamReview } from './types.ts'
-import type { ReviewDecision } from './approval.ts'
+import { approvalsWaiting, type ReviewDecision } from './approval.ts'
 
 export type StepStatus = 'queued' | 'waiting' | 'rebasing' | 'merging' | 'merged' | 'restacked' | 'failed' | 'cancelled'
 
@@ -83,6 +83,8 @@ export type LivePull = {
   reviewers: Reviewer[]
   changesRequested: boolean
   checks: Check[]
+  /** The checks the repository marks as approvals, kept out of `checks`. */
+  approvalChecks?: Check[]
   /** Cancelled workflow runs that GitHub counts in place of an earlier run that passed. */
   shadowed?: ShadowedRun[]
 }
@@ -273,6 +275,11 @@ export function interpretWait(
         : `Waiting on ${gate.names.join(', ')} for #${live.number}.`,
       restarting: gate.restarting ? gate.names : undefined,
     }
+  }
+  // An approval check can fail until someone approves, and one on a pull request just moved to the trunk may not have rerun yet.
+  const approvals = approvalsWaiting(live.approvalChecks)
+  if (approvals.length > 0 && !unapproved) {
+    return { action: 'wait', reason: `Waiting on ${approvals.map((check) => check.name).join(', ')} for #${live.number}.` }
   }
   if (live.mergeable === 'UNKNOWN' || live.mergeStateStatus === 'UNKNOWN' || live.mergeStateStatus == null) {
     return { action: 'wait', reason: `Waiting for GitHub to finish checking #${live.number}.` }
