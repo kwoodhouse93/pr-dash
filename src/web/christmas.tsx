@@ -38,10 +38,19 @@ const UNWRAPPED_MS = 6000
 /** Puts up what is not drawn by a component: snow, the wrapping on merge buttons, and the merge's sound and send-off. */
 export function useChristmasEffects(christmas: Christmas | null) {
   const snow = christmas?.snow ?? 'off'
+  const lit = Boolean(christmas) && christmas?.lights !== 'off'
   useEffect(() => {
     if (snow === 'off') return stopSnow()
+    // Snow waits for lights being plugged in, and starts once they are on.
+    if (lit && plugging) {
+      const start = () => startSnow(snow)
+      whenLit.add(start)
+      return () => {
+        whenLit.delete(start)
+      }
+    }
     startSnow(snow)
-  }, [snow])
+  }, [snow, lit])
   useEffect(() => stopSnow, [])
 
   useEffect(() => {
@@ -71,10 +80,20 @@ export function useChristmasEffects(christmas: Christmas | null) {
 }
 
 let introAsked = false
+/** Whether lights are being plugged in, and what waits for them to come on. */
+let plugging = false
+const whenLit = new Set<() => void>()
+
+function lightsAreOn() {
+  plugging = false
+  for (const run of whenLit) run()
+  whenLit.clear()
+}
 
 /** Asks the lights to play their switching on the next time they are put up, rather than simply being lit. */
 export function askLightsIntro() {
   introAsked = true
+  plugging = true
 }
 
 const COLOURS: Record<LightColours, string[]> = {
@@ -130,6 +149,7 @@ export function FairyLights({ pattern, colours }: { pattern: LightPattern; colou
   const asked = useRef(introAsked)
   const [phase, setPhase] = useState<Phase>(() => (introAsked && !reducedMotion() ? 'dark' : 'on'))
   const [lit, setLit] = useState(0)
+  const mounted = useRef(false)
 
   useLayoutEffect(() => {
     const element = ref.current
@@ -144,8 +164,12 @@ export function FairyLights({ pattern, colours }: { pattern: LightPattern; colou
 
   useEffect(() => {
     introAsked = false
+    mounted.current = true
     if (!asked.current) return
-    if (reducedMotion()) return lightsOn()
+    if (reducedMotion()) {
+      lightsAreOn()
+      return lightsOn()
+    }
     const timers: number[] = []
     const at = (ms: number, run: () => void) => timers.push(window.setTimeout(run, ms))
     const count = Math.max(1, Math.round((ref.current?.clientWidth ?? 1200) / SWAG)) * 4
@@ -160,8 +184,19 @@ export function FairyLights({ pattern, colours }: { pattern: LightPattern; colou
       setPhase('burst')
       lightsOn()
     })
-    at(lightingEnds + 800, () => setPhase('on'))
-    return () => timers.forEach(window.clearTimeout)
+    at(lightingEnds + 800, () => {
+      setPhase('on')
+      lightsAreOn()
+    })
+    return () => {
+      timers.forEach(window.clearTimeout)
+      // Taken down part way through, nothing is left waiting for it. React in development runs the effect again
+      // straight away, which is not being taken down, so this waits a moment to see.
+      mounted.current = false
+      window.setTimeout(() => {
+        if (!mounted.current) lightsAreOn()
+      })
+    }
   }, [])
 
   const palette = COLOURS[colours]
