@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { DiffFile, DraftComment } from '../../shared/diff.ts'
 
 // What the review page keeps in this browser: the review being written, the files marked viewed, and how the
@@ -83,7 +83,17 @@ export function isViewed(viewed: Record<string, string>, file: DiffFile): boolea
 
 export type DiffLayout = 'split' | 'unified'
 
-export type DiffPrefs = { layout: DiffLayout; tree: boolean }
+/** The review page's settings. `talk` is the comments panel; widths are in pixels. */
+export type DiffPrefs = { layout: DiffLayout; tree: boolean; talk: boolean; treeWidth: number; talkWidth: number }
+
+export const PANEL_WIDTH = {
+  tree: { min: 180, max: 520, start: 272 },
+  talk: { min: 320, max: 720, start: 420 },
+} as const
+
+function width(raw: unknown, { min, max, start }: { min: number; max: number; start: number }): number {
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.min(max, Math.max(min, Math.round(raw))) : start
+}
 
 const PREFS_KEY = 'pr-dash:diff-prefs'
 
@@ -95,14 +105,17 @@ export function useDiffPrefs(): [DiffPrefs, (next: Partial<DiffPrefs>) => void] 
     return {
       layout: raw?.layout === 'split' || raw?.layout === 'unified' ? raw.layout : wide ? 'split' : 'unified',
       tree: typeof raw?.tree === 'boolean' ? raw.tree : true,
+      talk: raw?.talk === true,
+      treeWidth: width(raw?.treeWidth, PANEL_WIDTH.tree),
+      talkWidth: width(raw?.talkWidth, PANEL_WIDTH.talk),
     }
   })
-  function change(next: Partial<DiffPrefs>) {
+  const change = useCallback((next: Partial<DiffPrefs>) => {
     setPrefs((current) => {
       const merged = { ...current, ...next }
       localStorage.setItem(PREFS_KEY, JSON.stringify(merged))
       return merged
     })
-  }
+  }, [])
   return [prefs, change]
 }

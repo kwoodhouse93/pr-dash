@@ -199,6 +199,98 @@ describe('review page', () => {
     expect(localStorage.length).toBe(0)
   })
 
+  describe('side panels', () => {
+    const withThread: FeedbackPayload = {
+      ...feedback,
+      counts: { ...feedback.counts, threadCount: 1, unresolvedCount: 1 },
+      detail: {
+        ...feedback.detail,
+        threads: [
+          {
+            id: 't1',
+            isResolved: false,
+            isOutdated: false,
+            resolvedBy: null,
+            path: 'src/cart.ts',
+            line: 2,
+            startLine: null,
+            url: null,
+            diffHunk: null,
+            commentsTruncated: false,
+            comments: [
+              {
+                id: 'c1',
+                author: { __typename: 'User', login: 'grace', avatarUrl: null },
+                createdAt: '2026-12-01T12:00:00Z',
+                body: 'Is new right here?',
+                url: null,
+                diffHunk: null,
+              },
+            ],
+          },
+        ],
+      },
+    }
+
+    function prefs(): Record<string, unknown> {
+      return JSON.parse(localStorage.getItem('pr-dash:diff-prefs') ?? '{}')
+    }
+
+    async function key(target: Element | Window, name: string) {
+      await act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+      })
+    }
+
+    it('opens the comments beside the diff from the bar or C, loaded once with the diff, and remembers it', async () => {
+      vi.mocked(api.pullFeedback).mockClear().mockResolvedValue(withThread)
+      await render('ada')
+      const panel = () => document.querySelector('aside[aria-label="Comments"]')
+      const toggle = document.querySelector('[aria-label="Show comments"]')
+      expect(toggle?.textContent).toBe('1')
+      expect(panel()).toBeNull()
+
+      await click(toggle)
+      expect(panel()?.textContent).toContain('Is new right here?')
+      expect(document.querySelector('.drawer-back')).toBeNull()
+      expect(api.pullFeedback).toHaveBeenCalledTimes(1)
+      expect(prefs().talk).toBe(true)
+
+      vi.useFakeTimers()
+      try {
+        await key(window, 'c')
+        await act(async () => {
+          vi.runAllTimers()
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(panel()).toBeNull()
+      expect(prefs().talk).toBe(false)
+    })
+
+    it('resizes the file tree and the comments with the arrow keys, within limits, and resets on double click', async () => {
+      localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'unified', tree: true, talk: true, treeWidth: 9000, talkWidth: 400 }))
+      await render('ada')
+      const tree = document.querySelector('[aria-label="Resize the file tree"]')
+      const talk = document.querySelector('[aria-label="Resize the comments"]')
+      expect(tree?.getAttribute('aria-valuenow')).toBe('520')
+
+      await key(tree!, 'ArrowLeft')
+      expect(prefs().treeWidth).toBe(504)
+      expect((document.querySelector('.dv-side') as HTMLElement).style.width).toBe('504px')
+
+      // The comments sit on the right, so the handle on their left edge widens them as it moves left.
+      await key(talk!, 'ArrowLeft')
+      expect(prefs().talkWidth).toBe(416)
+
+      await act(async () => {
+        tree?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      })
+      expect(prefs().treeWidth).toBe(272)
+    })
+  })
+
   describe('in a stack', () => {
     const stack = [
       pullRequest(6, { author: 'grace', headRef: 'six', viewerReviewedAt: '2026-12-01T10:00:00Z', committedAt: '2026-12-01T09:00:00Z' }),

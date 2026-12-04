@@ -20,7 +20,7 @@ import {
 import type { FeedbackPayload, FeedbackThread } from '../../shared/feedback.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
-import { useFeedbackCounts, useViewer } from '../feedback.tsx'
+import { FeedbackList, feedbackTarget, useFeedbackCounts, useViewer } from '../feedback.tsx'
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
@@ -29,12 +29,15 @@ import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { dismiss } from '../sounds.ts'
 import { toastSuccess, toastUnsent } from '../toasts.tsx'
 import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
-import { EMPTY_DRAFTS, isViewed, pendingCount, useDiffPrefs, useDrafts, useViewed } from './store.ts'
+import { Resizer } from './resize.tsx'
+import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, useDiffPrefs, useDrafts, useViewed } from './store.ts'
 import { StackStrip } from './stack-strip.tsx'
 import { FileTree } from './tree.tsx'
 
 /** Past this many lines in all, the files further down wait to be opened. */
 const OPEN_TOTAL_LINES = 6000
+
+const TALK_OUT_MS = 140
 
 function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
@@ -81,6 +84,18 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
     toastUnsent(line.map((item) => ({ number: item.number, count: pendingCount(item.key) })).filter((item) => item.count > 0))
     shut()
   }, [stack, pr, shut])
+  const [talkLeaving, setTalkLeaving] = useState(false)
+  const toggleTalk = useCallback(() => {
+    if (!prefs.talk) return setPrefs({ talk: true })
+    setTalkLeaving(true)
+    window.setTimeout(() => {
+      setPrefs({ talk: false })
+      setTalkLeaving(false)
+    }, TALK_OUT_MS)
+  }, [prefs.talk, setPrefs])
+  const treePanel = useRef<HTMLDivElement>(null)
+  const talkPanel = useRef<HTMLElement>(null)
+  const targets = useMemo(() => [feedbackTarget(pr)], [pr])
   const main = useRef<HTMLDivElement>(null)
   const sections = useRef(new Map<string, HTMLElement>())
   const texts = useRef(new Map<string, Promise<string[]>>())
@@ -232,6 +247,11 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
         onOpen(step.key)
         return
       }
+      if (event.key === 'c') {
+        event.preventDefault()
+        toggleTalk()
+        return
+      }
       if (files.length === 0) return
       const at = Math.max(
         0,
@@ -253,7 +273,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen])
+  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, toggleTalk])
 
   async function applyFeedback(payload: FeedbackPayload) {
     setFeedback(payload)
@@ -340,6 +360,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
   const actionsRef = useRef(actions)
   actionsRef.current = actions
 
+  const unresolved = feedback?.counts.unresolvedCount ?? pr.unresolvedCount
   const totals = diff?.files.reduce((sum, file) => ({ add: sum.add + file.additions, del: sum.del + file.deletions }), { add: 0, del: 0 })
 
   return createPortal(
@@ -393,6 +414,17 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
               Unified
             </button>
           </div>
+          <button
+            type="button"
+            className="dv-icon-btn dv-comments-toggle"
+            aria-pressed={prefs.talk && !talkLeaving}
+            aria-label={prefs.talk ? 'Hide comments' : 'Show comments'}
+            title={`${prefs.talk ? 'Hide' : 'Show'} comments (C)`}
+            onClick={toggleTalk}
+          >
+            <Icon name="comments" />
+            {unresolved > 0 ? <span className="dv-comments-count">{unresolved}</span> : null}
+          </button>
           <div className="dv-review-anchor">
             <button
               type="button"
@@ -445,7 +477,19 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
         />
       ) : null}
       <div className="dv-body">
-        {prefs.tree && diff ? <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} /> : null}
+        {prefs.tree && diff ? (
+          <div className="dv-side" ref={treePanel} style={{ width: prefs.treeWidth }}>
+            <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} />
+            <Resizer
+              label="Resize the file tree"
+              panel={treePanel}
+              edge="right"
+              width={prefs.treeWidth}
+              limits={PANEL_WIDTH.tree}
+              onResize={(width) => setPrefs({ treeWidth: width })}
+            />
+          </div>
+        ) : null}
         <div className="dv-main" ref={main}>
           {error ? <p className="launch-error dv-message">{error}</p> : null}
           {!diff && !error ? <p className="faint dv-message">Loading changes…</p> : null}
@@ -500,6 +544,25 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
           </DiffActionsContext.Provider>
           {files.length > 0 ? <p className="faint dv-end">End of changes</p> : null}
         </div>
+        {prefs.talk ? (
+          <aside className={`dv-comments${talkLeaving ? ' leaving' : ''}`} ref={talkPanel} style={{ width: prefs.talkWidth }} aria-label="Comments">
+            <Resizer
+              label="Resize the comments"
+              panel={talkPanel}
+              edge="left"
+              width={prefs.talkWidth}
+              limits={PANEL_WIDTH.talk}
+              onResize={(width) => setPrefs({ talkWidth: width })}
+            />
+            <header className="dv-comments-head">
+              <p className="eyebrow">Comments</p>
+              <button type="button" className="dv-icon-btn" aria-label="Hide comments" title="Hide comments (C)" onClick={toggleTalk}>
+                <Icon name="x" />
+              </button>
+            </header>
+            <FeedbackList mode={own ? 'mine' : 'review'} focus="all" targets={targets} source={{ payload: feedback, apply: applyFeedback }} />
+          </aside>
+        ) : null}
       </div>
     </div>,
     document.body,

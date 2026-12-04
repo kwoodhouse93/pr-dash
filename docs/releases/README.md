@@ -38,6 +38,12 @@ When the pull request you are reviewing is part of a stack, a strip under the re
 
 ![The stack strip on the review page](media/2026-12-04/review-stack.png)
 
+### Comments beside the diff
+
+The review page has the pull request's conversation and review threads in a panel on the right: press the speech-bubble button at the top, which shows how many threads are unresolved, or C. Reply and resolve there without leaving the diff. Drag the edge of the panel or the file tree to make it wider or narrower, and close either when you want the room; both stay as you left them.
+
+![Comments in a panel beside the diff](media/2026-12-04/review-comments.png)
+
 ### Christmas decorations
 
 Through December a small present appears in the header. Click it and the page dims, the fairy lights are plugged in and light up along the top, and snow starts to fall. Snow settles on the Merge buttons and falls off when you press one. Merge buttons are gift-wrapped and lose their bow when pressed, project headings get baubles you can knock, today's merges grow Christmas trees, today's agents become candles, a countdown sits by the tabs, a sleigh flies over when a merge lands, and merges jingle with sleighbells. In the desktop app a fireplace, a tree or both sit at the foot of the sidebar. None of it changes what anything does.
