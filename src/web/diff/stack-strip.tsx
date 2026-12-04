@@ -119,7 +119,7 @@ export function StackStrip({
   )
 }
 
-const CI_ICON: Record<PullRequest['ci'], 'tick' | 'cross' | null> = { green: 'tick', red: 'cross', yellow: 'cross', pending: null, none: null }
+export const CI_ICON: Record<PullRequest['ci'], 'tick' | 'cross' | null> = { green: 'tick', red: 'cross', yellow: 'cross', pending: null, none: null }
 
 /**
  * One pull request in the stack: your mark, its number and title, then what a reviewer weighs before reading it:

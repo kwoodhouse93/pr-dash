@@ -95,6 +95,12 @@ describe('review page', () => {
     })
   }
 
+  async function key(target: Element | Window, name: string) {
+    await act(async () => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+    })
+  }
+
   function button(name: string): HTMLButtonElement | undefined {
     return [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === name)
   }
@@ -108,19 +114,24 @@ describe('review page', () => {
     expect(document.querySelector('[aria-label="logo.png"]')?.textContent).toContain('binary or the diff is too large')
   })
 
-  it('shows the description above the files, folds it away, and says when there is none', async () => {
+  it('opens a pull request you have not reviewed on its description, and one you have on its comments', async () => {
     await render('ada')
-    const about = document.querySelector('section[aria-label="Description"]')
-    expect(about?.compareDocumentPosition(document.querySelector('.dv-file')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(about?.querySelector('strong')?.textContent).toBe('old')
-
-    await click(about?.querySelector('button[aria-expanded="true"]'))
-    expect(about?.querySelector('.md')).toBeNull()
+    const about = document.querySelector('#dv-panel-about') as HTMLElement
+    expect(about.hidden).toBe(false)
+    expect(about.querySelector('.md strong')?.textContent).toBe('old')
+    expect(about.textContent).toContain('grace')
 
     act(() => root?.unmount())
+    localStorage.clear()
     vi.mocked(api.pullDiff).mockResolvedValue({ headSha: SHA, description: '  ', filesTruncated: false, files: [] })
-    await render('ada')
-    expect(document.querySelector('section[aria-label="Description"]')?.textContent).toContain('No description.')
+    await render('ada', { pr: pullRequest(7, { author: 'grace', viewerReviewedAt: '2026-12-01T00:00:00Z' }) })
+    expect(document.querySelector('aside[aria-label="Pull request"]')).toBeNull()
+
+    await key(window, 'i')
+    expect(document.querySelector('#dv-panel-about')?.textContent).toContain('No description.')
+    await key(window, 'c')
+    expect((document.querySelector('#dv-panel-about') as HTMLElement).hidden).toBe(true)
+    expect((document.querySelector('#dv-panel-comments') as HTMLElement).hidden).toBe(false)
   })
 
   it('sets removed lines beside the lines that replaced them', async () => {
@@ -213,7 +224,7 @@ describe('review page', () => {
       comments: [expect.objectContaining({ path: 'src/cart.ts', side: 'LEFT', line: 2, startLine: null, body: 'Why drop this?' })],
     })
     expect(reviewed).toHaveBeenCalled()
-    expect(localStorage.length).toBe(0)
+    expect(localStorage.getItem('pr-dash:review-draft:initech/frontend#7')).toBeNull()
   })
 
   describe('side panels', () => {
@@ -253,16 +264,13 @@ describe('review page', () => {
       return JSON.parse(localStorage.getItem('pr-dash:diff-prefs') ?? '{}')
     }
 
-    async function key(target: Element | Window, name: string) {
-      await act(async () => {
-        target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
-      })
-    }
+    // Reviewed already, so the page does not open on the description by itself.
+    const seen = { pr: pullRequest(7, { author: 'grace', viewerReviewedAt: '2026-12-01T00:00:00Z' }) }
 
     it('opens the comments beside the diff from the bar or C, loaded once with the diff, and remembers it', async () => {
       vi.mocked(api.pullFeedback).mockClear().mockResolvedValue(withThread)
-      await render('ada')
-      const panel = () => document.querySelector('aside[aria-label="Comments"]')
+      await render('ada', seen)
+      const panel = () => document.querySelector('aside[aria-label="Pull request"]')
       const toggle = document.querySelector('[aria-label="Show comments"]')
       expect(toggle?.textContent).toBe('1')
       expect(panel()).toBeNull()
@@ -289,12 +297,12 @@ describe('review page', () => {
     it('takes you from a thread in the comments to its lines in the diff', async () => {
       vi.mocked(api.pullFeedback).mockResolvedValue(withThread)
       localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'unified', tree: true, talk: true }))
-      await render('ada')
+      await render('ada', seen)
       const inDiff = document.querySelector('.dv-main [data-thread="t1"]') as HTMLElement
       const scrolled = vi.fn()
       inDiff.scrollIntoView = scrolled
 
-      const show = document.querySelector('aside[aria-label="Comments"] .thread-show')
+      const show = document.querySelector('#dv-panel-comments .thread-show')
       expect(show?.textContent).toBe('src/cart.ts:2')
       await click(show)
       await act(async () => {
@@ -306,9 +314,9 @@ describe('review page', () => {
 
     it('resizes the file tree and the comments with the arrow keys, within limits, and resets on double click', async () => {
       localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'unified', tree: true, talk: true, treeWidth: 9000, talkWidth: 400 }))
-      await render('ada')
+      await render('ada', seen)
       const tree = document.querySelector('[aria-label="Resize the file tree"]')
-      const talk = document.querySelector('[aria-label="Resize the comments"]')
+      const talk = document.querySelector('[aria-label="Resize the side panel"]')
       expect(tree?.getAttribute('aria-valuenow')).toBe('520')
 
       await key(tree!, 'ArrowLeft')

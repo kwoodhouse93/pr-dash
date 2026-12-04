@@ -24,7 +24,6 @@ import { FeedbackList, feedbackTarget, type ThreadLocator, useFeedbackCounts, us
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
-import { Markdown } from '../markdown.tsx'
 import { useClosing } from '../motion.tsx'
 import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { dismiss } from '../sounds.ts'
@@ -32,13 +31,21 @@ import { toastSuccess, toastUnsent } from '../toasts.tsx'
 import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
 import { Resizer } from './resize.tsx'
 import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, useDiffPrefs, useDrafts, useViewed } from './store.ts'
-import { StackStrip } from './stack-strip.tsx'
+import { reviewMark, StackStrip } from './stack-strip.tsx'
+import { About } from './about.tsx'
 import { FileTree } from './tree.tsx'
 
 /** Past this many lines in all, the files further down wait to be opened. */
 const OPEN_TOTAL_LINES = 6000
 
 const TALK_OUT_MS = 140
+
+type PanelTab = 'about' | 'comments'
+
+const PANEL_TABS: { tab: PanelTab; label: string; key: string }[] = [
+  { tab: 'about', label: 'About', key: 'I' },
+  { tab: 'comments', label: 'Comments', key: 'C' },
+]
 
 function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
@@ -85,15 +92,29 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
     toastUnsent(line.map((item) => ({ number: item.number, count: pendingCount(item.key) })).filter((item) => item.count > 0))
     shut()
   }, [stack, pr, shut])
+  // A pull request still waiting on your first review opens on what it is for.
+  const [firstLook] = useState(() => reviewMark(pr, viewer) === 'unreviewed')
+  const [tab, setTab] = useState<PanelTab>(firstLook ? 'about' : 'comments')
+  useEffect(() => {
+    if (firstLook) setPrefs({ talk: true })
+  }, [firstLook, setPrefs])
   const [talkLeaving, setTalkLeaving] = useState(false)
-  const toggleTalk = useCallback(() => {
-    if (!prefs.talk) return setPrefs({ talk: true })
+  const hidePanel = useCallback(() => {
     setTalkLeaving(true)
     window.setTimeout(() => {
       setPrefs({ talk: false })
       setTalkLeaving(false)
     }, TALK_OUT_MS)
-  }, [prefs.talk, setPrefs])
+  }, [setPrefs])
+  // Asking for the tab already showing puts the panel away.
+  const showPanel = useCallback(
+    (next: PanelTab) => {
+      if (prefs.talk && tab === next) return hidePanel()
+      setTab(next)
+      if (!prefs.talk) setPrefs({ talk: true })
+    },
+    [prefs.talk, tab, hidePanel, setPrefs],
+  )
   const treePanel = useRef<HTMLDivElement>(null)
   const talkPanel = useRef<HTMLElement>(null)
   const targets = useMemo(() => [feedbackTarget(pr)], [pr])
@@ -272,9 +293,9 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
         onOpen(step.key)
         return
       }
-      if (event.key === 'c') {
+      if (event.key === 'c' || event.key === 'i') {
         event.preventDefault()
-        toggleTalk()
+        showPanel(event.key === 'c' ? 'comments' : 'about')
         return
       }
       if (files.length === 0) return
@@ -298,7 +319,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, toggleTalk])
+  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, showPanel])
 
   async function applyFeedback(payload: FeedbackPayload) {
     setFeedback(payload)
@@ -442,10 +463,10 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
           <button
             type="button"
             className="dv-icon-btn dv-comments-toggle"
-            aria-pressed={prefs.talk && !talkLeaving}
-            aria-label={prefs.talk ? 'Hide comments' : 'Show comments'}
-            title={`${prefs.talk ? 'Hide' : 'Show'} comments (C)`}
-            onClick={toggleTalk}
+            aria-pressed={prefs.talk && !talkLeaving && tab === 'comments'}
+            aria-label={prefs.talk && tab === 'comments' ? 'Hide comments' : 'Show comments'}
+            title={`${prefs.talk && tab === 'comments' ? 'Hide' : 'Show'} comments (C)`}
+            onClick={() => showPanel('comments')}
           >
             <Icon name="comments" />
             {unresolved > 0 ? <span className="dv-comments-count">{unresolved}</span> : null}
@@ -540,7 +561,6 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
               </button>
             </div>
           ) : null}
-          {diff ? <Description text={diff.description} author={pr.author} /> : null}
           {diff?.filesTruncated ? (
             <p className="faint dv-message">
               GitHub lists the first {formatCount(diff.files.length)} files.{' '}
@@ -571,9 +591,9 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
           {files.length > 0 ? <p className="faint dv-end">End of changes</p> : null}
         </div>
         {prefs.talk ? (
-          <aside className={`dv-comments${talkLeaving ? ' leaving' : ''}`} ref={talkPanel} style={{ width: prefs.talkWidth }} aria-label="Comments">
+          <aside className={`dv-comments${talkLeaving ? ' leaving' : ''}`} ref={talkPanel} style={{ width: prefs.talkWidth }} aria-label="Pull request">
             <Resizer
-              label="Resize the comments"
+              label="Resize the side panel"
               panel={talkPanel}
               edge="left"
               width={prefs.talkWidth}
@@ -581,33 +601,39 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
               onResize={(width) => setPrefs({ talkWidth: width })}
             />
             <header className="dv-comments-head">
-              <p className="eyebrow">Comments</p>
-              <button type="button" className="dv-icon-btn" aria-label="Hide comments" title="Hide comments (C)" onClick={toggleTalk}>
+              <div className="dv-tabs" role="tablist" aria-label="Show">
+                {PANEL_TABS.map((item) => (
+                  <button
+                    key={item.tab}
+                    type="button"
+                    role="tab"
+                    id={`dv-tab-${item.tab}`}
+                    aria-selected={tab === item.tab}
+                    aria-controls={`dv-panel-${item.tab}`}
+                    title={`${item.label} (${item.key})`}
+                    onClick={() => setTab(item.tab)}
+                  >
+                    {item.label}
+                    {item.tab === 'comments' && unresolved > 0 ? <span className="dv-tab-count">{unresolved}</span> : null}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="dv-icon-btn" aria-label="Hide the side panel" title="Hide the side panel" onClick={hidePanel}>
                 <Icon name="x" />
               </button>
             </header>
-            <FeedbackList mode={own ? 'mine' : 'review'} focus="all" targets={targets} source={{ payload: feedback, apply: applyFeedback }} locate={locate} />
+            {/* Both stay mounted, so a half-written reply survives a look at the description. */}
+            <div className="dv-tab-panel" role="tabpanel" id="dv-panel-about" aria-labelledby="dv-tab-about" hidden={tab !== 'about'}>
+              <About pr={pr} description={diff?.description ?? null} />
+            </div>
+            <div className="dv-tab-panel" role="tabpanel" id="dv-panel-comments" aria-labelledby="dv-tab-comments" hidden={tab !== 'comments'}>
+              <FeedbackList mode={own ? 'mine' : 'review'} focus="all" targets={targets} source={{ payload: feedback, apply: applyFeedback }} locate={locate} />
+            </div>
           </aside>
         ) : null}
       </div>
     </div>,
     document.body,
-  )
-}
-
-/** What the author says the pull request is for, above its files so it is read first. A long one scrolls within itself. */
-function Description({ text, author }: { text: string; author: string }) {
-  const [open, setOpen] = useState(true)
-  const empty = !text.trim()
-  return (
-    <section className="dv-about" aria-label="Description">
-      <button type="button" className="dv-about-head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <Icon name="fold" className="dv-about-caret" />
-        <span className="dv-about-title">Description</span>
-        <span className="faint">{author}</span>
-      </button>
-      {open ? <div className="dv-about-body">{empty ? <p className="faint">No description.</p> : <Markdown className="md" text={text} />}</div> : null}
-    </section>
   )
 }
 

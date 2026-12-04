@@ -941,7 +941,7 @@ export function diff(pr: PullRequest): PullDiff {
       '1. Check out with a new card and tick **Save this card**',
       '2. Start a second checkout: the card is offered at the top',
       '',
-      'Closes CARD-112.',
+      'Closes ENG-418.',
     ].join('\n'),
     filesTruncated: false,
     files: [
