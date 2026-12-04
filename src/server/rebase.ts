@@ -13,6 +13,8 @@ export class RebaseRejected extends Refused {
   }
 }
 
+export const FORK_REBASE = (number: number) => `#${number}'s branch is on a fork, so it cannot be rebased from here. Update it on GitHub.`
+
 export async function rebasePull(db: DashboardDb, key: string): Promise<Snapshot> {
   const snap = db.snapshot()
   const list = snap.pullRequests.some((pr) => pr.key === key)
@@ -23,6 +25,7 @@ export async function rebasePull(db: DashboardDb, key: string): Promise<Snapshot
   const pr = list?.find((item) => item.key === key)
   if (!list || !pr) throw new RebaseRejected(PULL_GONE)
   if (!pr.behind) throw new RebaseRejected(`#${pr.number} is already up to date with ${pr.baseRef}.`)
+  if (pr.fromFork) throw new RebaseRejected(FORK_REBASE(pr.number))
 
   const family = stackOf(buildStacks(list), key)
   const stack = family ? restackChain(family, key) : null

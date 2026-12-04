@@ -103,9 +103,13 @@ export function authoredSearchQueries(repos: string[]): string[] {
   return scopedQueries(AUTHORED_PREFIX, repos)
 }
 
+/**
+ * Every open pull request someone else wrote. The ones your review was asked for, or that you reviewed,
+ * are searched first, so the cap on how many are read never leaves them out.
+ */
 export function reviewSearchQueries(teams: string[], repos: string[]): string[] {
   const base = 'sort:updated-desc is:open is:pr archived:false -author:@me'
-  const prefixes = [`${base} review-requested:@me`, `${base} reviewed-by:@me`, ...teams.map((team) => `${base} team-review-requested:${team}`)]
+  const prefixes = [`${base} review-requested:@me`, `${base} reviewed-by:@me`, ...teams.map((team) => `${base} team-review-requested:${team}`), base]
   return prefixes.flatMap((prefix) => scopedQueries(prefix, repos))
 }
 

@@ -10,7 +10,7 @@ function pullFields(threadComments: boolean): string {
   const comments = threadComments ? 'comments(last: 30) { nodes { author { __typename login } createdAt url } }' : ''
   return `
   id number title url isDraft createdAt updatedAt additions deletions changedFiles
-  baseRefName headRefName reviewDecision mergeStateStatus mergeable
+  baseRefName headRefName isCrossRepository reviewDecision mergeStateStatus mergeable
   author { login avatarUrl }
   repository { nameWithOwner name squashMergeAllowed defaultBranchRef { name } }
   reviews(last: 40) { nodes { id state submittedAt body author { __typename login avatarUrl } onBehalfOf(first: 10) { nodes { databaseId } } } }

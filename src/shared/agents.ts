@@ -464,3 +464,8 @@ function clipText(value: unknown, limit: number): { text: string; clipped: boole
   if (value.length <= limit) return { text: value, clipped: false }
   return { text: value.slice(0, limit), clipped: true }
 }
+
+/** Agents start from the repository's copy of the branch and push back to it, which a fork's branch is not. */
+export function forkAgentNote(number: number): string {
+  return `#${number}'s branch is on a fork, so an agent cannot work on it from here.`
+}

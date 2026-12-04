@@ -3,7 +3,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_FILTERS, type CiLevel, type Filters, type PullRequest } from '../src/shared/types.ts'
-import { prMatches } from '../src/shared/view.ts'
+import { needsAttention, prMatches } from '../src/shared/view.ts'
 import { FilterBar, activeFilterLabels } from '../src/web/filter-bar.tsx'
 import { MenuProvider } from '../src/web/menus.tsx'
 import { pullRequest } from './support/pull.ts'
@@ -139,6 +139,25 @@ describe('filter bar', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
     expect(latest.query).toBe('')
+  })
+
+  it('narrows Review to pull requests that ask for your review or that you reviewed', () => {
+    const names = new Map<string, string>()
+    const asked = pull(5, 'api', 'green', { reviewPending: true })
+    const reviewed = pull(6, 'api', 'green', { viewerReviewedAt: '2026-11-01T00:00:00Z' })
+    const other = pull(7, 'api', 'green')
+    const requested = { ...DEFAULT_FILTERS, requestedOnly: true }
+    expect([asked, reviewed, other].filter((pr) => prMatches(pr, requested, names, 'reviewer')).map((pr) => pr.number)).toEqual([5, 6])
+    expect([asked, reviewed, other].filter((pr) => prMatches(pr, DEFAULT_FILTERS, names, 'reviewer'))).toHaveLength(3)
+    // My PRs has no such filter, so a saved one changes nothing there.
+    expect(prMatches(other, requested, names, 'author')).toBe(true)
+    expect(activeFilterLabels(requested, 'review', [])).toEqual(['Requested'])
+  })
+
+  it('counts a new review as yours to read only where you are a reviewer', () => {
+    expect(needsAttention(pull(8, 'api', 'green', { reviewCommentAwaitingCount: 1 }), 'reviewer')).toBe(false)
+    expect(needsAttention(pull(9, 'api', 'green', { reviewCommentAwaitingCount: 1, reviewPending: true }), 'reviewer')).toBe(true)
+    expect(needsAttention(pull(10, 'api', 'green', { unreadCount: 1 }), 'reviewer')).toBe(true)
   })
 
   it('names the filters that are set', () => {

@@ -2,7 +2,7 @@
 
 A local dashboard for pull requests you authored and pull requests you review. Stacks collapse to one row. CI, review, and review threads are on the row. Each list is one outline: Linear projects, then initiatives, then issues with no project, then pull requests with no issue.
 
-My PRs is changes you opened. Review is open pull requests that request your review, including teams you belong to, plus open pull requests you have already reviewed. Review rows show the author and leave out merge actions. A refresh loads the tab you are looking at first.
+My PRs is changes you opened. Review is every open pull request someone else wrote in your repositories. Its Requested filter narrows it to the ones that request your review, including teams you belong to, plus the ones you have already reviewed. Review rows show the author and leave out merge actions. A refresh loads the tab you are looking at first.
 
 What each part of the dashboard shows and does is in [docs/behaviour.md](docs/behaviour.md). What changed and when is in [docs/releases](docs/releases/README.md).
 
