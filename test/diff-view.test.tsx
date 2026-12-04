@@ -148,6 +148,24 @@ describe('review page', () => {
     expect(document.querySelector('.dv-expand-button')).toBeNull()
   })
 
+  it('picks the lines a comment covers by dragging from the + button, and opens the box on release', async () => {
+    await render('ada')
+    const plus = document.querySelector('[aria-label="Comment on src/cart.ts line 1"]')
+    const target = [...document.querySelectorAll('.dv-code')].find((cell) => cell.textContent === 'new')
+    await act(async () => {
+      plus?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }))
+    })
+    await act(async () => {
+      plus?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerId: 1, relatedTarget: target }))
+    })
+    expect(document.querySelectorAll('.dv-code.picked')).toHaveLength(2)
+    expect(document.querySelector('.dv-composer')).toBeNull()
+    await act(async () => {
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }))
+    })
+    expect(document.querySelector('.dv-composer')?.textContent).toContain('Comment on lines 1–2')
+  })
+
   it('folds a file once it is marked viewed, and counts it', async () => {
     await render('ada')
     const section = document.querySelector('[aria-label="src/cart.ts"]')

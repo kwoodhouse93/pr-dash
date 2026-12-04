@@ -3023,6 +3023,7 @@ tr.draft .cobweb { opacity: 0.5; }
 .dv-gut:has(+ .dv-code:hover) .dv-plus,
 .dv-plus:focus-visible { opacity: 1; transform: none; }
 .dv-plus:hover { filter: brightness(1.1); }
+.dv-page.dragging .dv-table { user-select: none; cursor: ns-resize; }
 .dv-gut:hover .dv-sign,
 .dv-gut:has(+ .dv-code:hover) .dv-sign,
 .dv-gut:has(.dv-plus:focus-visible) .dv-sign { visibility: hidden; }

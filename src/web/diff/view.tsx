@@ -225,21 +225,40 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
     onCounts(pr.key, payload.counts)
   }
 
+  const dragging = composer?.dragging ?? false
+  useEffect(() => {
+    if (!dragging) return
+    const drop = () => setComposer((current) => current && { ...current, dragging: false })
+    window.addEventListener('pointerup', drop)
+    window.addEventListener('pointercancel', drop)
+    return () => {
+      window.removeEventListener('pointerup', drop)
+      window.removeEventListener('pointercancel', drop)
+    }
+  }, [dragging])
+
   const actions: DiffActions = {
     prKey: pr.key,
     prUrl: pr.url,
-    onLine: (path, lines, index, side, extend) => {
+    onLine: (path, lines, index, side, extend, drag) => {
       const origin = extend && composer?.path === path && composer.side === side && composer.draftId === null ? composer.origin : index
       const anchor = spanAnchor(path, lines, origin, index, side)
       if (!anchor) return
       const [from, to] = anchor.startLine === null ? [index, index] : [Math.min(origin, index), Math.max(origin, index)]
-      setComposer({ path, side, origin: anchor.startLine === null ? index : origin, from, to, anchor, draftId: null, initial: '' })
+      setComposer({ path, side, origin: anchor.startLine === null ? index : origin, from, to, anchor, draftId: null, initial: '', dragging: drag })
+    },
+    onDragOver: (path, lines, index, side) => {
+      if (!composer?.dragging || composer.path !== path || composer.side !== side) return
+      // A line the range cannot reach, on another hunk, leaves the range as it was rather than starting again.
+      const anchor = spanAnchor(path, lines, composer.origin, index, side)
+      if (!anchor || (anchor.startLine === null && index !== composer.origin)) return
+      setComposer({ ...composer, from: Math.min(composer.origin, index), to: Math.max(composer.origin, index), anchor })
     },
     onEdit: (path, lines: DiffLine[], draft) => {
       const at = lines.findIndex((line) => sideLine(line, draft.side) === draft.line)
       const start = draft.startLine === null ? at : lines.findIndex((line) => sideLine(line, draft.side) === draft.startLine)
       const from = start < 0 ? at : start
-      setComposer({ path, side: draft.side, origin: from, from, to: at, anchor: draft, draftId: draft.id, initial: draft.body })
+      setComposer({ path, side: draft.side, origin: from, from, to: at, anchor: draft, draftId: draft.id, initial: draft.body, dragging: false })
     },
     onDelete: (id) => saveDrafts({ ...drafts, comments: drafts.comments.filter((item) => item.id !== id) }),
     onCancel: () => setComposer(null),
@@ -289,7 +308,12 @@ export function DiffView({ pr, onClose, onReviewed }: { pr: PullRequest; onClose
   const totals = diff?.files.reduce((sum, file) => ({ add: sum.add + file.additions, del: sum.del + file.deletions }), { add: 0, del: 0 })
 
   return createPortal(
-    <div className={`dv-page${closing ? ' closing' : ''}${prefs.tree ? '' : ' no-tree'}`} role="dialog" aria-modal="true" aria-labelledby="dv-title">
+    <div
+      className={`dv-page${closing ? ' closing' : ''}${prefs.tree ? '' : ' no-tree'}${composer?.dragging ? ' dragging' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dv-title"
+    >
       <header className="dv-bar">
         <button
           type="button"

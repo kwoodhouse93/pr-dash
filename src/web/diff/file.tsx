@@ -1,4 +1,4 @@
-import { createContext, Fragment, memo, type ReactNode, type RefObject, useContext, useMemo, useState } from 'react'
+import { createContext, Fragment, memo, type ReactNode, type RefObject, useContext, useMemo, useRef, useState } from 'react'
 import {
   anchorLabel,
   changedSpan,
@@ -37,13 +37,16 @@ export type Composer = {
   anchor: DiffAnchor
   draftId: string | null
   initial: string
+  /** The lines are still being picked by dragging, so the comment box waits for the button to be let go. */
+  dragging: boolean
 }
 
 /** What the parts of a file call back to. Held in a ref so a file redraws only when what it shows changes. */
 export type DiffActions = {
   prKey: string
   prUrl: string
-  onLine: (path: string, lines: DiffLine[], index: number, side: DiffSide, extend: boolean) => void
+  onLine: (path: string, lines: DiffLine[], index: number, side: DiffSide, extend: boolean, drag: boolean) => void
+  onDragOver: (path: string, lines: DiffLine[], index: number, side: DiffSide) => void
   onEdit: (path: string, lines: DiffLine[], draft: DraftComment) => void
   onDelete: (id: string) => void
   onCancel: () => void
@@ -216,7 +219,7 @@ function DiffTable({
     return {
       threads: threads.filter((thread) => threadSide(thread) === side && thread.line === number),
       drafts: drafts.filter((draft) => draft.side === side && draft.line === number && draft.id !== composer?.draftId),
-      composing: composer !== null && composer.side === side && composer.to === index,
+      composing: composer !== null && !composer.dragging && composer.side === side && composer.to === index,
     }
   }
   const picked = (index: number, side: DiffSide) => composer !== null && composer.side === side && index >= composer.from && index <= composer.to
@@ -585,19 +588,34 @@ function CodeCells({
   unified?: boolean
 }) {
   const actions = useActions()
+  // A press starts the comment and a drag widens it; the click that follows the press has nothing left to do.
+  const pressed = useRef(false)
   const line = lines[index]
   if (!line || line.kind === 'hunk') return null
+  const over = () => actions.onDragOver(file.path, lines, index, side)
   const number = sideLine(line, side) ?? (line.kind === 'add' ? line.newLine : line.oldLine)
   const where = anchorLabel({ path: file.path, side, line: number ?? 0, startLine: null })
   return (
     <>
-      <td className={`dv-gut dv-${line.kind}${picked ? ' picked' : ''}`}>
+      <td className={`dv-gut dv-${line.kind}${picked ? ' picked' : ''}`} onPointerEnter={over}>
         <button
           type="button"
           className="dv-plus"
           aria-label={`Comment on ${file.path} ${where}`}
-          title="Comment on this line. Shift-click another line in the same hunk to comment on the lines between."
-          onClick={(event) => actions.onLine(file.path, lines, index, side, event.shiftKey)}
+          title="Comment on this line. Drag, or shift-click another line in the same hunk, to comment on several."
+          onPointerDown={(event) => {
+            if (event.button !== 0) return
+            event.preventDefault()
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+            pressed.current = true
+            actions.onLine(file.path, lines, index, side, event.shiftKey, true)
+          }}
+          onClick={(event) => {
+            const handled = pressed.current && event.detail > 0
+            pressed.current = false
+            if (handled) return
+            actions.onLine(file.path, lines, index, side, event.shiftKey, false)
+          }}
         >
           +
         </button>
@@ -606,7 +624,7 @@ function CodeCells({
           {SIGN[line.kind]}
         </span>
       </td>
-      <CodeCell kind={line.kind} text={line.text} tokens={tokens} span={span} picked={picked} />
+      <CodeCell kind={line.kind} text={line.text} tokens={tokens} span={span} picked={picked} onPointerEnter={over} />
     </>
   )
 }
@@ -618,16 +636,19 @@ function CodeCell({
   tokens,
   span,
   picked,
+  onPointerEnter,
 }: {
   kind: 'add' | 'del' | 'ctx'
   text: string
   tokens: Token[]
   span: [number, number] | null
   picked: boolean
+  onPointerEnter?: () => void
 }) {
   const indent = indentOf(text)
   return (
     <td
+      onPointerEnter={onPointerEnter}
       className={`dv-code dv-${kind}${picked ? ' picked' : ''}`}
       style={indent ? { paddingLeft: `calc(${indent}ch + 12px)`, textIndent: `-${indent}ch` } : undefined}
     >
