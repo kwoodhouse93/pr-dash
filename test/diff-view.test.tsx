@@ -127,7 +127,7 @@ describe('review page', () => {
     await render('ada', { pr: pullRequest(7, { author: 'grace', viewerReviewedAt: '2026-12-01T00:00:00Z' }) })
     expect(document.querySelector('aside[aria-label="Pull request"]')).toBeNull()
 
-    await key(window, 'i')
+    await click(document.querySelector('[aria-label="Show the description"]'))
     expect(document.querySelector('#dv-panel-about')?.textContent).toContain('No description.')
     await key(window, 'c')
     expect((document.querySelector('#dv-panel-about') as HTMLElement).hidden).toBe(true)

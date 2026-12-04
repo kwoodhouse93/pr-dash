@@ -40,7 +40,7 @@ When the pull request you are reviewing is part of a stack, a strip under the re
 
 ### What a pull request is for, and its comments, beside the diff
 
-The review page has a panel on the right with two tabs, About and Comments, opened with I and C or the speech-bubble button at the top. About has the pull request's description, who opened it, its CI, reviews and Linear issues, and a pull request you have not reviewed yet opens on it; Comments has the threads, to reply to, resolve, or click to go to their lines in the diff. Drag the edge of the panel or the file tree to resize it, and close either when you want the room.
+The review page has a panel on the right with two tabs, About and Comments, opened with the ⓘ and speech-bubble buttons at the top, or I and C. About has the pull request's description, who opened it, its CI, reviews and Linear issues, and a pull request you have not reviewed yet opens on it; Comments has the threads, to reply to, resolve, or click to go to their lines in the diff. Drag the edge of the panel or the file tree to resize it, and close either when you want the room.
 
 ![A pull request's description beside its files](media/2026-12-04/review-description.png)
 

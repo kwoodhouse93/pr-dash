@@ -462,6 +462,16 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
           </div>
           <button
             type="button"
+            className="dv-icon-btn"
+            aria-pressed={prefs.talk && !talkLeaving && tab === 'about'}
+            aria-label={prefs.talk && tab === 'about' ? 'Hide the description' : 'Show the description'}
+            title={`${prefs.talk && tab === 'about' ? 'Hide' : 'Show'} the description (I)`}
+            onClick={() => showPanel('about')}
+          >
+            <Icon name="info" />
+          </button>
+          <button
+            type="button"
             className="dv-icon-btn dv-comments-toggle"
             aria-pressed={prefs.talk && !talkLeaving && tab === 'comments'}
             aria-label={prefs.talk && tab === 'comments' ? 'Hide comments' : 'Show comments'}
