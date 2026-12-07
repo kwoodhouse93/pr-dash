@@ -286,4 +286,98 @@ describe('feedback drawer', () => {
     const comments = [...document.querySelectorAll('.feedback-filters button')].find((item) => item.textContent?.startsWith('Comments'))
     expect(comments?.querySelector('.filter-count')?.textContent).toBe('0')
   })
+  describe('bot comments', () => {
+    const botNote = (id: string, login: string, body: string, createdAt: string) => ({
+      id,
+      author: { __typename: 'Bot', login, avatarUrl: null },
+      createdAt,
+      body,
+      url: null,
+      kind: 'comment' as const,
+    })
+
+    function withBots(): FeedbackPayload {
+      const base = payload()
+      const botThread = thread('bot', false, 'Consider a guard here.')
+      botThread.comments[0]!.author = { __typename: 'Bot', login: 'coderabbitai', avatarUrl: null }
+      const previews = thread('preview', false, 'Preview is ready.')
+      previews.comments[0]!.author = { __typename: 'Bot', login: 'vercel', avatarUrl: null }
+      return {
+        ...base,
+        detail: {
+          ...base.detail,
+          threads: [...base.detail.threads, botThread, previews],
+          notes: [
+            note,
+            botNote('walkthrough', 'coderabbitai', Array.from({ length: 40 }, (_, at) => `Line ${at}`).join('\n'), '2026-10-20T14:00:00Z'),
+            botNote('deploy', 'vercel', 'Deployed a preview.', '2026-10-20T15:00:00Z'),
+          ],
+        },
+      }
+    }
+
+    beforeEach(() => {
+      localStorage.clear()
+      vi.mocked(api.pullFeedback).mockResolvedValue(withBots())
+    })
+
+    const text = () => document.querySelector('.drawer-body')?.textContent ?? ''
+
+    it('shows every bot by default, tagged, with long comments folded', async () => {
+      await render()
+      await openThreads()
+      await pick('All')
+      expect(text()).toContain('Deployed a preview.')
+      expect(text()).toContain('Consider a guard here.')
+      expect(document.querySelectorAll('.bot-tag').length).toBeGreaterThanOrEqual(3)
+      expect(document.querySelector('.bot-tag')?.getAttribute('title')).toBe('CodeRabbit, a review bot')
+      const folded = document.querySelector('.comment-body.folded')
+      expect(folded?.textContent).toContain('Line 0')
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('.comment-fold')?.click()
+      })
+      expect(document.querySelector('.comment-body.folded')).toBeNull()
+    })
+
+    it('opens the comment owed a reply even when a bot wrote after it', async () => {
+      const container = document.createElement('div')
+      document.body.appendChild(container)
+      root = createRoot(container)
+      await act(async () => {
+        root?.render(
+          <FeedbackProvider viewer="grace" onCounts={() => {}}>
+            <MenuProvider>
+              <Feedback mode="review" targets={[{ ...target, comments: 1 }]} />
+            </MenuProvider>
+          </FeedbackProvider>,
+        )
+      })
+      await openThreads()
+      await pick('All')
+      const cards = [...document.querySelectorAll('.thread-card')].filter((card) => card.querySelector('.note-kind'))
+      const open = cards.filter((card) => card.querySelector('.reply-form'))
+      expect(open).toHaveLength(1)
+      expect(open[0]?.textContent).toContain('Can you check the copy?')
+    })
+
+    it('narrows to review bots or hides bots, and remembers the choice', async () => {
+      await render()
+      await openThreads()
+      await pick('All')
+      const botButton = (label: string) =>
+        [...document.querySelectorAll<HTMLButtonElement>('.bot-filter button')].find((button) => button.textContent === label)
+      await act(async () => {
+        botButton('Reviewers')?.click()
+      })
+      expect(text()).not.toContain('Deployed a preview.')
+      expect(text()).not.toContain('Preview is ready.')
+      expect(text()).toContain('Consider a guard here.')
+      await act(async () => {
+        botButton('None')?.click()
+      })
+      expect(text()).not.toContain('Consider a guard here.')
+      expect(text()).toContain('Can you check the copy?')
+      expect(localStorage.getItem('pr-dash:feedback-bots')).toBe('none')
+    })
+  })
 })

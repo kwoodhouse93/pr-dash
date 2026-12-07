@@ -174,18 +174,17 @@ function mapFeedback(data: RawFeedback): FeedbackDetail {
     })
   const commentNotes: FeedbackNote[] = (pull.comments.nodes ?? []).flatMap((comment) => {
     if (!comment) return []
-    const author = feedbackAuthor(comment.author)
-    if (author?.__typename !== 'User' || !comment.body.trim()) return []
-    return [{ id: comment.id, author, createdAt: comment.createdAt, body: comment.body, url: comment.url, kind: 'comment' as const }]
+    if (!comment.body.trim()) return []
+    return [
+      { id: comment.id, author: feedbackAuthor(comment.author), createdAt: comment.createdAt, body: comment.body, url: comment.url, kind: 'comment' as const },
+    ]
   })
   const reviewNotes: FeedbackNote[] = (pull.reviews.nodes ?? []).flatMap((review) => {
     if (!review || SKIPPED_REVIEW.has(review.state) || !review.body?.trim()) return []
-    const author = feedbackAuthor(review.author)
-    if (author?.__typename !== 'User') return []
     return [
       {
         id: review.id,
-        author,
+        author: feedbackAuthor(review.author),
         createdAt: review.submittedAt ?? '',
         body: review.body ?? '',
         url: review.url,

@@ -24,6 +24,12 @@ The stack's tabs now run along the bottom of the review page, which leaves the t
 
 ![The review page with the stack along the bottom and the Finish review panel open](media/2026-12-07/review-page-stack-below.png)
 
+### Bot comments in the feedback list
+
+The feedback list and the review page's Comments tab now show comments and reviews from bots, such as CodeRabbit's walkthrough, each with a bot tag beside the name. Hover the tag to see what the bot does. Bots at the end of the filters shows every bot, review bots only, or none, and the choice is remembered. Bot comments still don't count towards Awaiting you or Comments. A long comment, from anyone, opens folded to its first lines, with Show all to read the rest.
+
+![The feedback list with CodeRabbit's walkthrough folded and the Bots filter](media/2026-12-07/bot-comments.png)
+
 ### Also
 
 - Merge N PRs is no longer offered on a stack when a pull request above the bottom one has an approval check that has not passed, so the merge queue no longer gets stuck waiting on it after the bottom one merges.

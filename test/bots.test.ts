@@ -9,6 +9,7 @@ import {
   botLogins,
   botOn,
   botReviews,
+  botShown,
   botsSeen,
   botStateLabel,
   keepCheckSignals,
@@ -271,5 +272,19 @@ describe('support requests', () => {
     expect(url.origin + url.pathname).toBe('https://github.com/kwoodhouse93/pr-dash/issues/new')
     expect(url.searchParams.get('title')).toBe('Support the copilot review bot')
     expect(url.searchParams.get('body')).toBe('body text')
+  })
+})
+
+describe('botShown', () => {
+  const person = { __typename: 'User', login: 'ada' }
+  it.each([
+    { author: person, filter: 'none' as const, shown: true },
+    { author: bot('vercel'), filter: 'all' as const, shown: true },
+    { author: bot('vercel'), filter: 'reviewers' as const, shown: false },
+    { author: bot('coderabbitai'), filter: 'reviewers' as const, shown: true },
+    { author: bot('cursor'), filter: 'reviewers' as const, shown: true },
+    { author: bot('coderabbitai'), filter: 'none' as const, shown: false },
+  ])('$author.login with $filter is shown: $shown', ({ author, filter, shown }) => {
+    expect(botShown(author, filter)).toBe(shown)
   })
 })
