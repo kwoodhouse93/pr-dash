@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BOT_GRACE_MS, botLogins, botReviews, botContext, keepCheckSignals, readBotSignals, type RawBotCheck } from '../src/shared/bots.ts'
-import type { BotSignal, PullRequest } from '../src/shared/types.ts'
+import { BOT_GRACE_MS, botContext, botLogins, botReviews, botStateLabel, keepCheckSignals, readBotSignals, type RawBotCheck } from '../src/shared/bots.ts'
+import type { BotReview, BotSignal, PullRequest } from '../src/shared/types.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -171,5 +171,17 @@ describe('stored bot reviews', () => {
 
     db.saveSnapshot({ viewer: 'ada', syncedAt: '2026-12-07T12:01:00Z', pullRequests: read.pullRequests, linearConfigured: false, warning: null })
     expect(db.snapshot().pullRequests[0]!.botSignals).toEqual(limited.botSignals)
+  })
+})
+
+describe('bot review labels', () => {
+  it('says what each state means in the Reviews card', () => {
+    const label = (state: BotReview['state'], detail: string | null = null) =>
+      botStateLabel({ bot: 'coderabbit', name: 'CodeRabbit', state, detail, flagged: false })
+    expect(label('ran')).toBe('Reviewed')
+    expect(label('older')).toBe('Reviewed an older commit')
+    expect(label('missing')).toBe('Has not run')
+    expect(label('limited', 'Rate limited. Reviewed an older commit')).toBe('Rate limited. Reviewed an older commit')
+    expect(label('skipped', 'excluded by label configuration')).toBe('Skipped: excluded by label configuration')
   })
 })

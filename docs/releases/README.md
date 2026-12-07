@@ -4,6 +4,14 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 7 December 2026
 
+### Review bots in the Review column
+
+A fourth mark in the Review column, a lens, turns amber when a review bot that should have looked at a pull request did not: CodeRabbit was rate limited, or Graphite AI or Codex left nothing after the latest push. A bot counts as expected when it reviewed the other open pull requests in the repository, or the author's own for Codex.
+
+The Reviews card is now a grid with one row for each pull request in the stack: its approval checks, who approved it, and its AI reviewers, each shown as a short tag such as ER for Engineering review or CR for CodeRabbit. Green has passed or reviewed, amber did not run, and a plain outline is still waiting. Hover a tag for its full name and state, including reviews of an older commit.
+
+![The Reviews card for a stack, with CodeRabbit rate limited on one pull request](media/2026-12-07/review-bots.png)
+
 ### Also
 
 - Merge N PRs is no longer offered on a stack when a pull request above the bottom one has an approval check that has not passed, so the merge queue no longer gets stuck waiting on it after the bottom one merges.

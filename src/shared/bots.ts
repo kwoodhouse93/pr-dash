@@ -261,3 +261,25 @@ export function withBotReviews(lists: PullRequest[][], now = Date.now()): PullRe
   const context = botContext(lists, now)
   return lists.map((list) => list.map((pr) => ({ ...pr, botReviews: botReviews(pr, context) })))
 }
+
+/** What the Review hover card says about a bot. */
+export function botStateLabel(review: BotReview): string {
+  switch (review.state) {
+    case 'ran':
+      return 'Reviewed'
+    case 'older':
+      return 'Reviewed an older commit'
+    case 'running':
+      return 'Reviewing'
+    case 'waiting':
+      return 'Not reported yet'
+    case 'missing':
+      return 'Has not run'
+    case 'limited':
+      return review.detail ?? 'Rate limited'
+    case 'failed':
+      return review.detail ?? 'Failed'
+    case 'skipped':
+      return review.detail ? `Skipped: ${review.detail}` : 'Skipped'
+  }
+}
