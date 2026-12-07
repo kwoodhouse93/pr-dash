@@ -89,6 +89,9 @@ export function upstackBlock(pr: PullRequest, bar: ReviewBar): string | null {
   if (pr.unresolvedCount > 0) return `#${pr.number} has unresolved threads.`
   if (pr.threadsTruncated) return `#${pr.number} has more review threads than this list loaded.`
   if (pr.changesRequested) return `#${pr.number} has changes requested.`
+  // An approval check reports on every pull request in the stack, and does not change when the branch below merges.
+  const approvals = approvalsWaiting(pr.approvalChecks)
+  if (approvals.length > 0) return `#${pr.number} is waiting on ${approvals.map((check) => check.name).join(', ')}.`
   const approved = pr.reviewers.filter((reviewer) => reviewer.state === 'APPROVED')
   if (bar.dismissStale && bar.requiredApprovals > 0) {
     const commitAt = pr.committedAt ? Date.parse(pr.committedAt) : Number.NaN
@@ -131,7 +134,7 @@ export function unapprovedMergeBlock(pr: PullRequest): string | null {
   if (!held || !awaitingApproval(pr, pr.requiredApprovals)) {
     return `#${pr.number} is not waiting on an approval.`
   }
-  return upstackBlock(pr, { requiredApprovals: 0, dismissStale: false })
+  return upstackBlock({ ...pr, approvalChecks: undefined }, { requiredApprovals: 0, dismissStale: false })
 }
 
 export function predictedReady(pr: PullRequest, bar: ReviewBar): boolean {

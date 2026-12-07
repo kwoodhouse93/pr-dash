@@ -2,6 +2,12 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 7 December 2026
+
+### Also
+
+- Merge N PRs is no longer offered on a stack when a pull request above the bottom one has an approval check that has not passed, so the merge queue no longer gets stuck waiting on it after the bottom one merges.
+
 ## 4 December 2026
 
 ### Review changes without leaving the dashboard
