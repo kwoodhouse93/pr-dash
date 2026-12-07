@@ -7,6 +7,7 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 ### Also
 
 - Merge N PRs is no longer offered on a stack when a pull request above the bottom one has an approval check that has not passed, so the merge queue no longer gets stuck waiting on it after the bottom one merges.
+- A stack listed under more than one heading now opens one hover card at a time, instead of a second card behind the first.
 
 ## 4 December 2026
 
