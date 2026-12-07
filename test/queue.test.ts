@@ -100,6 +100,16 @@ describe('stack merge eligibility', () => {
     expect(upstackBlock({ ...stack[0]!, threadsTruncated: true }, { requiredApprovals: 1, dismissStale: false })).toMatch(/review threads/)
   })
 
+  it('hides the action when an upstack pull request has an approval check that has not passed', () => {
+    const review = (conclusion: string | null) => [check({ name: 'Engineering review', conclusion })]
+    const failing = stack.map((item) => (item.number === 2 ? { ...item, approvalCheckNames: ['Engineering review'], approvalChecks: review('FAILURE') } : item))
+    expect(canMergeSlice(failing, failing[0]!.key)).toBeNull()
+    expect(canMergeSlice(failing, failing[1]!.key)).toBeNull()
+    expect(upstackBlock(failing[1]!, { requiredApprovals: 1, dismissStale: false })).toMatch(/waiting on Engineering review/)
+    const passing = stack.map((item) => (item.number === 2 ? { ...item, approvalCheckNames: ['Engineering review'], approvalChecks: review('SUCCESS') } : item))
+    expect(canMergeSlice(passing, passing[0]!.key)).toBe(3)
+  })
+
   it('offers the merge when an upstack pull request is behind its base, but not when it conflicts', () => {
     const behind = stack.map((item) => (item.number === 2 ? { ...item, behind: true } : item))
     expect(canMergeSlice(behind, behind[0]!.key)).toBe(3)
