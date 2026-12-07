@@ -7,7 +7,22 @@ import { parseAgentRequest, sessionNote } from '../shared/agents.ts'
 import type { MergeEntry } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
-import { activity, agentChecks, catalog, diff, feedback, fileText, ISSUES, queue, snapshot, STATUSES, syncStatus, USERS, withApprovals } from './data.ts'
+import {
+  activity,
+  agentChecks,
+  catalog,
+  diff,
+  feedback,
+  fileText,
+  ISSUES,
+  queue,
+  snapshot,
+  STATUSES,
+  syncStatus,
+  USERS,
+  withApprovals,
+  botLists,
+} from './data.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
 // it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
@@ -74,6 +89,18 @@ app.post('/api/repos/approval-checks', async (c) => {
     snap.approvalChecks = approvals
     snap.pullRequests = withApprovals(snap.pullRequests, approvals)
     snap.reviewPullRequests = withApprovals(snap.reviewPullRequests, approvals)
+  }
+  return c.json(snap)
+})
+
+app.post('/api/repos/bot-reviewers', async (c) => {
+  const { repo, bot, enabled } = await body<{ repo: string; bot: string; enabled: boolean | null }>(c)
+  if (repo && bot) {
+    const settings: Record<string, boolean> = { ...snap.botSettings?.[repo] }
+    if (typeof enabled !== 'boolean') delete settings[bot]
+    else settings[bot] = enabled
+    snap.botSettings = { ...snap.botSettings, [repo]: settings }
+    Object.assign(snap, botLists(snap.pullRequests, snap.reviewPullRequests, snap.botSettings, snap.repos))
   }
   return c.json(snap)
 })

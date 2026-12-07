@@ -1,7 +1,7 @@
 import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type { AgentChecks } from '../shared/agents.ts'
 import { mergeReview, withApprovalChecks, withoutApprovalChecks } from '../shared/approval.ts'
-import { withBotReviews } from '../shared/bots.ts'
+import { botsSeen, withBotReviews } from '../shared/bots.ts'
 import { ciLevel } from '../shared/ci.ts'
 import { parsePatch, type PullDiff } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
@@ -10,6 +10,7 @@ import type { RepoCatalog } from '../shared/repos.ts'
 import type { SyncStatus } from '../shared/sync.ts'
 import type {
   AgentSession,
+  BotSettings,
   BotSignal,
   Check,
   DepartedPull,
@@ -153,6 +154,17 @@ type Sketch = {
   over?: Partial<PullRequest>
 }
 
+const DEMO_LOGINS: Record<string, string> = { coderabbit: 'coderabbitai', graphite: 'graphite-app', codex: 'chatgpt-codex-connector' }
+
+/** The bot accounts that posted: the review bots that reported, Linear where an issue is linked, and Vercel's previews on web. */
+function demoLogins(sketch: Sketch, signals: BotSignal[]): string[] {
+  const logins = signals.map((signal) => DEMO_LOGINS[signal.bot] ?? signal.bot)
+  if (sketch.issues?.length) logins.push('linear')
+  if (sketch.repo === 'web') logins.push('vercel')
+  if (sketch.number === 815) logins.push('copilot-pull-request-reviewer')
+  return [...new Set(logins)].sort()
+}
+
 function botSignals(sketch: Sketch, head: string): BotSignal[] {
   const plan = { coderabbit: 'ran', graphite: 'ran', codex: (sketch.author ?? VIEWER) === VIEWER ? 'ran' : 'none', ...sketch.bots }
   return Object.entries(plan).flatMap(([bot, state]): BotSignal[] => {
@@ -231,6 +243,7 @@ function pull(sketch: Sketch): PullRequest {
     initiativeIds: [],
     agentSessions: [],
     botSignals: isDraft ? [] : botSignals(sketch, head),
+    botLogins: demoLogins(sketch, isDraft ? [] : botSignals(sketch, head)),
     ...sketch.over,
   }
 }
@@ -557,9 +570,15 @@ function departed(): DepartedPull[] {
   ]
 }
 
-function bothLists(mine: PullRequest[], review: PullRequest[]): Pick<Snapshot, 'pullRequests' | 'reviewPullRequests'> {
-  const [pullRequests = [], reviewPullRequests = []] = withBotReviews([mine, review])
-  return { pullRequests, reviewPullRequests }
+/** Both lists with their bot reviews judged, and the bots each repository has seen. */
+export function botLists(
+  mine: PullRequest[],
+  review: PullRequest[],
+  settings: BotSettings,
+  repos: string[],
+): Pick<Snapshot, 'pullRequests' | 'reviewPullRequests' | 'botsSeen'> {
+  const [pullRequests = [], reviewPullRequests = []] = withBotReviews([mine, review], settings)
+  return { pullRequests, reviewPullRequests, botsSeen: botsSeen([pullRequests, reviewPullRequests], repos) }
 }
 
 export function snapshot(): Snapshot {
@@ -585,7 +604,8 @@ export function snapshot(): Snapshot {
       environments: { [`${ORG}/api`]: 'env-studio' },
       defaultEnvironmentId: null,
     },
-    ...bothLists(withApprovals(minePulls(), approvalChecks), withApprovals(reviewPulls(), approvalChecks)),
+    botSettings: {},
+    ...botLists(withApprovals(minePulls(), approvalChecks), withApprovals(reviewPulls(), approvalChecks), {}, repos),
     departed: departed(),
     initiatives: [{ id: LAUNCH, name: 'Winter launch', createdAt: ago(600), updatedAt: ago(600) }],
     linearConfigured: true,

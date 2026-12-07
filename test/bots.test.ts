@@ -2,9 +2,24 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BOT_GRACE_MS, botContext, botLogins, botReviews, botStateLabel, keepCheckSignals, readBotSignals, type RawBotCheck } from '../src/shared/bots.ts'
+import {
+  BOT_GRACE_MS,
+  botContext,
+  botKind,
+  botLogins,
+  botOn,
+  botReviews,
+  botsSeen,
+  botStateLabel,
+  keepCheckSignals,
+  REVIEW_BOTS,
+  readBotSignals,
+  type RawBotCheck,
+  withBotReviews,
+} from '../src/shared/bots.ts'
 import type { BotReview, BotSignal, PullRequest } from '../src/shared/types.ts'
 import { openDatabase } from '../src/server/db.ts'
+import { supportIssueUrl } from '../src/web/bot-settings.tsx'
 import { pullRequest } from './support/pull.ts'
 
 const HEAD = 'head000'
@@ -36,7 +51,7 @@ function pr(number: number, signals: BotSignal[], over: Partial<PullRequest> = {
 }
 
 function judged(target: PullRequest, others: PullRequest[] = [], now = NOW) {
-  return botReviews(target, botContext([[target, ...others]], now))
+  return botReviews(target, botContext([[target, ...others]], {}, now))
 }
 
 describe('reading review bots', () => {
@@ -183,5 +198,78 @@ describe('bot review labels', () => {
     expect(label('missing')).toBe('Has not run')
     expect(label('limited', 'Rate limited. Reviewed an older commit')).toBe('Rate limited. Reviewed an older commit')
     expect(label('skipped', 'excluded by label configuration')).toBe('Skipped: excluded by label configuration')
+  })
+})
+
+describe('bot reviewer settings', () => {
+  const graphiteRan = [2, 3, 4].map((number) => pr(number, [signal({ bot: 'graphite', state: 'ran' })]))
+
+  it('never flags a bot turned off in the repository', () => {
+    const limited = pr(1, [signal({ bot: 'coderabbit', state: 'limited', detail: 'Rate limited' })])
+    const context = botContext([[limited, ...graphiteRan]], { 'initech/frontend': { coderabbit: false, graphite: false } }, NOW)
+    expect(botReviews(limited, context)).toEqual([expect.objectContaining({ bot: 'coderabbit', state: 'limited', flagged: false })])
+  })
+
+  it('expects a bot turned on even before it has run in the repository', () => {
+    const target = pr(1, [])
+    const context = botContext([[target]], { 'initech/frontend': { graphite: true, codex: true } }, NOW)
+    expect(botReviews(target, context).map((review) => [review.bot, review.state])).toEqual([
+      ['graphite', 'missing'],
+      ['codex', 'missing'],
+    ])
+  })
+
+  it("still expects a turned-on author's bot only for the authors it runs for", () => {
+    const mine = [2, 3].map((number) => pr(number, [signal({ bot: 'codex', state: 'ran', from: 'comment' })], { author: 'kieron' }))
+    const theirs = pr(4, [], { author: 'grace' })
+    const context = botContext([[theirs, ...mine]], { 'initech/frontend': { codex: true } }, NOW)
+    expect(botReviews(theirs, context)).toEqual([])
+  })
+
+  it('counts the bots each repository has seen, and which reviewers are on by default', () => {
+    const lists = withBotReviews(
+      [[pr(1, [signal({ bot: 'coderabbit', state: 'limited', detail: 'Rate limited' })], { botLogins: ['coderabbitai', 'linear'] }), ...graphiteRan]],
+      {},
+      NOW,
+    )
+    const [repo] = botsSeen(lists, ['initech/frontend'])
+    expect(repo).toMatchObject({ repo: 'initech/frontend', total: 4 })
+    expect(repo!.reviewers).toEqual([
+      { bot: 'coderabbit', seen: 1, flagged: 1, limited: 1 },
+      { bot: 'graphite', seen: 3, flagged: 1, limited: 0 },
+    ])
+    expect(repo!.logins).toEqual([
+      { login: 'coderabbitai', count: 1 },
+      { login: 'linear', count: 1 },
+    ])
+    const coderabbit = REVIEW_BOTS.find((bot) => bot.id === 'coderabbit')!
+    const graphite = REVIEW_BOTS.find((bot) => bot.id === 'graphite')!
+    expect(botOn(coderabbit, repo, {})).toBe(false)
+    expect(botOn(graphite, repo, {})).toBe(true)
+    expect(botOn(graphite, repo, { 'initech/frontend': { graphite: false } })).toBe(false)
+  })
+
+  it('knows which bots are reviewers, which are not, and which it cannot read', () => {
+    expect(botKind('coderabbitai')).toMatchObject({ kind: 'reviewer' })
+    expect(botKind('vercel')).toMatchObject({ kind: 'other', name: 'Vercel' })
+    expect(botKind('copilot-pull-request-reviewer')).toEqual({ kind: 'unknown' })
+  })
+
+  it('saves a setting, and null takes it back to the default', () => {
+    const db = openDatabase(path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-bot-settings-')), 'db.sqlite'))
+    db.watchRepo('initech/frontend')
+    db.setBotSetting('initech/frontend', 'graphite', false)
+    expect(db.snapshot().botSettings).toEqual({ 'initech/frontend': { graphite: false } })
+    db.setBotSetting('initech/frontend', 'graphite', null)
+    expect(db.snapshot().botSettings).toEqual({})
+  })
+})
+
+describe('support requests', () => {
+  it('opens a prefilled issue on the public repository', () => {
+    const url = new URL(supportIssueUrl('Support the copilot review bot', 'body text'))
+    expect(url.origin + url.pathname).toBe('https://github.com/kwoodhouse93/pr-dash/issues/new')
+    expect(url.searchParams.get('title')).toBe('Support the copilot review bot')
+    expect(url.searchParams.get('body')).toBe('body text')
   })
 })

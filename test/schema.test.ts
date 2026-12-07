@@ -35,13 +35,13 @@ describe('database steps', () => {
     openDatabase(file)
     const db = new DatabaseSync(file)
     const after = version(db)
-    // The shape a database had before repositories kept their approval checks.
-    db.exec(`DROP TABLE repo_approval_checks; PRAGMA user_version = ${after - 1}`)
+    // The shape a database had before repositories kept their review bot settings.
+    db.exec(`DROP TABLE repo_bot_settings; PRAGMA user_version = ${after - 1}`)
     db.close()
-    expect(openDatabase(file).snapshot().approvalChecks).toEqual({})
+    expect(openDatabase(file).snapshot().botSettings).toEqual({})
     const reopened = new DatabaseSync(file)
     expect(version(reopened)).toBe(after)
-    expect(columns(reopened, 'repo_approval_checks')).toEqual(['repo', 'checks'])
+    expect(columns(reopened, 'repo_bot_settings')).toEqual(['repo', 'bot', 'enabled'])
   })
 
   it('brings a database from before the steps were counted up to date', () => {

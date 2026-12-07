@@ -1,4 +1,4 @@
-import type { BotReview, BotSignal, PullRequest } from './types.ts'
+import type { BotReview, BotSettings, BotSignal, PullRequest, RepoBots } from './types.ts'
 
 /**
  * The review bots the dashboard knows how to read. `scope` says what decides whether one should have run:
@@ -12,6 +12,44 @@ export const REVIEW_BOTS = [
 ] as const satisfies readonly { id: string; name: string; logins: readonly string[]; scope: 'repo' | 'author' }[]
 
 export type ReviewBotId = (typeof REVIEW_BOTS)[number]['id']
+
+export type ReviewBot = (typeof REVIEW_BOTS)[number]
+
+export function reviewBot(id: string): ReviewBot | undefined {
+  return REVIEW_BOTS.find((bot) => bot.id === id)
+}
+
+/** How the dashboard reads each review bot, for the settings and for a report that it reads one wrong. */
+export const BOT_READS: Record<ReviewBotId, string> = {
+  coderabbit: 'Read from its CodeRabbit check: finished, rate limited, cancelled or skipped.',
+  graphite: 'Read from its Graphite / AI Reviews check. A pull request without that check counts as missing.',
+  codex: "Read from its reviews and summary comment. Expected only where the author's other pull requests had it.",
+  bugbot: 'Read from its Cursor Bugbot check and its reviews.',
+}
+
+/** Bots that post on pull requests without reviewing them, so they cannot be picked as reviewers. */
+export const OTHER_BOTS: readonly { name: string; logins: readonly string[]; does: string }[] = [
+  { name: 'Cursor automations', logins: ['cursor'], does: "Runs Cursor's automations, such as approving low-risk pull requests" },
+  { name: 'Linear', logins: ['linear', 'linear-code', 'linear-app'], does: 'Links Linear issues' },
+  { name: 'Vercel', logins: ['vercel'], does: 'Posts preview deployments' },
+  { name: 'Netlify', logins: ['netlify'], does: 'Posts preview deployments' },
+  { name: 'GitHub Actions', logins: ['github-actions'], does: 'Posts from workflows' },
+  { name: 'Blacksmith', logins: ['blacksmith-sh'], does: 'Runs CI' },
+  { name: 'Renovate', logins: ['renovate'], does: 'Updates dependencies' },
+  { name: 'Dependabot', logins: ['dependabot'], does: 'Updates dependencies' },
+  { name: 'Aikido', logins: ['aikido-pr-checks'], does: 'Scans for security issues' },
+  { name: 'Codecov', logins: ['codecov', 'codecov-commenter'], does: 'Reports test coverage' },
+  { name: 'Sentry', logins: ['sentry', 'sentry-io'], does: 'Links errors' },
+  { name: 'Changesets', logins: ['changeset-bot'], does: 'Checks for a changeset' },
+]
+
+/** What the dashboard knows about a bot account. */
+export function botKind(login: string): { kind: 'reviewer'; bot: ReviewBot } | { kind: 'other'; name: string; does: string } | { kind: 'unknown' } {
+  const other = OTHER_BOTS.find((item) => item.logins.includes(login))
+  if (other) return { kind: 'other', name: other.name, does: other.does }
+  const reviewer = REVIEW_BOTS.find((bot) => (bot.logins as readonly string[]).includes(login))
+  return reviewer ? { kind: 'reviewer', bot: reviewer } : { kind: 'unknown' }
+}
 
 /** How long after a push or leaving draft a bot that has not reported yet counts as waiting, not missing. */
 export const BOT_GRACE_MS = 30 * 60 * 1000
@@ -91,7 +129,7 @@ function checkSignals(checks: RawBotCheck[], headOid: string | null): BotSignal[
 }
 
 /** Which review bot left a review. The `cursor` account also posts for Cursor's automations, which are not Bugbot. */
-function reviewBot(review: RawBotReview): ReviewBotId | null {
+function botOfReview(review: RawBotReview): ReviewBotId | null {
   const login = review.author?.login
   if (!login || review.author?.__typename !== 'Bot') return null
   if (login === 'cursor') return /bugbot/i.test(review.body ?? '') ? 'bugbot' : null
@@ -100,7 +138,7 @@ function reviewBot(review: RawBotReview): ReviewBotId | null {
 
 function reviewSignals(reviews: RawBotReview[]): BotSignal[] {
   return reviews.flatMap((review) => {
-    const bot = reviewBot(review)
+    const bot = botOfReview(review)
     if (!bot || review.state === 'PENDING') return []
     return [{ bot, state: 'ran' as const, oid: review.commit?.oid ?? null, at: review.submittedAt, detail: null, from: 'review' as const }]
   })
@@ -184,6 +222,7 @@ function seenOn(pr: PullRequest, bot: ReviewBotId): boolean {
 export type BotContext = {
   /** The listed pull requests a review bot is meant to look at, by repository. */
   byRepo: Map<string, PullRequest[]>
+  settings: BotSettings
   now: number
 }
 
@@ -191,7 +230,7 @@ export type BotContext = {
  * Built once from every listed pull request, so each can be compared with the others in its repository. One
  * whose bot activity has not been read yet is left out, so it does not make a bot look absent.
  */
-export function botContext(lists: PullRequest[][], now = Date.now()): BotContext {
+export function botContext(lists: PullRequest[][], settings: BotSettings = {}, now = Date.now()): BotContext {
   const byRepo = new Map<string, PullRequest[]>()
   const seen = new Set<string>()
   for (const pr of lists.flat()) {
@@ -201,23 +240,69 @@ export function botContext(lists: PullRequest[][], now = Date.now()): BotContext
     list.push(pr)
     byRepo.set(pr.repo, list)
   }
-  return { byRepo, now }
+  return { byRepo, settings, now }
 }
 
 /**
  * Whether a bot should have looked at this pull request, judged from the others listed in its repository.
  * An app installed on the repository should have run if it ran on at least a third of them. A bot each
  * author sets up should have run if it ran on at least half of the author's other pull requests there.
+ * Turned on for the repository, an app is always expected, and so is an author's bot that has not run there yet.
  */
-export function botExpected(bot: (typeof REVIEW_BOTS)[number], pr: PullRequest, context: BotContext): boolean {
+export function botExpected(bot: ReviewBot, pr: PullRequest, context: BotContext): boolean {
+  const setting = context.settings[pr.repo]?.[bot.id]
+  if (setting === false) return false
   const listed = context.byRepo.get(pr.repo) ?? []
-  if (bot.scope === 'repo') {
-    const count = listed.filter((other) => seenOn(other, bot.id)).length
-    return count >= 2 && count * 3 >= listed.length
-  }
+  const count = listed.filter((other) => seenOn(other, bot.id)).length
+  if (bot.scope === 'repo') return setting === true || (count >= 2 && count * 3 >= listed.length)
+  if (setting === true && count === 0) return true
   const others = listed.filter((other) => other.author === pr.author && other.key !== pr.key)
-  const count = others.filter((other) => seenOn(other, bot.id)).length
-  return count >= 1 && count * 2 >= others.length
+  const mine = others.filter((other) => seenOn(other, bot.id)).length
+  return mine >= 1 && mine * 2 >= others.length
+}
+
+/** Whether a reviewer counts as on in a repository that has no setting for it: it has run on enough of its pull requests. */
+export function botOnByDefault(bot: ReviewBot, seen: { seen: number; total: number }): boolean {
+  if (bot.scope === 'author') return seen.seen >= 1
+  return seen.seen >= 2 && seen.seen * 3 >= seen.total
+}
+
+/** Whether a reviewer is on in a repository, by the setting or else by default. */
+export function botOn(bot: ReviewBot, repo: RepoBots | undefined, settings: BotSettings): boolean {
+  const setting = settings[repo?.repo ?? '']?.[bot.id]
+  if (setting !== undefined) return setting
+  const seen = repo?.reviewers.find((item) => item.bot === bot.id)
+  return seen ? botOnByDefault(bot, { seen: seen.seen, total: repo?.total ?? 0 }) : false
+}
+
+/** The bots that posted in each repository, from the listed pull requests, for the settings. */
+export function botsSeen(lists: PullRequest[][], repos: string[]): RepoBots[] {
+  const byRepo = new Map<string, Map<string, PullRequest>>()
+  for (const pr of lists.flat()) {
+    const listed = byRepo.get(pr.repo) ?? new Map<string, PullRequest>()
+    listed.set(pr.key, pr)
+    byRepo.set(pr.repo, listed)
+  }
+  return repos.map((repo) => {
+    const listed = [...(byRepo.get(repo)?.values() ?? [])]
+    const eligible = listed.filter((pr) => reviewable(pr) && botsRead(pr))
+    const logins = new Map<string, number>()
+    for (const pr of listed) {
+      for (const login of pr.botLogins ?? []) logins.set(login, (logins.get(login) ?? 0) + 1)
+    }
+    const reviewers = REVIEW_BOTS.map((bot) => ({
+      bot: bot.id,
+      seen: eligible.filter((pr) => seenOn(pr, bot.id)).length,
+      flagged: eligible.filter((pr) => pr.botReviews?.some((review) => review.bot === bot.id && review.flagged)).length,
+      limited: eligible.filter((pr) => pr.botReviews?.some((review) => review.bot === bot.id && review.state === 'limited')).length,
+    })).filter((item) => item.seen > 0)
+    return {
+      repo,
+      total: eligible.length,
+      reviewers,
+      logins: [...logins].map(([login, count]) => ({ login, count })).sort((a, b) => a.login.localeCompare(b.login)),
+    }
+  })
 }
 
 function since(pr: PullRequest): number {
@@ -228,7 +313,6 @@ function since(pr: PullRequest): number {
 /** Each known review bot's state on the head commit. A bot with nothing to say, and no reason to, is left out. */
 export function botReviews(pr: PullRequest, context: BotContext): BotReview[] {
   if (!botsRead(pr)) return []
-  const eligible = reviewable(pr)
   const head = pr.headOid ?? null
   const reviews: BotReview[] = []
   for (const bot of REVIEW_BOTS) {
@@ -236,6 +320,7 @@ export function botReviews(pr: PullRequest, context: BotContext): BotReview[] {
     const onHead = head ? signals.filter((signal) => signal.oid === head) : []
     const olderRan = signals.some((signal) => signal.state === 'ran' && signal.oid != null && signal.oid !== head)
     const base = { bot: bot.id, name: bot.name }
+    const eligible = reviewable(pr) && context.settings[pr.repo]?.[bot.id] !== false
     const latest = onHead[0]
     if (onHead.some((signal) => signal.state === 'ran')) {
       reviews.push({ ...base, state: 'ran', detail: null, flagged: false })
@@ -257,8 +342,8 @@ export function botReviews(pr: PullRequest, context: BotContext): BotReview[] {
 }
 
 /** Adds each pull request's bot reviews, judged against every listed pull request. */
-export function withBotReviews(lists: PullRequest[][], now = Date.now()): PullRequest[][] {
-  const context = botContext(lists, now)
+export function withBotReviews(lists: PullRequest[][], settings: BotSettings = {}, now = Date.now()): PullRequest[][] {
+  const context = botContext(lists, settings, now)
   return lists.map((list) => list.map((pr) => ({ ...pr, botReviews: botReviews(pr, context) })))
 }
 

@@ -1,3 +1,4 @@
+import { reviewBot } from '../../shared/bots.ts'
 import { validRepoMark } from '../../shared/repo-marks.ts'
 import { Refused } from '../errors.ts'
 import { removeMirror } from '../git.ts'
@@ -35,6 +36,15 @@ export const repoRoutes: Routes = (app, db) => {
       throw new Refused('Send the approval checks as a list of check names.')
     }
     db.setApprovalChecks(repo, [...new Set(checks as string[])].sort())
+    return c.json(db.snapshot())
+  })
+
+  app.post('/api/repos/bot-reviewers', async (c) => {
+    const body = await read<{ repo: string; bot: unknown; enabled: unknown }>(c)
+    const repo = repoNamed(body.repo)
+    if (typeof body.bot !== 'string' || !reviewBot(body.bot)) throw new Refused('Pick a review bot the dashboard knows.')
+    if (body.enabled !== null && typeof body.enabled !== 'boolean') throw new Refused('Send enabled as true, false or null.')
+    db.setBotSetting(repo, body.bot, body.enabled)
     return c.json(db.snapshot())
   })
 

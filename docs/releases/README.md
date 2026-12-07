@@ -4,13 +4,17 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 7 December 2026
 
-### Review bots in the Review column
+### AI review in the Review column
 
-A fourth mark in the Review column, a lens, turns amber when a review bot that should have looked at a pull request did not: CodeRabbit was rate limited, or Graphite AI or Codex left nothing after the latest push. A bot counts as expected when it reviewed the other open pull requests in the repository, or the author's own for Codex.
+The Review column has a fourth mark, a lens, that turns amber when an AI reviewer that should have looked at a pull request did not: CodeRabbit was rate limited, or Graphite AI or Codex left nothing after the latest push. A reviewer counts as expected when it reviewed the other open pull requests in the repository, or the author's own for Codex.
 
-The Reviews card is now a grid with one row for each pull request in the stack: its approval checks, who approved it, and its AI reviewers, each shown as a short tag such as ER for Engineering review or CR for CodeRabbit. Green has passed or reviewed, amber did not run, and a plain outline is still waiting. Hover a tag for its full name and state, including reviews of an older commit.
+Hover the column for the Reviews card, now a grid with a row for each pull request in the stack: its approval checks, who approved it, and its AI reviewers, each as a short tag such as ER for Engineering review or CR for CodeRabbit. Green has passed or reviewed, amber did not run, red failed, and a plain outline is still waiting. Hover a tag for its full name and state, including a review of an older commit.
 
 ![The Reviews card for a stack, with CodeRabbit rate limited on one pull request](media/2026-12-07/review-bots.png)
+
+Settings > Workspace > Bot reviewers chooses which AI reviewers count in each repository. It lists the ones that posted there, with how many pull requests each reported on and how often CodeRabbit was rate limited. Turn one off to stop it being flagged, or use Add a reviewer for one you have just installed. Every bot seen, at the bottom, says which bots are reviewers and which are not. Request support opens a prefilled GitHub issue for a bot the dashboard cannot read yet, and Report a problem does the same when it reads one wrong.
+
+![Bot reviewers in Settings](media/2026-12-07/bot-reviewers-settings.png)
 
 ### Also
 

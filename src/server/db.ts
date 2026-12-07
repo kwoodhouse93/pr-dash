@@ -7,12 +7,13 @@ import { pullKeyRepo, repoKeyLike } from '../shared/repos.ts'
 import { ciLevel, selectChecks } from '../shared/ci.ts'
 import { mergeLinkedIssues } from '../shared/linear.ts'
 import { withApprovalChecks, withoutApprovalChecks } from '../shared/approval.ts'
-import { withBotReviews } from '../shared/bots.ts'
+import { botsSeen, withBotReviews } from '../shared/bots.ts'
 import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type {
   AgentProviderId,
   AgentRouting,
   AgentSession,
+  BotSettings,
   SessionOrganized,
   DepartedPull,
   Initiative,
@@ -56,6 +57,8 @@ export type DashboardDb = {
   setRepoMark(repo: string, mark: RepoMark): void
   /** Saves the required checks a repository treats as an approval. An empty list clears them. */
   setApprovalChecks(repo: string, checks: string[]): void
+  /** Turns a review bot on or off in a repository. Null goes back to its default. */
+  setBotSetting(repo: string, bot: string, enabled: boolean | null): void
   forgetRepo(repo: string): void
   createInitiative(name: string): Initiative
   renameInitiative(id: string, name: string): Initiative
@@ -373,22 +376,29 @@ export function openDatabase(file = databasePath()): DashboardDb {
     const sessions = sessionsByPull()
     const links = linearLinks()
     const approvals = approvalChecks()
+    const bots = botSettings()
     const held = queue.heldKeys()
     const visible = (list: PullRequest[]) => (held.size === 0 ? list : list.filter((pr) => !held.has(pr.key)))
     const [pullRequests = [], reviewPullRequests = []] = row
-      ? withBotReviews([
-          visible(decorate(parseList(row.pull_requests), tags, sessions, links, approvals)),
-          visible(decorate(parseList(row.review_pull_requests), tags, sessions, links, approvals)),
-        ])
+      ? withBotReviews(
+          [
+            visible(decorate(parseList(row.pull_requests), tags, sessions, links, approvals)),
+            visible(decorate(parseList(row.review_pull_requests), tags, sessions, links, approvals)),
+          ],
+          bots,
+        )
       : []
+    const repos = watchedRepos()
     return {
       viewer: row?.viewer ?? null,
       syncedAt: row?.synced_at ?? null,
       mineSyncedAt: row?.mine_synced_at ?? null,
       reviewSyncedAt: row?.review_synced_at ?? null,
-      repos: watchedRepos(),
+      repos,
       repoMarks: repoMarks(),
       approvalChecks: approvals,
+      botSettings: bots,
+      botsSeen: botsSeen([pullRequests, reviewPullRequests], repos),
       agents: agentRouting(),
       pullRequests,
       reviewPullRequests,
@@ -411,6 +421,13 @@ export function openDatabase(file = databasePath()): DashboardDb {
   function approvalChecks(): Record<string, string[]> {
     const rows = db.prepare('SELECT repo, checks FROM repo_approval_checks').all() as { repo: string; checks: string }[]
     return Object.fromEntries(rows.map((row) => [row.repo, JSON.parse(row.checks) as string[]]))
+  }
+
+  function botSettings(): BotSettings {
+    const rows = db.prepare('SELECT repo, bot, enabled FROM repo_bot_settings').all() as { repo: string; bot: string; enabled: number }[]
+    const settings: BotSettings = {}
+    for (const row of rows) settings[row.repo] = { ...settings[row.repo], [row.bot]: row.enabled === 1 }
+    return settings
   }
 
   function storedRepos(): string[] {
@@ -528,6 +545,15 @@ export function openDatabase(file = databasePath()): DashboardDb {
           JSON.stringify(checks),
         )
     },
+    setBotSetting(repo, bot, enabled) {
+      if (enabled === null) db.prepare('DELETE FROM repo_bot_settings WHERE repo = ? AND bot = ?').run(repo, bot)
+      else
+        db.prepare('INSERT INTO repo_bot_settings (repo, bot, enabled) VALUES (?, ?, ?) ON CONFLICT(repo, bot) DO UPDATE SET enabled = excluded.enabled').run(
+          repo,
+          bot,
+          enabled ? 1 : 0,
+        )
+    },
     forgetRepo(repo) {
       if (queue.repoActive(repo)) {
         throw new Refused(`A merge is in progress for ${repo}. Cancel it before removing the repository.`, 409)
@@ -547,6 +573,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
         db.prepare('DELETE FROM watched_repos WHERE repo = ?').run(repo)
         db.prepare('DELETE FROM repo_marks WHERE repo = ?').run(repo)
         db.prepare('DELETE FROM repo_approval_checks WHERE repo = ?').run(repo)
+        db.prepare('DELETE FROM repo_bot_settings WHERE repo = ?').run(repo)
         db.prepare('DELETE FROM repo_agents WHERE repo = ?').run(repo)
         if (row) {
           const mine = stripStored(parseList(row.pull_requests).filter((pr) => pr.repo !== repo))
