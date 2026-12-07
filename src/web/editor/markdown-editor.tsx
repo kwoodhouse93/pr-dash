@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
-import { Compartment, EditorState, type Extension, RangeSetBuilder } from '@codemirror/state'
+import { Compartment, EditorState, type Extension, Prec, RangeSetBuilder } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { useEffect, useRef } from 'react'
@@ -62,7 +62,9 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
           ]),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
-          markdown({ base: markdownLanguage }),
+          // The language on its own: markdown() also brings HTML, CSS and JavaScript for embedded HTML.
+          markdownLanguage,
+          Prec.high(keymap.of(markdownKeymap)),
           syntaxHighlighting(markdownStyle),
           codeLines,
           EditorView.lineWrapping,
