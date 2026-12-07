@@ -7,6 +7,7 @@ import { pullKeyRepo, repoKeyLike } from '../shared/repos.ts'
 import { ciLevel, selectChecks } from '../shared/ci.ts'
 import { mergeLinkedIssues } from '../shared/linear.ts'
 import { withApprovalChecks, withoutApprovalChecks } from '../shared/approval.ts'
+import { withBotReviews } from '../shared/bots.ts'
 import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type {
   AgentProviderId,
@@ -374,6 +375,12 @@ export function openDatabase(file = databasePath()): DashboardDb {
     const approvals = approvalChecks()
     const held = queue.heldKeys()
     const visible = (list: PullRequest[]) => (held.size === 0 ? list : list.filter((pr) => !held.has(pr.key)))
+    const [pullRequests = [], reviewPullRequests = []] = row
+      ? withBotReviews([
+          visible(decorate(parseList(row.pull_requests), tags, sessions, links, approvals)),
+          visible(decorate(parseList(row.review_pull_requests), tags, sessions, links, approvals)),
+        ])
+      : []
     return {
       viewer: row?.viewer ?? null,
       syncedAt: row?.synced_at ?? null,
@@ -383,8 +390,8 @@ export function openDatabase(file = databasePath()): DashboardDb {
       repoMarks: repoMarks(),
       approvalChecks: approvals,
       agents: agentRouting(),
-      pullRequests: row ? visible(decorate(parseList(row.pull_requests), tags, sessions, links, approvals)) : [],
-      reviewPullRequests: row ? visible(decorate(parseList(row.review_pull_requests), tags, sessions, links, approvals)) : [],
+      pullRequests,
+      reviewPullRequests,
       departed: departed(tags, sessions),
       initiatives: initiatives(),
       linearConfigured: row ? row.linear_configured === 1 : Boolean(process.env.LINEAR_API_KEY),
@@ -421,7 +428,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
 
   function stripStored(list: PullRequest[]): PullRequest[] {
     return list.map((item) => {
-      const { agentSessions: _sessions, ...pr } = withoutApprovalChecks(item)
+      const { agentSessions: _sessions, botReviews: _bots, ...pr } = withoutApprovalChecks(item)
       return { ...pr, initiativeIds: [] }
     })
   }

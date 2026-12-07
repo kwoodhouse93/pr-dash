@@ -1,4 +1,5 @@
 import { mergeReview, summarizeReviews, type ReviewDecision } from './approval.ts'
+import { botLogins, readBotSignals } from './bots.ts'
 import { applyRequired, checkPhase, ciLevel, selectChecks } from './ci.ts'
 import { summarizeNotes, summarizeThreads, threadPermalink, type LocalResolutions, type Note, type Thread } from './feedback.ts'
 import { parseLinear } from './linear.ts'
@@ -26,11 +27,12 @@ export type GitHubPull = {
   changedFiles: number
   baseRefName: string
   headRefName: string
+  headRefOid?: string | null
   isCrossRepository?: boolean
   reviewDecision: ReviewDecision
   mergeStateStatus: string | null
   mergeable: string | null
-  author: { login: string; avatarUrl?: string | null } | null
+  author: { __typename?: string; login: string; avatarUrl?: string | null } | null
   repository: {
     nameWithOwner: string
     name: string
@@ -45,6 +47,7 @@ export type GitHubPull = {
       body?: string | null
       author: { __typename: string; login: string; avatarUrl?: string | null } | null
       onBehalfOf?: { nodes: Array<{ databaseId?: number | null } | null> | null } | null
+      commit?: { oid: string } | null
     } | null> | null
   }
   /** The first hundred changed paths. */
@@ -72,6 +75,8 @@ export type GitHubPull = {
 export type RawCheck = {
   __typename?: string
   name?: string
+  /** What a check run said it did, such as CodeRabbit's `Review rate limited`. */
+  title?: string | null
   context?: string
   conclusion?: string | null
   status?: string | null
@@ -273,6 +278,10 @@ export function mapPullRequest(
     suites: extras.suites,
     mergeStateStatus: node.mergeStateStatus,
   })
+  const rawReviews = (node.reviews.nodes ?? []).filter(present)
+  const allComments = [...comments, ...(node.latestComments?.nodes ?? []).filter(present)]
+  const threadComments = threadNodes.flatMap((thread) => (thread.comments?.nodes ?? []).filter(present))
+  const headOid = node.headRefOid ?? null
   return {
     id: node.id,
     key: `${node.repository.nameWithOwner}#${node.number}`,
@@ -283,6 +292,7 @@ export function mapPullRequest(
     url: node.url,
     author: node.author?.login ?? 'unknown',
     authorAvatarUrl: node.author?.avatarUrl ?? null,
+    authorBot: node.author?.__typename === 'Bot',
     isDraft: node.isDraft,
     createdAt: node.createdAt,
     readyAt: node.isDraft ? null : (node.readyEvents?.nodes?.find(present)?.createdAt ?? node.createdAt),
@@ -293,6 +303,7 @@ export function mapPullRequest(
     changedFiles: node.changedFiles,
     baseRef: node.baseRefName,
     headRef: node.headRefName,
+    headOid,
     fromFork: node.isCrossRepository === true,
     defaultBranch: node.repository.defaultBranchRef?.name ?? '',
     squashMergeAllowed: node.repository.squashMergeAllowed,
@@ -334,6 +345,8 @@ export function mapPullRequest(
       comments: comments.map((comment) => ({ body: comment.body ?? '' })),
     }),
     initiativeIds: [],
+    botSignals: readBotSignals({ headOid, checks: extras.checks, reviews: rawReviews, comments: allComments }),
+    botLogins: botLogins([...allComments, ...threadComments], rawReviews),
   }
 }
 

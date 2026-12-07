@@ -46,6 +46,32 @@ export type TeamReview = {
   approvals: number
 }
 
+/** What a review bot reported, from its check on the head commit, a review, or a comment it keeps up to date. */
+export type BotSignal = {
+  /** A bot from `REVIEW_BOTS`. */
+  bot: string
+  state: 'ran' | 'running' | 'limited' | 'failed' | 'skipped'
+  /** The commit it is about. Null when the bot did not say. */
+  oid: string | null
+  at: string | null
+  /** What the bot said, such as why it skipped. */
+  detail: string | null
+  from: 'check' | 'review' | 'comment'
+}
+
+/**
+ * A review bot's state on the head commit. `older` reviewed an earlier commit only. `waiting` and `missing`
+ * have heard nothing from a bot that should have run, within the grace period after a push and past it.
+ */
+export type BotReview = {
+  bot: string
+  name: string
+  state: 'ran' | 'older' | 'running' | 'waiting' | 'limited' | 'failed' | 'skipped' | 'missing'
+  detail: string | null
+  /** Worth the reader's attention: the bot did not review this pull request when it should have. */
+  flagged: boolean
+}
+
 export type LinearStatus = {
   id: string
   name: string
@@ -80,6 +106,8 @@ export type PullRequest = {
   url: string
   author: string
   authorAvatarUrl: string | null
+  /** Opened by a bot account, such as Renovate. Missing on snapshots saved before this was read. */
+  authorBot?: boolean
   isDraft: boolean
   createdAt: string
   /** When review could start: the last time it left draft, or when it was opened. Null on a draft, missing on snapshots saved before this was read. */
@@ -91,6 +119,8 @@ export type PullRequest = {
   changedFiles: number
   baseRef: string
   headRef: string
+  /** The head commit. Missing on snapshots saved before this was read. */
+  headOid?: string | null
   /** The head branch lives in a fork, so this dashboard cannot fetch or push it from the repository. Missing on snapshots saved before this was read. */
   fromFork?: boolean
   defaultBranch: string
@@ -140,6 +170,12 @@ export type PullRequest = {
   initiativeIds: string[]
   /** Newest first. */
   agentSessions?: AgentSession[]
+  /** What the known review bots reported. Missing on snapshots saved before this was read. */
+  botSignals?: BotSignal[]
+  /** Every bot account that posted on the pull request, by login. */
+  botLogins?: string[]
+  /** Each review bot's state on the head commit, judged when the snapshot is read. Never stored. */
+  botReviews?: BotReview[]
 }
 
 export type AgentSessionStatus = 'creating' | 'running' | 'waiting' | 'finished' | 'failed' | 'cancelled' | 'expired'
