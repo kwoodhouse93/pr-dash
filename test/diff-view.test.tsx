@@ -443,6 +443,20 @@ describe('review page', () => {
       expect(reviewed).toHaveBeenCalled()
     })
 
+    it('sends with ⌘↵ and sends then opens the next with ⌘⇧↵', async () => {
+      const onOpen = vi.fn()
+      await render('ada', { stack, onOpen })
+      await click(document.querySelector('.dv-review-toggle'))
+      await click(document.querySelector('input[value="APPROVE"]'))
+      const summary = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Review summary"]')
+      await act(async () => {
+        summary?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, shiftKey: true, bubbles: true }))
+      })
+      await act(async () => {})
+      expect(api.submitReview).toHaveBeenCalledTimes(1)
+      expect(onOpen).toHaveBeenCalledWith('initech/frontend#8')
+    })
+
     it.each([
       { title: "feat(transfer): a sale's carry estimate", want: "a sale's carry estimate" },
       { title: 'fix!: stop double charging', want: 'stop double charging' },
@@ -462,6 +476,23 @@ describe('review page', () => {
       await render('ada', { stack: [], onOpen: vi.fn() })
       expect(document.querySelector('.dv-stack')).toBeNull()
     })
+  })
+
+  it('folds whitespace-only changes away with W', async () => {
+    vi.mocked(api.pullDiff).mockResolvedValue({
+      headSha: SHA,
+      description: '',
+      filesTruncated: false,
+      files: [{ path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -1,1 +1,1 @@\n-  total()\n+    total()' }],
+    })
+    await render('ada')
+    expect(document.querySelectorAll('.dv-code.dv-del, .dv-code.dv-add').length).toBeGreaterThan(0)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }))
+    })
+    expect(document.querySelectorAll('.dv-code.dv-del, .dv-code.dv-add')).toHaveLength(0)
+    expect(document.querySelector('.dv-none')?.textContent).toBe('Only whitespace changed in this file.')
+    expect(JSON.parse(localStorage.getItem('pr-dash:diff-prefs') ?? '{}').whitespace).toBe(false)
   })
 
   it('keeps drafts written on an earlier commit out of the review', async () => {

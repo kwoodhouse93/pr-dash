@@ -9,7 +9,9 @@ import {
   type DraftComment,
   type Gap,
   hunkGaps,
+  ignoreWhitespace,
   linePartners,
+  onlyWhitespace,
   parsePatch,
   sideLine,
   type SplitRow,
@@ -98,9 +100,10 @@ function tokenize(lines: DiffLine[], path: string): Token[][] {
   })
 }
 
-function buildModel(file: DiffFile): Model | null {
+function buildModel(file: DiffFile, whitespace: boolean): Model | null {
   if (!file.patch) return null
-  const lines = parsePatch(file.patch)
+  const parsed = parsePatch(file.patch)
+  const lines = whitespace ? parsed : ignoreWhitespace(parsed)
   const rows = splitRows(lines)
   const spans = new Map<number, [number, number]>()
   for (const [from, to] of linePartners(rows)) {
@@ -122,6 +125,8 @@ export function patchLines(file: DiffFile): number {
 type FileDiffProps = {
   file: DiffFile
   layout: DiffLayout
+  /** Show changes that only touch whitespace; off folds them into unchanged lines. */
+  whitespace: boolean
   open: boolean
   viewed: boolean
   threads: FeedbackThread[]
@@ -130,10 +135,10 @@ type FileDiffProps = {
   sectionRef: (node: HTMLElement | null) => void
 }
 
-export const FileDiff = memo(function FileDiff({ file, layout, open, viewed, threads, drafts, composer, sectionRef }: FileDiffProps) {
+export const FileDiff = memo(function FileDiff({ file, layout, whitespace, open, viewed, threads, drafts, composer, sectionRef }: FileDiffProps) {
   const actions = useActions()
   const host = usePrLinkHost()
-  const model = useMemo(() => (open ? buildModel(file) : null), [open, file])
+  const model = useMemo(() => (open ? buildModel(file, whitespace) : null), [open, file, whitespace])
   const slash = file.path.lastIndexOf('/')
   const label = STATUS_LABEL[file.status]
   const language = languageOf(file.path)
@@ -178,7 +183,10 @@ export const FileDiff = memo(function FileDiff({ file, layout, open, viewed, thr
           </a>
         </p>
       ) : (
-        <DiffTable file={file} model={model} layout={layout} threads={threads} drafts={drafts} composer={composer} />
+        <>
+          {!whitespace && onlyWhitespace(model.lines) ? <p className="dv-none">Only whitespace changed in this file.</p> : null}
+          <DiffTable file={file} model={model} layout={layout} threads={threads} drafts={drafts} composer={composer} />
+        </>
       )}
       {!open && !viewed && file.patch && patchLines(file) > LARGE_FILE_LINES ? (
         <button type="button" className="dv-load" onClick={() => actions.onToggle(file.path)}>

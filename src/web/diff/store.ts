@@ -83,8 +83,8 @@ export function isViewed(viewed: Record<string, string>, file: DiffFile): boolea
 
 export type DiffLayout = 'split' | 'unified'
 
-/** The review page's settings. `talk` is the comments panel; widths are in pixels. */
-export type DiffPrefs = { layout: DiffLayout; tree: boolean; talk: boolean; treeWidth: number; talkWidth: number }
+/** The review page's settings. `talk` is the comments panel; `whitespace` shows whitespace-only changes; widths are in pixels. */
+export type DiffPrefs = { layout: DiffLayout; whitespace: boolean; tree: boolean; talk: boolean; treeWidth: number; talkWidth: number }
 
 export const PANEL_WIDTH = {
   tree: { min: 180, max: 520, start: 272 },
@@ -104,6 +104,7 @@ export function useDiffPrefs(): [DiffPrefs, (next: Partial<DiffPrefs>) => void] 
     const wide = typeof window !== 'undefined' && window.innerWidth >= 1200
     return {
       layout: raw?.layout === 'split' || raw?.layout === 'unified' ? raw.layout : wide ? 'split' : 'unified',
+      whitespace: typeof raw?.whitespace === 'boolean' ? raw.whitespace : true,
       tree: typeof raw?.tree === 'boolean' ? raw.tree : true,
       talk: raw?.talk === true,
       treeWidth: width(raw?.treeWidth, PANEL_WIDTH.tree),

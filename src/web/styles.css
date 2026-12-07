@@ -2618,7 +2618,7 @@ tr.draft .cobweb { opacity: 0.5; }
 .xmas-snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 60; }
 /* The snowplough, and the button by the snow that sends it. */
 .xmas-plough-btn {
-  position: fixed; left: 14px; bottom: 16px; z-index: 35; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  position: fixed; left: 14px; bottom: 16px; z-index: 45; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
   border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); color: var(--muted); cursor: pointer;
   animation: xmas-dim-in 300ms ease-out;
 }
@@ -2731,10 +2731,12 @@ body:has(.dv-page) .popover { z-index: 41; }
   align-items: stretch;
   gap: 12px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   background: var(--bg-side);
   font-size: 13px;
 }
+/* The plough's button sits in the bottom corner, over the start of the strip. */
+body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .dv-stack ol { flex: 1; display: flex; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .dv-stack li { display: flex; flex: 0 1 280px; min-width: 0; }
 .dv-stack li + li { border-left: 1px solid var(--line); }
@@ -2752,20 +2754,20 @@ body:has(.dv-page) .popover { z-index: 41; }
   height: 50px;
   padding: 0 12px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-top: 2px solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--muted);
   text-align: left;
 }
 /* The pull request's state as the list's stack segments show it: broken, needs you, ready, draft or waiting. */
-.dv-stack-pr::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: transparent; }
+.dv-stack-pr::before { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: transparent; }
 .dv-stack-pr.seg-broken::before { background: var(--red); }
 .dv-stack-pr.seg-you::before { background: var(--amber); }
 .dv-stack-pr.seg-ready::before { background: var(--green); }
 .dv-stack-pr.seg-draft::before { background: repeating-linear-gradient(90deg, var(--faint) 0 4px, transparent 4px 8px); }
 .dv-stack-pr:hover { background: var(--bg-hover); color: var(--text); }
-.dv-stack-pr.current { border-bottom-color: var(--accent); color: var(--text); }
+.dv-stack-pr.current { border-top-color: var(--accent); color: var(--text); }
 .dv-stack-pr.outside { text-decoration: none; }
 .dv-stack-pr.outside .dv-stack-title { color: var(--faint); font-style: italic; }
 .dv-stack-line, .dv-stack-facts { display: flex; align-items: center; gap: 7px; min-width: 0; }
