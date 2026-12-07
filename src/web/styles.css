@@ -1600,6 +1600,18 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
   border-radius: 999px;
 }
 .mark.changes { color: var(--red); }
+.mark.bots svg { width: 15px; height: 15px; }
+.mark.bots.flagged { color: var(--amber); position: relative; }
+.mark.bots.flagged::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+}
 .feedback { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-size: 14px; }
 .feedback .await { color: var(--amber); }
 .feedback-hit {
@@ -1689,7 +1701,7 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
   border-top: 1px solid var(--line);
 }
 .pop-hint { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 12px; }
-.pop-body > :is(.review-line, .check-group):first-child { margin-top: 0; }
+.pop-body > .check-group:first-child { margin-top: 0; }
 .pop-foot .primary, .pop-foot .ghost, .pop-foot .danger, .menu-confirm .ghost, .menu-confirm .danger {
   padding: 5px 11px;
   border-radius: 7px;
@@ -1790,13 +1802,43 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 }
 .empty .primary { margin-top: 4px; }
 .empty h2 { font-family: "Source Serif 4", Georgia, serif; color: var(--text); font-weight: 500; font-size: 22px; }
-.review-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; font-size: 14px; }
-.review-num { min-width: 46px; color: var(--muted); font-family: "Source Code Pro", ui-monospace, monospace; font-weight: 300; font-size: 13px; }
+/* The card sits inside a row of the list, so the list's own table styles are undone here. */
+.review-grid { border-collapse: collapse; font-size: 13px; }
+.review-grid :is(th, td) {
+  position: static;
+  padding: 6px 14px 6px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.review-grid th { padding-top: 0; color: var(--faint); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.review-grid :is(th, td):last-child { padding-right: 0; }
+.review-grid tbody td { border-top: 1px solid var(--line); }
+tbody tr:hover .review-grid td { background: none; }
+.review-num { color: var(--muted); font-family: "Source Code Pro", ui-monospace, monospace; font-weight: 300; font-size: 12px; }
 .review-none { color: var(--faint); }
-.reviewer { display: inline-flex; align-items: center; gap: 7px; }
-.reviewer img, .reviewer .avatar.fallback { width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 2px var(--green); }
-.reviewer.changes img, .reviewer.changes .avatar.fallback { box-shadow: 0 0 0 2px var(--red); }
-.reviewer.changes { color: var(--red); }
+.review-tag {
+  display: inline-block;
+  min-width: 26px;
+  margin-right: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 650;
+  text-align: center;
+  color: var(--faint);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.review-tag.ok { color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); box-shadow: none; }
+.review-tag.warn { color: var(--amber); background: color-mix(in srgb, var(--amber) 20%, transparent); box-shadow: none; }
+.review-tag.bad { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); box-shadow: none; }
+.review-avatar { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 4px; border-radius: 50%; vertical-align: middle; box-shadow: 0 0 0 2px var(--green); background: var(--chip); font-size: 10px; overflow: hidden; }
+.review-avatar.bot { border-radius: 5px; }
+.review-avatar.changes { box-shadow: 0 0 0 2px var(--red); }
+.review-avatar img { width: 100%; height: 100%; display: block; }
 
 .drawer-back {
   position: fixed;
@@ -3337,5 +3379,3 @@ body:has(.dv-page) .popover { z-index: 41; }
 .approval-checks { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 30px; }
 .approval-checks .chip { height: 28px; }
 .panel .approval-note { padding-left: 30px; }
-.review-line .approval-check { display: inline-flex; align-items: baseline; gap: 6px; }
-.review-line .approval-passed { color: var(--green); }

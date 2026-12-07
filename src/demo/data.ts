@@ -1,13 +1,25 @@
 import type { Activity, ActivityEvent, AgentRun } from '../shared/activity.ts'
 import type { AgentChecks } from '../shared/agents.ts'
 import { mergeReview, withApprovalChecks, withoutApprovalChecks } from '../shared/approval.ts'
+import { withBotReviews } from '../shared/bots.ts'
 import { ciLevel } from '../shared/ci.ts'
 import { parsePatch, type PullDiff } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { MergeEntry, MergeStep, QueueSnapshot } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
 import type { SyncStatus } from '../shared/sync.ts'
-import type { AgentSession, Check, DepartedPull, LinearAssignee, LinearIssue, LinearStatus, PullRequest, Reviewer, Snapshot } from '../shared/types.ts'
+import type {
+  AgentSession,
+  BotSignal,
+  Check,
+  DepartedPull,
+  LinearAssignee,
+  LinearIssue,
+  LinearStatus,
+  PullRequest,
+  Reviewer,
+  Snapshot,
+} from '../shared/types.ts'
 
 // An invented company's pull requests, for screenshots that show nobody's real work. Every time is counted back
 // from the moment the demo starts, so the ages on screen read the same whenever it is run.
@@ -136,7 +148,21 @@ type Sketch = {
   reviewers?: Reviewer[]
   draft?: boolean
   issues?: LinearIssue[]
+  /** How each review bot did. Unset, CodeRabbit and Graphite reviewed the head, and Codex too on the viewer's own. */
+  bots?: Partial<Record<'coderabbit' | 'graphite' | 'codex', BotSignal['state'] | 'older' | 'none'>>
   over?: Partial<PullRequest>
+}
+
+function botSignals(sketch: Sketch, head: string): BotSignal[] {
+  const plan = { coderabbit: 'ran', graphite: 'ran', codex: (sketch.author ?? VIEWER) === VIEWER ? 'ran' : 'none', ...sketch.bots }
+  return Object.entries(plan).flatMap(([bot, state]): BotSignal[] => {
+    if (state === 'none') return []
+    const at = ago(sketch.updated)
+    const from = bot === 'codex' ? 'comment' : 'check'
+    if (state === 'older') return [{ bot, state: 'ran', oid: `${head}-before`, at: ago(sketch.updated + 4), detail: null, from: 'review' }]
+    const detail = state === 'limited' ? 'Rate limited' : null
+    return [{ bot, state: state as BotSignal['state'], oid: head, at, detail, from }]
+  })
 }
 
 function pull(sketch: Sketch): PullRequest {
@@ -144,6 +170,7 @@ function pull(sketch: Sketch): PullRequest {
   const reviewers = sketch.reviewers ?? []
   const isDraft = sketch.draft === true
   const merge = mergeReview(sketch.review, isDraft)
+  const head = `${sketch.repo}-${sketch.number}-head`
   const list = [
     ...checks(sketch.ci, sketch.updated, sketch.number * 10),
     ...(sketch.repo === APPROVAL_REPO
@@ -170,6 +197,7 @@ function pull(sketch: Sketch): PullRequest {
     changedFiles: sketch.size[2],
     baseRef: sketch.base ?? 'main',
     headRef: sketch.head,
+    headOid: head,
     defaultBranch: 'main',
     squashMergeAllowed: true,
     requiredApprovals: 1,
@@ -202,6 +230,7 @@ function pull(sketch: Sketch): PullRequest {
     linearIssues: sketch.issues ?? [],
     initiativeIds: [],
     agentSessions: [],
+    botSignals: isDraft ? [] : botSignals(sketch, head),
     ...sketch.over,
   }
 }
@@ -238,6 +267,7 @@ function minePulls(): PullRequest[] {
       review: null,
       reviewers: [approval('grace', 4)],
       issues: [ISSUES.guest],
+      bots: { coderabbit: 'limited' },
       over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 1 },
     }),
     pull({
@@ -266,6 +296,7 @@ function minePulls(): PullRequest[] {
       review: 'APPROVED',
       reviewers: [approval('barbara', 2)],
       issues: [ISSUES.address],
+      bots: { graphite: 'none', codex: 'older' },
       over: { initiativeIds: [LAUNCH] },
     }),
     pull({
@@ -398,6 +429,7 @@ function reviewPulls(): PullRequest[] {
       ci: 'pass',
       review: 'REVIEW_REQUIRED',
       issues: [ISSUES.summary],
+      bots: { coderabbit: 'limited', graphite: 'running' },
       over: { initiativeIds: [LAUNCH], reviewPending: true },
     }),
     pull({
@@ -525,6 +557,11 @@ function departed(): DepartedPull[] {
   ]
 }
 
+function bothLists(mine: PullRequest[], review: PullRequest[]): Pick<Snapshot, 'pullRequests' | 'reviewPullRequests'> {
+  const [pullRequests = [], reviewPullRequests = []] = withBotReviews([mine, review])
+  return { pullRequests, reviewPullRequests }
+}
+
 export function snapshot(): Snapshot {
   const repos = ['api', 'billing', 'infra', 'web'].map((name) => `${ORG}/${name}`)
   const approvalChecks = { [`${ORG}/${APPROVAL_REPO}`]: [REVIEW_CHECK] }
@@ -548,8 +585,7 @@ export function snapshot(): Snapshot {
       environments: { [`${ORG}/api`]: 'env-studio' },
       defaultEnvironmentId: null,
     },
-    pullRequests: withApprovals(minePulls(), approvalChecks),
-    reviewPullRequests: withApprovals(reviewPulls(), approvalChecks),
+    ...bothLists(withApprovals(minePulls(), approvalChecks), withApprovals(reviewPulls(), approvalChecks)),
     departed: departed(),
     initiatives: [{ id: LAUNCH, name: 'Winter launch', createdAt: ago(600), updatedAt: ago(600) }],
     linearConfigured: true,

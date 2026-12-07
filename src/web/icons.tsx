@@ -121,6 +121,17 @@ const ICONS = {
       </>
     ),
   },
+  // A review bot: a lens with a spark in it.
+  botReview: {
+    width: 1.4,
+    draw: (
+      <>
+        <circle cx="7" cy="7" r="5" />
+        <path d="m10.6 10.6 3.6 3.6" />
+        <path d="M7 4.4 7.7 6.3 9.6 7 7.7 7.7 7 9.6 6.3 7.7 4.4 7 6.3 6.3Z" />
+      </>
+    ),
+  },
   copyNumber: {
     width: 1.4,
     draw: (
