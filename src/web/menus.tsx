@@ -121,7 +121,7 @@ export function HoverCard({
 }) {
   const menu = useMenu()
   const ref = useRef<HTMLButtonElement>(null)
-  const open = menu.active?.id === id
+  const open = menu.active?.id === id && menu.active.element === ref.current
   useEffect(() => {
     if (disabled && open) menu.close()
   }, [disabled, open, menu])
@@ -167,7 +167,7 @@ export function useHoverCard(id: string): {
 } {
   const menu = useMenu()
   const anchor = useRef<HTMLElement | null>(null)
-  const open = menu.active?.id === id
+  const open = menu.active?.id === id && menu.active.element === anchor.current
   return {
     hover: {
       onMouseEnter: (event) => {
@@ -212,7 +212,7 @@ export function ClickCard({
 }) {
   const menu = useMenu()
   const ref = useRef<HTMLButtonElement>(null)
-  const open = menu.active?.id === id
+  const open = menu.active?.id === id && menu.active.element === ref.current
   useEffect(() => {
     if (disabled && open) menu.close()
   }, [disabled, open, menu])

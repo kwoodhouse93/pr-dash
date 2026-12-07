@@ -2,7 +2,7 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ClickCard, MenuItem, MenuProvider, PopBody, PopHead } from '../src/web/menus.tsx'
+import { ClickCard, HoverCard, MenuItem, MenuProvider, PopBody, PopHead } from '../src/web/menus.tsx'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -149,5 +149,24 @@ describe('popups', () => {
     key('w')
     press('.elsewhere')
     expect(popover()).toBeNull()
+  })
+
+  it('opens only the card for the button pointed at, when the same row is drawn twice', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    act(() =>
+      root!.render(
+        <MenuProvider>
+          {['first', 'second'].map((group) => (
+            <HoverCard key={group} id="review:stack" className={group} label={group}>
+              <PopHead title={group} />
+            </HoverCard>
+          ))}
+        </MenuProvider>,
+      ),
+    )
+    click('.second')
+    expect([...document.querySelectorAll('.popover h3')].map((node) => node.textContent)).toEqual(['second'])
   })
 })
