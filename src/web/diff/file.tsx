@@ -25,6 +25,7 @@ import { Markdown } from '../markdown.tsx'
 import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { highlightLine, languageOf, type ScanState, type Token } from './highlight.ts'
 import type { DiffLayout } from './store.ts'
+import { MarkdownEditor } from '../editor/markdown-editor.tsx'
 
 /**
  * A comment being written: where it goes, the first line clicked for it and the lines picked, by their place in
@@ -747,20 +748,14 @@ function LineComposer({ composer }: { composer: Composer }) {
       <p className="faint">
         {composer.draftId ? 'Edit pending comment on' : 'Comment on'} {anchorLabel(composer.anchor)}
       </p>
-      <textarea
+      <MarkdownEditor
         value={text}
         rows={4}
         autoFocus
         placeholder="Write a comment. Markdown is supported."
-        aria-label="Comment"
+        ariaLabel="Comment"
         disabled={pending}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-            event.preventDefault()
-            event.currentTarget.form?.requestSubmit()
-          }
-        }}
+        onChange={setText}
       />
       {error ? <p className="launch-error">{error}</p> : null}
       <div className="thread-actions">

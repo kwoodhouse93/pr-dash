@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './icons.tsx'
 import { dismiss, soundFor } from './sounds.ts'
+import { isTyping, typedText } from './typing.ts'
 
 type ActiveMenu = { id: string; element: HTMLElement; pinned: boolean }
 
@@ -17,9 +18,7 @@ const MenuContext = createContext<MenuApi | null>(null)
 
 /** Whether the popup that is open holds text someone typed. Such a popup stays open until it is closed on purpose. */
 function holdsDraft(): boolean {
-  return [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('.popover :is(textarea, [data-draft])')].some(
-    (field) => field.value.trim().length > 0,
-  )
+  return [...document.querySelectorAll('.popover :is(textarea, [data-draft], .cm-content)')].some((field) => typedText(field).trim().length > 0)
 }
 
 export function MenuProvider({ children }: { children: ReactNode }) {
@@ -328,7 +327,7 @@ function PopoverShell({
     if (event.metaKey || event.ctrlKey || event.altKey) return
     const target = event.target as HTMLElement
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return
+      if (target.tagName !== 'INPUT' && isTyping(target)) return
       const items = [...node.querySelectorAll<HTMLElement>(ITEMS)]
       if (items.length === 0) return
       event.preventDefault()
@@ -337,7 +336,7 @@ function PopoverShell({
       items[next]?.focus()
       return
     }
-    if (event.key.length !== 1 || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+    if (event.key.length !== 1 || isTyping(target)) return
     const hit = [...node.querySelectorAll<HTMLButtonElement>('button[data-key]')].find(
       (button) => button.dataset.key === event.key.toLowerCase() && !button.disabled,
     )

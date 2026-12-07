@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 7 December 2026
 
+### Markdown styled as you type
+
+Replies, line comments, the review summary and agent prompts now style markdown as you write it: bold is bold, headings are larger, code is in the code font and links are blue. The markers stay visible but faded, so what you see is exactly what is posted. Enter continues a list, and ⌘↵ still sends.
+
+![The Finish review panel with a summary written in markdown](media/2026-12-07/markdown-editor.png)
+
 ### AI review in the Review column
 
 The Review column has a fourth mark, a lens, that turns amber when an AI reviewer that should have looked at a pull request did not: CodeRabbit was rate limited, or Graphite AI or Codex left nothing after the latest push. A reviewer counts as expected when it reviewed the other open pull requests in the repository, or the author's own for Codex.

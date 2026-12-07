@@ -27,6 +27,7 @@ import { ClickCard, CloseButton, PopBody, PopFoot, PopHead, useMenuClose, useMen
 import { Fold, useClosing } from './motion.tsx'
 import { dismiss } from './sounds.ts'
 import { Icon } from './icons.tsx'
+import { MarkdownEditor } from './editor/markdown-editor.tsx'
 
 export type FeedbackFocus = 'awaiting' | 'unread' | 'unresolved' | 'resolved' | 'all' | 'comments'
 
@@ -761,21 +762,15 @@ function FixPrompt({
     >
       <PopHead title="Fix with a prompt" sub={`Added to the thread ${name} already gets`} />
       <PopBody>
-        <textarea
-          aria-label={`Prompt for ${name}`}
+        <MarkdownEditor
+          ariaLabel={`Prompt for ${name}`}
           placeholder={`What should ${name} do with this thread?`}
           rows={4}
           autoFocus
           value={text}
           disabled={busy}
           maxLength={PROMPT_LIMIT}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-              event.preventDefault()
-              event.currentTarget.form?.requestSubmit()
-            }
-          }}
+          onChange={setText}
         />
         {error ? <p className="launch-error">{error}</p> : null}
       </PopBody>
@@ -981,20 +976,14 @@ function ReplyForm({
   }
   return (
     <form className={wide ? 'reply-form' : 'reply-form shut'} onSubmit={(event) => void submit(event)}>
-      <textarea
+      <MarkdownEditor
         value={text}
         rows={wide ? 4 : 1}
         placeholder={wide ? 'Write a reply. Markdown is supported.' : 'Reply…'}
-        aria-label="Reply"
+        ariaLabel="Reply"
         disabled={disabled}
         onFocus={() => setWide(true)}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-            event.preventDefault()
-            event.currentTarget.form?.requestSubmit()
-          }
-        }}
+        onChange={setText}
       />
       {wide ? <p className="faint reply-hint">{hint}</p> : null}
       {error ? <p className="launch-error">{error}</p> : null}

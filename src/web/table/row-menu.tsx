@@ -13,6 +13,7 @@ import { LinkIssueForm } from '../issue-controls.tsx'
 import { ClickCard, MenuItem, PopBody, PopFoot, PopHead, useMenuClose } from '../menus.tsx'
 import { copyPlain, copyRich } from './clipboard.ts'
 import { UnapprovedMergeContext, useStackLock, useTable } from './context.tsx'
+import { MarkdownEditor } from '../editor/markdown-editor.tsx'
 
 /** Every pull request in the stack, bottom first. */
 function stackTargets(stackKeys: string[], parents: Parents, prByKey: Map<string, PullRequest>): PullRequest[] {
@@ -451,21 +452,15 @@ function AgentPromptForm({
             </select>
           </label>
         ) : null}
-        <textarea
-          aria-label={`Prompt for ${name}`}
+        <MarkdownEditor
+          ariaLabel={`Prompt for ${name}`}
           placeholder={`What should ${name} do? It pushes to the existing branch.`}
           rows={5}
           autoFocus
           value={text}
           disabled={busy}
           maxLength={PROMPT_LIMIT}
-          onChange={(event) => onText(event.target.value)}
-          onKeyDown={(event) => {
-            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-              event.preventDefault()
-              event.currentTarget.form?.requestSubmit()
-            }
-          }}
+          onChange={onText}
         />
         {error ? <p className="launch-error">{error}</p> : null}
       </PopBody>

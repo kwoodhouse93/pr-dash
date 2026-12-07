@@ -9,6 +9,7 @@ import { DiffView } from '../src/web/diff/view.tsx'
 import { FeedbackProvider } from '../src/web/feedback.tsx'
 import { MenuProvider } from '../src/web/menus.tsx'
 import { pullRequest } from './support/pull.ts'
+import { editorField, typeInto } from './support/editor.ts'
 
 vi.mock('../src/web/api.ts', () => ({
   api: { pullDiff: vi.fn(), pullFeedback: vi.fn(), submitReview: vi.fn(), fileText: vi.fn() },
@@ -88,11 +89,8 @@ describe('review page', () => {
     })
   }
 
-  async function type(field: HTMLTextAreaElement | null | undefined, text: string) {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
-      field?.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+  async function type(field: Element | null | undefined, text: string) {
+    await act(async () => typeInto(field, text))
   }
 
   async function key(target: Element | Window, name: string) {
@@ -207,7 +205,7 @@ describe('review page', () => {
   it('collects line comments into a review and approves with them', async () => {
     await render('ada')
     await click(document.querySelector('button[aria-label="Comment on src/cart.ts old line 2"]'))
-    await type(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]'), 'Why drop this?')
+    await type(editorField('Comment'), 'Why drop this?')
     await click(button('Add to review'))
     expect(document.querySelector('.dv-draft')?.textContent).toContain('Why drop this?')
     expect(document.querySelector('.dv-review-count')?.textContent).toBe('1')
@@ -230,7 +228,7 @@ describe('review page', () => {
   it('opens Finish review with R and picks the event with the next key, typing anything after it', async () => {
     await render('ada')
     const chosen = () => document.querySelector<HTMLInputElement>('input[name="review-event"]:checked')?.value
-    const summary = () => document.querySelector('textarea[aria-label="Review summary"]') as HTMLTextAreaElement
+    const summary = () => editorField('Review summary')!
 
     await key(window, 'r')
     expect(chosen()).toBe('COMMENT')
@@ -448,7 +446,7 @@ describe('review page', () => {
       await render('ada', { stack, onOpen })
       await click(document.querySelector('.dv-review-toggle'))
       await click(document.querySelector('input[value="APPROVE"]'))
-      const summary = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Review summary"]')
+      const summary = editorField('Review summary')
       await act(async () => {
         summary?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, shiftKey: true, bubbles: true }))
       })

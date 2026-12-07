@@ -8,6 +8,7 @@ import { AgentProvider } from '../src/web/agent-launch.tsx'
 import { api } from '../src/web/api.ts'
 import { MenuProvider } from '../src/web/menus.tsx'
 import { Feedback, type FeedbackTarget } from '../src/web/feedback.tsx'
+import { typeInto } from './support/editor.ts'
 
 vi.mock('../src/web/api.ts', () => ({
   api: { pullFeedback: vi.fn() },
@@ -184,13 +185,9 @@ describe('fix a review thread with Cursor', () => {
     await openThread()
     await click(document.querySelector('button[aria-label="Fix src/web/queue.tsx:12-18 with a prompt"]'))
     const form = document.querySelector<HTMLFormElement>('.thread-fix')
-    const textarea = form?.querySelector('textarea')
     const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]')
     expect(submit?.disabled).toBe(true)
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Keep the public name.')
-      textarea?.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    await act(async () => typeInto(form?.querySelector('.cm-content'), 'Keep the public name.'))
     expect(submit?.disabled).toBe(false)
     await click(submit)
     expect(started).toHaveLength(1)

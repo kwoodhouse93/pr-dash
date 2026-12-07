@@ -36,6 +36,8 @@ import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, useDiffPrefs, useDra
 import { reviewMark, StackStrip } from './stack-strip.tsx'
 import { About } from './about.tsx'
 import { FileTree } from './tree.tsx'
+import { MarkdownEditor } from '../editor/markdown-editor.tsx'
+import { isTyping, typedText } from '../typing.ts'
 
 /** Past this many lines in all, the files further down wait to be opened. */
 const OPEN_TOTAL_LINES = 6000
@@ -48,10 +50,6 @@ const PANEL_TABS: { tab: PanelTab; label: string; key: string }[] = [
   { tab: 'about', label: 'About', key: 'I' },
   { tab: 'comments', label: 'Comments', key: 'C' },
 ]
-
-function typing(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-}
 
 const EMPTY_THREADS: FeedbackThread[] = []
 const EMPTY_COMMENTS: DraftComment[] = []
@@ -297,14 +295,14 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (document.querySelector('.popover')) return
-        if (typing(event.target) && (event.target as HTMLTextAreaElement).value?.trim()) return
+        if (typedText(event.target).trim()) return
         event.stopPropagation()
         if (reviewing) return setReviewing(false)
         dismiss()
         close()
         return
       }
-      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
+      if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
       const step = event.key === '[' ? down : event.key === ']' ? up : undefined
       if (step && onOpen) {
         event.preventDefault()
@@ -764,25 +762,24 @@ function ReviewPanel({
           .finally(() => setPending(false))
       }}
     >
-      <textarea
+      <MarkdownEditor
         value={drafts.body}
         rows={4}
         autoFocus
         placeholder="Leave a summary. Markdown is supported."
-        aria-label="Review summary"
+        ariaLabel="Review summary"
         disabled={pending}
-        onChange={(change) => onBody(change.target.value)}
+        submitKey="parent"
+        onChange={onBody}
         onKeyDown={(key) => {
-          if (pickUntil.current && key.key !== 'Shift') {
-            const plain = !key.metaKey && !key.ctrlKey && !key.altKey
-            const picked = plain && Date.now() < pickUntil.current ? PICK_KEYS[key.key.toLowerCase()] : undefined
-            pickUntil.current = 0
-            if (picked && events.includes(picked)) {
-              key.preventDefault()
-              setEvent(picked)
-              return
-            }
-          }
+          if (!pickUntil.current || key.key === 'Shift') return false
+          const plain = !key.metaKey && !key.ctrlKey && !key.altKey
+          const picked = plain && Date.now() < pickUntil.current ? PICK_KEYS[key.key.toLowerCase()] : undefined
+          pickUntil.current = 0
+          if (!picked || !events.includes(picked)) return false
+          key.preventDefault()
+          setEvent(picked)
+          return true
         }}
       />
       {events.length > 1 ? (
