@@ -4,6 +4,7 @@ import { parseRepoName, removalWarning, type RepoCatalog, type RepoChoice } from
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/themes.ts'
 import { AgentSettingsPanel, agentsNeedAttention } from './agent-settings.tsx'
 import { ApprovalChecksPanel } from './approval-settings.tsx'
+import { BotReviewersPanel } from './bot-settings.tsx'
 import { api, type SyncKind, type SyncStatus } from './api.ts'
 import { formatAgo, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
@@ -13,7 +14,7 @@ import { Fold } from './motion.tsx'
 import type { PrLinkHost } from './pr-links.tsx'
 import { RepoIcon, RepoMarkPicker } from './repo-mark.tsx'
 import { dismiss } from './sounds.ts'
-import type { AgentRouting, RepoMark, Snapshot } from '../shared/types.ts'
+import type { AgentRouting, BotSettings, RepoBots, RepoMark, Snapshot } from '../shared/types.ts'
 
 /** How many search matches the add box lists before asking for a narrower search. */
 const MATCH_LIMIT = 8
@@ -84,6 +85,9 @@ export function SettingsPage({
   mergeUnapproved = false,
   approvalChecks = {},
   onApprovalChecks,
+  botsSeen = [],
+  botSettings = {},
+  onBotReviewer,
   onMergeUnapproved = () => {},
 }: {
   /** The group on screen, kept by the caller so Settings comes back to it. */
@@ -135,6 +139,12 @@ export function SettingsPage({
   approvalChecks?: Record<string, string[]>
   /** Saves a repository's approval checks. Left out, the section is not shown. */
   onApprovalChecks?: (repo: string, checks: string[]) => Promise<void>
+  /** The bots that posted in each repository, from the snapshot. */
+  botsSeen?: RepoBots[]
+  /** Review bots turned on or off by hand, from the snapshot. */
+  botSettings?: BotSettings
+  /** Turns a review bot on or off in a repository, or back to its default with null. Left out, the section is not shown. */
+  onBotReviewer?: (repo: string, bot: string, enabled: boolean | null) => Promise<void>
 }) {
   const [catalog, setCatalog] = useState<RepoCatalog | null>(null)
   const [draft, setDraft] = useState('')
@@ -364,6 +374,9 @@ export function SettingsPage({
             </section>
             {onApprovalChecks && repos.length > 0 ? (
               <ApprovalChecksPanel repos={repos} rules={status?.rules ?? []} approvalChecks={approvalChecks} onChange={onApprovalChecks} />
+            ) : null}
+            {onBotReviewer && repos.length > 0 ? (
+              <BotReviewersPanel repos={repos} botsSeen={botsSeen} botSettings={botSettings} onChange={onBotReviewer} />
             ) : null}
             {initiatives ? <section className="panel initiatives">{initiatives}</section> : null}
             <section className="panel">

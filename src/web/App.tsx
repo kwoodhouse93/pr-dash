@@ -653,6 +653,11 @@ export function App() {
                     onApprovalChecks={async (repo, checks) => {
                       snapshot.show(await api.setApprovalChecks(repo, checks))
                     }}
+                    botsSeen={data?.botsSeen}
+                    botSettings={data?.botSettings}
+                    onBotReviewer={async (repo, bot, enabled) => {
+                      snapshot.show(await api.setBotReviewer(repo, bot, enabled))
+                    }}
                     onAgents={snapshot.show}
                     agentRouting={data?.agents}
                     agentChecks={agentChecks}

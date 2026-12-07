@@ -3379,3 +3379,35 @@ body:has(.dv-page) .popover { z-index: 41; }
 .approval-checks { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 30px; }
 .approval-checks .chip { height: 28px; }
 .panel .approval-note { padding-left: 30px; }
+
+/* Settings: bot reviewers. */
+.bot-chip.warn .chip-count { color: var(--amber); }
+.bot-chip.unknown, .bot-chip.add { border-style: dashed; }
+.bot-add { display: grid; gap: 2px; width: min(320px, 100%); margin-left: 30px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); }
+.bot-add button { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
+.bot-add button:hover:not(:disabled) { background: var(--chip); }
+.panel-row.bot-catalog { display: block; }
+.bot-catalog summary { cursor: pointer; color: var(--muted); }
+.bot-catalog h3 { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.bot-catalog ul { display: grid; gap: 2px; }
+.bot-catalog li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.bot-catalog li > span { display: grid; gap: 2px; min-width: 0; }
+.bot-catalog .text-btn { flex: none; white-space: nowrap; }
+.bot-catalog code, .bot-support code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; color: var(--muted); }
+.modal.bot-support { width: min(520px, calc(100vw - 32px)); display: grid; gap: 12px; }
+.bot-field { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; color: var(--muted); font-size: 13px; }
+.bot-field legend { padding: 0; margin-bottom: 6px; }
+.bot-field input, .bot-field textarea {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 8px 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.bot-field textarea { resize: vertical; min-height: 72px; }
+.bot-facts { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); color: var(--muted); font: 12px/1.5 "Source Code Pro", ui-monospace, monospace; white-space: pre-wrap; }
+.bot-support .modal-actions { margin-top: 4px; }
+.bot-support a.primary { text-decoration: none; }

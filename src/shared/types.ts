@@ -72,6 +72,20 @@ export type BotReview = {
   flagged: boolean
 }
 
+/** For each repository, the review bots turned on or off by hand. A bot left out follows its default. */
+export type BotSettings = Record<string, Record<string, boolean>>
+
+/** The bots that posted in a repository, counted over its listed pull requests, for the settings. */
+export type RepoBots = {
+  repo: string
+  /** Listed pull requests a review bot is meant to look at: ready, and opened by a person. */
+  total: number
+  /** Known review bots, with how many of those pull requests each reported on, and how many it is flagged on. */
+  reviewers: { bot: string; seen: number; flagged: number; limited: number }[]
+  /** Every bot account that posted, with how many listed pull requests it posted on. */
+  logins: { login: string; count: number }[]
+}
+
 export type LinearStatus = {
   id: string
   name: string
@@ -273,6 +287,10 @@ export type Snapshot = {
   repoMarks?: Record<string, RepoMark>
   /** Required checks each repository treats as an approval rather than CI. */
   approvalChecks?: Record<string, string[]>
+  /** Review bots turned on or off by hand, by repository. */
+  botSettings?: BotSettings
+  /** The bots that posted in each watched repository. */
+  botsSeen?: RepoBots[]
   /** Absent on a snapshot from a server that only starts Cursor agents. */
   agents?: AgentRouting
   pullRequests: PullRequest[]
