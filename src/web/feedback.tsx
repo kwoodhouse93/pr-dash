@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PROMPT_LIMIT, type AgentRequest } from '../shared/agents.ts'
+import { type BotFilter, botLabel, botShown, isBot } from '../shared/bots.ts'
 import {
   asNote,
   asThread,
@@ -101,6 +102,37 @@ export function feedbackTarget(pr: PullRequest): FeedbackTarget {
     truncated: pr.threadsTruncated,
     detailsPending: pr.threadCount > 0 && pr.feedbackAt !== pr.updatedAt,
   }
+}
+
+const BOT_FILTERS: { filter: BotFilter; label: string; hint: string }[] = [
+  { filter: 'all', label: 'All', hint: 'Show comments from every bot' },
+  { filter: 'reviewers', label: 'Reviewers', hint: 'Show comments from review bots such as CodeRabbit, and hide the rest' },
+  { filter: 'none', label: 'None', hint: 'Hide comments from bots' },
+]
+
+const BOT_FILTER_KEY = 'pr-dash:feedback-bots'
+
+function readBotFilter(): BotFilter {
+  try {
+    const raw = localStorage.getItem(BOT_FILTER_KEY)
+    return raw === 'reviewers' || raw === 'none' ? raw : 'all'
+  } catch {
+    return 'all'
+  }
+}
+
+/** Which bots' comments show, remembered in this browser. */
+function useBotFilter(): [BotFilter, (next: BotFilter) => void] {
+  const [filter, setFilter] = useState(readBotFilter)
+  const change = useCallback((next: BotFilter) => {
+    setFilter(next)
+    try {
+      localStorage.setItem(BOT_FILTER_KEY, next)
+    } catch {
+      // Kept for this page only.
+    }
+  }, [])
+  return [filter, change]
 }
 
 const FILTERS: Record<ListName, FeedbackFocus[]> = {
@@ -290,6 +322,7 @@ export function FeedbackList({
   const [error, setError] = useState<string | null>(null)
   const [openNotes, setOpenNotes] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState(focus)
+  const [bots, setBots] = useBotFilter()
   const [shown, setShown] = useState<Record<string, string[]>>({})
   const filterNow = useRef(filter)
   const settled = useRef(false)
@@ -360,9 +393,12 @@ export function FeedbackList({
 
   const live = sections?.map((section) => section.target) ?? targets
   const visible = sections?.flatMap((section) => {
-    const threadIds = shown[section.target.key] ?? []
-    const notes = (filter === 'all' || filter === 'comments') && section.detail.notes.length > 0
-    return threadIds.length > 0 || notes ? [{ section, threadIds, notes }] : []
+    const threadIds = (shown[section.target.key] ?? []).filter((id) => {
+      const thread = section.detail.threads.find((item) => item.id === id)
+      return !thread || botShown(thread.comments[0]?.author, bots)
+    })
+    const notes = filter === 'all' || filter === 'comments' ? section.detail.notes.filter((note) => botShown(note.author, bots)) : []
+    return threadIds.length > 0 || notes.length > 0 ? [{ section, threadIds, notes }] : []
   })
   const host = usePrLinkHost()
   return (
@@ -375,6 +411,14 @@ export function FeedbackList({
             {item === 'all' ? null : <span className="filter-count">{sum(live, FILTER_COUNT[item])}</span>}
           </button>
         ))}
+        <div className="bot-filter" role="group" aria-label="Bots">
+          <span className="faint">Bots</span>
+          {BOT_FILTERS.map((item) => (
+            <button key={item.filter} type="button" aria-pressed={bots === item.filter} title={item.hint} onClick={() => setBots(item.filter)}>
+              {item.label}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="drawer-body">
         {error ? <p className="launch-error">{error}</p> : null}
@@ -389,10 +433,11 @@ export function FeedbackList({
                 </a>
               </h3>
             ) : null}
-            {notes && threadIds.length > 0 ? <p className="eyebrow">Conversation</p> : null}
-            {notes ? (
+            {notes.length > 0 && threadIds.length > 0 ? <p className="eyebrow">Conversation</p> : null}
+            {notes.length > 0 ? (
               <NoteList
                 detail={section.detail}
+                notes={notes}
                 local={section.local}
                 onLocal={(itemId, resolved) =>
                   api.setLocallyResolved(section.target.key, itemId, resolved).then((payload) => apply(section.target.key, payload))
@@ -402,7 +447,7 @@ export function FeedbackList({
                 onReply={(noteId, body) => api.replyToNote(section.target.key, noteId, body).then((payload) => apply(section.target.key, payload))}
               />
             ) : null}
-            {notes && threadIds.length > 0 ? <p className="eyebrow">Review threads</p> : null}
+            {notes.length > 0 && threadIds.length > 0 ? <p className="eyebrow">Review threads</p> : null}
             {threadIds.length > 0 ? <FixAllThreads prKey={section.target.key} detail={section.detail} /> : null}
             {threadIds.length > 0 ? (
               <ThreadList
@@ -432,9 +477,9 @@ function threadIdsFor(detail: FeedbackDetail, focus: FeedbackFocus, viewer: stri
 }
 
 function unansweredId(detail: FeedbackDetail, viewer: string, local: LocalResolutions): string | null {
+  // The newest note may be a bot's, so the one owed a reply is found among people's.
   if (summarizeNotes(detail.threads.map(asThread), detail.notes.map(asNote), viewer, local).author === 0) return null
-  const sorted = detail.notes.slice().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-  return sorted.at(-1)?.id ?? null
+  return unansweredNote(detail.threads.map(asThread), detail.notes.map(asNote), viewer, local)?.id ?? null
 }
 
 function ThreadList({
@@ -567,6 +612,7 @@ export function ThreadCard({
           {thread.comments.map((comment) => (
             <CommentView
               key={comment.id}
+              bot={isBot(comment.author)}
               login={comment.author?.login ?? 'Someone'}
               avatarUrl={comment.author?.avatarUrl ?? null}
               createdAt={comment.createdAt}
@@ -750,6 +796,7 @@ function FixPrompt({
 
 function NoteList({
   detail,
+  notes: shownNotes,
   local,
   openNotes,
   onOpen,
@@ -757,6 +804,8 @@ function NoteList({
   onLocal,
 }: {
   detail: FeedbackDetail
+  /** The notes to list, after the bot filter. */
+  notes: FeedbackNote[]
   local: LocalResolutions
   openNotes: Set<string>
   onOpen: (id: string) => void
@@ -764,7 +813,7 @@ function NoteList({
   onLocal: (noteId: string, resolved: boolean) => Promise<void>
 }) {
   const viewer = useViewer()
-  const notes = detail.notes.slice().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+  const notes = shownNotes.slice().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
   // Only the newest note can be owed a reply, so it is the only one there is anything to resolve on.
   const owed = viewer ? (unansweredNote(detail.threads.map(asThread), detail.notes.map(asNote), viewer)?.id ?? null) : null
   return (
@@ -843,7 +892,13 @@ function NoteCard({
           </a>
         ) : null}
       </div>
-      <CommentView login={note.author?.login ?? 'Someone'} avatarUrl={note.author?.avatarUrl ?? null} createdAt={note.createdAt} body={note.body} />
+      <CommentView
+        bot={isBot(note.author)}
+        login={note.author?.login ?? 'Someone'}
+        avatarUrl={note.author?.avatarUrl ?? null}
+        createdAt={note.createdAt}
+        body={note.body}
+      />
       {open ? (
         <ReplyForm
           hint={replyHint(note)}
@@ -953,19 +1008,52 @@ function ReplyForm({
   )
 }
 
-function CommentView({ login, avatarUrl, createdAt, body }: { login: string; avatarUrl: string | null; createdAt: string; body: string }) {
+/** Past this many lines or characters, a comment opens folded to its first few lines. */
+const LONG_LINES = 16
+const LONG_CHARS = 1200
+
+function CommentView({
+  login,
+  avatarUrl,
+  createdAt,
+  body,
+  bot = false,
+}: {
+  login: string
+  avatarUrl: string | null
+  createdAt: string
+  body: string
+  bot?: boolean
+}) {
+  const text = body.trim() ? displayBody(body) : ''
+  const long = text.split('\n').length > LONG_LINES || text.length > LONG_CHARS
+  const [unfolded, setUnfolded] = useState(false)
   return (
     <div className="thread-comment">
       <div className="thread-meta">
         {avatarUrl ? <img className="avatar" src={avatarUrl} alt="" /> : <span className="avatar fallback">{login.slice(0, 1).toUpperCase()}</span>}
         <strong>{login}</strong>
+        {bot ? (
+          <span className="bot-tag" title={botLabel(login)}>
+            bot
+          </span>
+        ) : null}
         {createdAt ? (
           <time dateTime={createdAt} title={formatExact(createdAt)}>
             {formatWhen(createdAt)}
           </time>
         ) : null}
       </div>
-      {body.trim() ? <Markdown className="md" text={displayBody(body)} /> : null}
+      {text ? (
+        <div className={long && !unfolded ? 'comment-body folded' : 'comment-body'}>
+          <Markdown className="md" text={text} />
+        </div>
+      ) : null}
+      {long ? (
+        <button type="button" className="ghost comment-fold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
+          {unfolded ? 'Show less' : 'Show all'}
+        </button>
+      ) : null}
     </div>
   )
 }

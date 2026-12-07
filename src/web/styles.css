@@ -1901,6 +1901,10 @@ tbody tr:hover .review-grid td { background: none; }
   color: var(--text);
 }
 .filter-count { color: var(--faint); font-variant-numeric: tabular-nums; }
+/* Which bots' comments show, set apart at the end of the filters. */
+.bot-filter { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 13px; }
+.bot-filter .faint { margin-right: 2px; }
+.feedback-filters .bot-filter button { padding: 2px 8px; font-size: 13px; }
 .feedback-filters button[aria-pressed="true"] .filter-count { color: var(--accent); }
 .drawer-pr {
   margin: 0;
@@ -2011,6 +2015,11 @@ tbody tr:hover .review-grid td { background: none; }
   font-size: 13px;
 }
 .thread-meta time { color: var(--faint); }
+.bot-tag { padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--faint); font-size: 11px; line-height: 16px; }
+/* A long comment opens to its first lines, fading out, until Show all. */
+.comment-body.folded { max-height: 15em; overflow: hidden; mask-image: linear-gradient(to bottom, currentColor 65%, transparent); }
+.comment-fold { margin-top: 2px; padding: 2px 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
+.comment-fold:hover { color: var(--text); }
 .drawer .avatar { width: 20px; height: 20px; box-shadow: none; }
 .md-details {
   margin: 0 0 8px;

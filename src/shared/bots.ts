@@ -368,3 +368,24 @@ export function botStateLabel(review: BotReview): string {
       return review.detail ? `Skipped: ${review.detail}` : 'Skipped'
   }
 }
+
+/** Which bots' comments the feedback lists show: all of them, review bots only, or none. */
+export type BotFilter = 'all' | 'reviewers' | 'none'
+
+export function isBot(author: { __typename: string } | null | undefined): boolean {
+  return author?.__typename === 'Bot'
+}
+
+export function botShown(author: { __typename: string; login: string } | null | undefined, filter: BotFilter): boolean {
+  if (!author || !isBot(author) || filter === 'all') return true
+  // Checked against the review bots directly: `cursor` is both Bugbot and Cursor's automations, and counts as a reviewer.
+  return filter === 'reviewers' && REVIEW_BOTS.some((bot) => (bot.logins as readonly string[]).includes(author.login))
+}
+
+/** What a bot is, in a few words, for the tag beside its name. */
+export function botLabel(login: string): string {
+  const kind = botKind(login)
+  if (kind.kind === 'reviewer') return `${kind.bot.name}, a review bot`
+  if (kind.kind === 'other') return `${kind.name}: ${kind.does}`
+  return 'A bot'
+}
