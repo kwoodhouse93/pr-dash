@@ -16,7 +16,7 @@ export const QUEUE_BUTTON = '.queue-tool'
 // time there is something to send, as a menu's line is, so its place is noted as it is pressed.
 let pressed: Box | null = null
 function notePress(target: EventTarget | null) {
-  const element = target instanceof Element ? (target.closest('button, a, [role="menuitem"], textarea') ?? target) : null
+  const element = target instanceof Element ? (target.closest('button, a, [role="menuitem"], textarea, .md-editor') ?? target) : null
   pressed = shownBox(element)
 }
 if (typeof window !== 'undefined') {

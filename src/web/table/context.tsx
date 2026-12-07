@@ -91,7 +91,7 @@ export function shownLevel(prs: PullRequest[], holds: Map<string, CheckHold[]>):
 }
 
 export function pressedControl(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('button, a, input, textarea, select, label, .drawer-back, .popover'))
+  return target instanceof Element && Boolean(target.closest('button, a, input, textarea, select, label, .md-editor, .drawer-back, .popover'))
 }
 
 /** The stack as merging this pull request sees it: what gets restacked, then it and each one below it. */

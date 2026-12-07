@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './icons.tsx'
 import { dismiss, soundFor } from './sounds.ts'
-import { isTyping } from './typing.ts'
+import { isTyping, typedText } from './typing.ts'
 
 type ActiveMenu = { id: string; element: HTMLElement; pinned: boolean }
 
@@ -18,9 +18,7 @@ const MenuContext = createContext<MenuApi | null>(null)
 
 /** Whether the popup that is open holds text someone typed. Such a popup stays open until it is closed on purpose. */
 function holdsDraft(): boolean {
-  return [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('.popover :is(textarea, [data-draft])')].some(
-    (field) => field.value.trim().length > 0,
-  )
+  return [...document.querySelectorAll('.popover :is(textarea, [data-draft], .cm-content)')].some((field) => typedText(field).trim().length > 0)
 }
 
 export function MenuProvider({ children }: { children: ReactNode }) {

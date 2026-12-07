@@ -2,13 +2,20 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
+import { MarkdownEditor } from '../src/web/editor/markdown-editor.tsx'
 import { ClickCard, HoverCard, MenuItem, MenuProvider, PopBody, PopHead } from '../src/web/menus.tsx'
+import { editorField, typeInto } from './support/editor.ts'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
 }
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+function Prompt() {
+  const [text, setText] = useState('')
+  return <MarkdownEditor ariaLabel="Prompt" value={text} onChange={setText} />
+}
 
 function Steps({ pressed }: { pressed: string[] }) {
   const [step, setStep] = useState<'menu' | 'form'>('menu')
@@ -17,7 +24,7 @@ function Steps({ pressed }: { pressed: string[] }) {
       <>
         <PopHead title="Form" onBack={() => setStep('menu')} />
         <PopBody>
-          <textarea aria-label="Prompt" />
+          <Prompt />
         </PopBody>
       </>
     )
@@ -78,11 +85,7 @@ describe('popups', () => {
       target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
     })
   function type(text: string) {
-    const field = popover()!.querySelector('textarea')!
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
-      field.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    act(() => typeInto(editorField('Prompt', popover()!), text))
   }
 
   it('closes on a press outside, and not on one inside or on its own button', () => {
@@ -134,7 +137,7 @@ describe('popups', () => {
     mount()
     click('.one')
     key('w')
-    key('x', popover()!.querySelector('textarea')!)
+    key('x', editorField('Prompt', popover()!)!)
     expect(pressed).toEqual([])
     type('Rename the helper')
     press('.elsewhere')
