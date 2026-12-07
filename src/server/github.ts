@@ -1,5 +1,6 @@
 import type { LocalResolutions } from '../shared/feedback.ts'
 import { needsFreshBehind, planCheckReads, readsAfterProbe, reuseChecks } from '../shared/freshness.ts'
+import { keepCheckSignals } from '../shared/bots.ts'
 import { type GitHubPull, mapPullRequest, type RawCheck, type RawCheckSuite, type ThreadDetail } from '../shared/map.ts'
 import { authoredSearchQueries, reviewSearchQueries } from '../shared/repos.ts'
 import { type PathReview, pathReviews, requiredCheckNames, reviewPolicy, RULES_MAX_AGE_MS, type Ruleset } from '../shared/rules.ts'
@@ -10,10 +11,10 @@ function pullFields(threadComments: boolean): string {
   const comments = threadComments ? 'comments(last: 30) { nodes { author { __typename login } createdAt url } }' : ''
   return `
   id number title url isDraft createdAt updatedAt additions deletions changedFiles
-  baseRefName headRefName isCrossRepository reviewDecision mergeStateStatus mergeable
-  author { login avatarUrl }
+  baseRefName headRefName headRefOid isCrossRepository reviewDecision mergeStateStatus mergeable
+  author { __typename login avatarUrl }
   repository { nameWithOwner name squashMergeAllowed defaultBranchRef { name } }
-  reviews(last: 40) { nodes { id state submittedAt body author { __typename login avatarUrl } onBehalfOf(first: 10) { nodes { databaseId } } } }
+  reviews(last: 40) { nodes { id state submittedAt body author { __typename login avatarUrl } onBehalfOf(first: 10) { nodes { databaseId } } commit { oid } } }
   files(first: 100) { nodes { path } }
   readyEvents: timelineItems(last: 1, itemTypes: [READY_FOR_REVIEW_EVENT]) { nodes { ... on ReadyForReviewEvent { createdAt } } }
   reviewThreads(first: 60) {
@@ -250,7 +251,7 @@ async function fetchChecks(token: string, ids: string[], onProgress: (message: s
                       nodes {
                         __typename
                         ... on CheckRun {
-                          name conclusion status detailsUrl startedAt completedAt
+                          name title conclusion status detailsUrl startedAt completedAt
                           isRequired(pullRequestId: $id${number})
                           checkSuite { workflowRun { databaseId workflow { name } } }
                         }
@@ -496,7 +497,7 @@ async function hydrate(
     if (bundle) return { ...mapped, checkCursor: bundle.cursor }
     if (prior && reuseIds.has(node.id)) {
       const kept = reuseChecks(prior, rules?.checks ?? prior.requiredCheckNames)
-      return { ...mapped, ...kept }
+      return { ...mapped, ...kept, botSignals: keepCheckSignals(mapped.botSignals, prior, mapped.headOid ?? null) }
     }
     return mapped
   })
@@ -580,7 +581,7 @@ export async function repositoryVisible(token: string, repo: string): Promise<bo
 const CHECK_NODES = `
   __typename
   ... on CheckRun {
-    name conclusion status detailsUrl startedAt completedAt
+    name title conclusion status detailsUrl startedAt completedAt
     isRequired(pullRequestId: $id)
     checkSuite { workflowRun { databaseId workflow { name } } }
   }
