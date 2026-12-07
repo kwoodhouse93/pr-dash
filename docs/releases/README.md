@@ -10,6 +10,12 @@ Replies, line comments, the review summary and agent prompts now style markdown 
 
 ![The Finish review panel with a summary written in markdown](media/2026-12-07/markdown-editor.png)
 
+### Emoji by name
+
+Type a colon and the first letters of an emoji's name, such as `:ta`, for a list of matching emoji. Arrow keys move through it, and Enter or Tab puts in the emoji. The names are GitHub's own, so `:+1:` and `:tada:` work as they do on GitHub. Comments written with names such as `:rocket:` now show the emoji.
+
+![The emoji list under a reply, offering :tada: for :ta](media/2026-12-07/emoji-shortcodes.png)
+
 ### AI review in the Review column
 
 The Review column has a fourth mark, a lens, that turns amber when an AI reviewer that should have looked at a pull request did not: CodeRabbit was rate limited, or Graphite AI or Codex left nothing after the latest push. A reviewer counts as expected when it reviewed the other open pull requests in the repository, or the author's own for Codex.

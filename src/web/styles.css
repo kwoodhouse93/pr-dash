@@ -3416,3 +3416,14 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .md-editor .cm-line:not(.md-editor-code-line) .md-editor-code { background: var(--chip); border-radius: 4px; }
 .md-editor .md-editor-code-line { background: var(--chip); font-family: "Source Code Pro", ui-monospace, monospace; font-size: 0.88em; }
 .md-editor .md-editor-code-line .md-editor-code { font-size: inherit; }
+.md-editor .cm-tooltip.cm-tooltip-autocomplete {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  box-shadow: 0 8px 24px var(--shadow);
+  overflow: hidden;
+}
+.md-editor .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: inherit; max-height: 16em; }
+.md-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { display: flex; align-items: center; gap: 8px; padding: 4px 10px; color: var(--muted); }
+.md-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--chip-strong); color: var(--text); }
+.md-editor-emoji { width: 1.25em; text-align: center; font-size: 1.1em; }
