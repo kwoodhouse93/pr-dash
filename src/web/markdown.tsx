@@ -1,9 +1,12 @@
 import { Fragment, type ReactNode } from 'react'
 import { parseMarkdown, type Block, type Inline } from '../shared/markdown.ts'
+import { hasShortcode, useEmoji, withEmoji } from './emoji.ts'
 
 const readiedDetails = new WeakSet<HTMLDetailsElement>()
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
+  // Draws again once the emoji list has loaded, so `:tada:` shows as 🎉.
+  useEmoji(hasShortcode(text))
   const blocks = parseMarkdown(text)
   if (blocks.length === 0) return null
   return <div className={className}>{blocks.map((block, index) => renderBlock(block, index))}</div>
@@ -80,7 +83,7 @@ function renderInlines(nodes: Inline[]): ReactNode[] {
   return nodes.map((node, index) => {
     switch (node.type) {
       case 'text':
-        return <Fragment key={index}>{node.text}</Fragment>
+        return <Fragment key={index}>{withEmoji(node.text)}</Fragment>
       case 'break':
         return <br key={index} />
       case 'code':

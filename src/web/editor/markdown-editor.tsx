@@ -5,6 +5,7 @@ import { Compartment, EditorState, type Extension, Prec, RangeSetBuilder } from 
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { useEffect, useRef } from 'react'
+import { emojiCompletion } from './emoji-completion.ts'
 
 export type MarkdownEditorProps = {
   value: string
@@ -67,6 +68,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
           Prec.high(keymap.of(markdownKeymap)),
           syntaxHighlighting(markdownStyle),
           codeLines,
+          emojiCompletion(),
           EditorView.lineWrapping,
           words.current.of(labels(props.ariaLabel, props.placeholder)),
           props.maxLength === undefined ? [] : limit(props.maxLength),
