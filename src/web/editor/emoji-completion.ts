@@ -1,7 +1,7 @@
-import { autocompletion, type Completion, type CompletionContext, type CompletionResult, completionStatus } from '@codemirror/autocomplete'
+import { acceptCompletion, autocompletion, type Completion, type CompletionContext, type CompletionResult, completionStatus } from '@codemirror/autocomplete'
 import { syntaxTree } from '@codemirror/language'
 import { type Extension, Prec } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
 import { searchEmoji } from '../emoji.ts'
 
 type EmojiCompletion = Completion & { emoji: string }
@@ -51,6 +51,8 @@ export function emojiCompletion(): Extension {
         },
       }),
     ),
+    // Tab takes the chosen emoji, as Enter does. With no list open it does nothing here, so focus moves on as usual.
+    Prec.highest(keymap.of([{ key: 'Tab', run: acceptCompletion }])),
     autocompletion({
       override: [emojiSource],
       icons: false,
