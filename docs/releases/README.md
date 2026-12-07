@@ -20,7 +20,7 @@ Settings > Workspace > Bot reviewers chooses which AI reviewers count in each re
 
 The space bar button at the top of the review page, or W, hides changes that only touch whitespace, so re-indented code reads as unchanged. A file whose only change is whitespace says so. The choice is remembered.
 
-The stack's tabs now run along the bottom of the review page, which leaves the top for the pull request and its controls. In Finish review, ⌘⇧↵ sends the review and opens the next pull request in the stack, and ⌘↵ sends it from anywhere in the panel.
+The stack's tabs now run along the bottom of the review page, which leaves the top for the pull request and its controls. Finish review's buttons are now Submit and Submit & view next. ⌘↵ submits from anywhere in the panel, and ⌘⇧↵ submits and opens the next pull request in the stack.
 
 ![The review page with the stack along the bottom and the Finish review panel open](media/2026-12-07/review-page-stack-below.png)
 

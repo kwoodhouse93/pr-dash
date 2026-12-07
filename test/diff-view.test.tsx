@@ -214,7 +214,7 @@ describe('review page', () => {
 
     await click(document.querySelector('.dv-review-toggle'))
     await click(document.querySelector('input[value="APPROVE"]'))
-    await click(button('Submit review'))
+    await click(button('Submit'))
 
     expect(api.submitReview).toHaveBeenCalledWith({
       key: 'initech/frontend#7',
@@ -437,7 +437,7 @@ describe('review page', () => {
       await render('ada', { stack, onOpen })
       await click(document.querySelector('.dv-review-toggle'))
       await click(document.querySelector('input[value="APPROVE"]'))
-      await click(button('Submit and open #8'))
+      await click(button('Submit & view next'))
       expect(api.submitReview).toHaveBeenCalledWith(expect.objectContaining({ key: 'initech/frontend#7', event: 'APPROVE' }))
       expect(onOpen).toHaveBeenCalledWith('initech/frontend#8')
       expect(reviewed).toHaveBeenCalled()
@@ -515,6 +515,6 @@ describe('review page', () => {
     await render('grace')
     await click(document.querySelector('.dv-review-toggle'))
     expect(document.querySelector('input[value="APPROVE"]')).toBeNull()
-    expect(button('Submit comments')?.disabled).toBe(true)
+    expect(button('Submit')?.disabled).toBe(true)
   })
 })

@@ -816,7 +816,7 @@ function ReviewPanel({
       {error ? <p className="launch-error">{error}</p> : null}
       <div className="thread-actions">
         <button type="submit" className="primary" disabled={problem !== null || pending} title={problem ?? undefined}>
-          {pending ? 'Sending…' : `Submit ${own ? 'comments' : 'review'}`}
+          {pending ? 'Sending…' : 'Submit'}
         </button>
         {next ? (
           <button
@@ -824,16 +824,16 @@ function ReviewPanel({
             className="ghost"
             data-next="true"
             disabled={problem !== null || pending}
-            title={problem ?? `Then open #${next.number}, stacked on this one (⌘⇧↵)`}
+            title={problem ?? `Then view #${next.number}, stacked on this one (⌘⇧↵)`}
           >
-            Submit and open #{next.number}
+            Submit &amp; view next
           </button>
         ) : null}
         <span className="faint dv-hint">
           {placed.length === 0 ? 'No line comments' : `${placed.length} line comment${placed.length === 1 ? '' : 's'}`} · <kbd>⌘↵</kbd> sends
           {next ? (
             <>
-              , <kbd>⌘⇧↵</kbd> opens #{next.number}
+              , <kbd>⌘⇧↵</kbd> views next
             </>
           ) : null}
         </span>
