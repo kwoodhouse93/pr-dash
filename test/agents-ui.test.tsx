@@ -9,6 +9,7 @@ import type { Outline } from '../src/shared/view.ts'
 import { MenuProvider } from '../src/web/menus.tsx'
 import { PrTable } from '../src/web/table.tsx'
 import { pullRequest } from './support/pull.ts'
+import { typeInto } from './support/editor.ts'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -264,12 +265,8 @@ describe('agents', () => {
     await click(document.querySelector('button.row-menu'))
     expect(button('Investigate CI failure')).toBeUndefined()
     await click(button('Work on #7 with Cursor'))
-    const textarea = document.querySelector<HTMLTextAreaElement>('.agent-form textarea')!
     expect(button('Start agent')?.disabled).toBe(true)
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Split the helper out')
-      textarea.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    await act(async () => typeInto(document.querySelector('.agent-form .cm-content'), 'Split the helper out'))
     await click(button('Start agent'))
     expect(started).toEqual([{ key: 'acme/app#7', request: { kind: 'prompt', prompt: 'Split the helper out' } }])
     expect(opened).toEqual(['https://cursor.com/agents/bc-9'])

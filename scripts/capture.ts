@@ -5,9 +5,10 @@
 //   npm run capture -- docs/releases/media/agent-activity.png --page activity --tab agents
 //   npm run capture -- docs/releases/media/menu.png --click '.row-menu-button >> nth=0' --only '.menu'
 //   npm run capture -- docs/releases/media/send-off.gif --record --click 'text=Merge' --hold 2500
+//   npm run capture -- docs/releases/media/reply.png --click 'text=Reply' --type '**Done**, thanks'
 //
 // A .png is a screenshot. A .gif or .mp4 is a recording of the steps and of `--hold` milliseconds after them.
-// --click, --hover, --press and --wait run in the order given. --click, --hover and --only take a Playwright
+// --click, --hover, --press, --type and --wait run in the order given. --type writes into whatever has focus. --click, --hover and --only take a Playwright
 // selector: CSS, or `text=Merge`, or `role=button[name="Settings"]`.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -30,6 +31,7 @@ const { values, positionals, tokens } = parseArgs({
     click: { type: 'string', multiple: true },
     hover: { type: 'string', multiple: true },
     press: { type: 'string', multiple: true },
+    type: { type: 'string', multiple: true },
     wait: { type: 'string', multiple: true },
   },
 })
@@ -47,7 +49,7 @@ if (recording && out.endsWith('.png')) {
 
 const [width, height] = (values.size ?? (recording ? '1100x700' : '1440x900')).split('x').map(Number) as [number, number]
 const steps = tokens.flatMap((token) =>
-  token.kind === 'option' && ['click', 'hover', 'press', 'wait'].includes(token.name) && token.value ? [{ act: token.name, value: token.value }] : [],
+  token.kind === 'option' && ['click', 'hover', 'press', 'type', 'wait'].includes(token.name) && token.value ? [{ act: token.name, value: token.value }] : [],
 )
 
 /** Starts the demo on a port of its own and answers once it is serving. */
@@ -72,6 +74,7 @@ async function run(page: Page, step: { act: string; value: string }) {
   if (step.act === 'click') await page.locator(step.value).first().click()
   else if (step.act === 'hover') await page.locator(step.value).first().hover()
   else if (step.act === 'press') await page.keyboard.press(step.value)
+  else if (step.act === 'type') await page.keyboard.type(step.value, { delay: recording ? 40 : 0 })
   else await page.waitForTimeout(Number(step.value))
 }
 

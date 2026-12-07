@@ -3,6 +3,7 @@ import type { Filters, Initiative, ListName, PullRequest } from '../shared/types
 import { attentionOf, prMatches } from '../shared/view.ts'
 import { ClickCard, PopBody, PopHead, useMenuClose } from './menus.tsx'
 import { Icon } from './icons.tsx'
+import { isTyping } from './typing.ts'
 
 type Option<T> = { value: T; label: string; count: number }
 
@@ -93,7 +94,7 @@ export function FilterBar({
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+      if (isTyping(target)) return
       if (document.querySelector('[aria-modal="true"]')) return
       event.preventDefault()
       input.current?.focus()

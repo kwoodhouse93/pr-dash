@@ -219,13 +219,13 @@ describe('feedback drawer', () => {
     await openThreads()
     hits = 0
     await act(async () => {
-      press(document.querySelector('.drawer textarea'))
+      press(document.querySelector('.drawer .md-editor'))
       press(document.querySelector('.thread-comment'))
       press(document.querySelector('.drawer-body'))
     })
     expect(hits).toBe(0)
     expect(document.querySelector('.drawer')).toBeTruthy()
-    expect(document.querySelector('.drawer textarea')).toBeTruthy()
+    expect(document.querySelector('.drawer .md-editor')).toBeTruthy()
 
     await act(async () => {
       press(document.querySelector('.drawer-back'))

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { CloseButton } from './menus.tsx'
 import { dismiss } from './sounds.ts'
+import { isTyping } from './typing.ts'
 
 const SHORTCUTS: { keys: string[]; does: string }[] = [
   { keys: ['/'], does: 'Search the list' },
@@ -15,10 +16,6 @@ const SHORTCUTS: { keys: string[]; does: string }[] = [
 
 function listRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('table.prs tr[data-row]')]
-}
-
-function typing(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
 }
 
 /** Keyboard movement over the list rows, and the list of shortcuts. The row in hand is marked with `data-cursor`. */
@@ -45,7 +42,7 @@ export function Shortcuts({ open, onOpen, onClose }: { open: boolean; onOpen: ()
       return rows.find((row) => row.dataset.row === held.id) ?? rows[Math.min(held.index, rows.length - 1)] ?? null
     }
     function onKey(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return
+      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return
       if (event.key === '?') {
         event.preventDefault()
         if (openRef.current) onClose()
