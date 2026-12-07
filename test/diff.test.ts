@@ -4,8 +4,10 @@ import {
   type DiffFile,
   fileTree,
   hunkGaps,
+  ignoreWhitespace,
   lineAnchor,
   linePartners,
+  onlyWhitespace,
   parsePatch,
   reviewPayload,
   reviewProblem,
@@ -33,6 +35,29 @@ describe('parsePatch', () => {
 
   it('drops the empty line a trailing newline leaves', () => {
     expect(parsePatch('@@ -1 +1 @@\n-a\n+b\n').map((line) => line.kind)).toEqual(['hunk', 'del', 'add'])
+  })
+})
+
+describe('ignoreWhitespace', () => {
+  it('shows a line whose only change is whitespace as unchanged, numbered on both sides', () => {
+    const lines = ignoreWhitespace(parsePatch('@@ -1,3 +1,3 @@\n-if (a) {\n-  run()\n-}\n+if (a) {\n+    run(b)\n+}'))
+    expect(lines).toEqual([
+      { kind: 'hunk', text: '@@ -1,3 +1,3 @@' },
+      { kind: 'ctx', text: 'if (a) {', oldLine: 1, newLine: 1 },
+      { kind: 'del', text: '  run()', oldLine: 2, newLine: null },
+      { kind: 'add', text: '    run(b)', oldLine: null, newLine: 2 },
+      { kind: 'ctx', text: '}', oldLine: 3, newLine: 3 },
+    ])
+  })
+
+  it('keeps added and removed lines that have no partner', () => {
+    const lines = ignoreWhitespace(parsePatch('@@ -1,1 +1,3 @@\n-a\n+ a\n+b\n+c'))
+    expect(lines.map((line) => line.kind)).toEqual(['hunk', 'ctx', 'add', 'add'])
+    expect(onlyWhitespace(lines)).toBe(false)
+  })
+
+  it('knows a patch that changes only whitespace', () => {
+    expect(onlyWhitespace(ignoreWhitespace(parsePatch('@@ -1 +1 @@\n-a  b\n+a b')))).toBe(true)
   })
 })
 

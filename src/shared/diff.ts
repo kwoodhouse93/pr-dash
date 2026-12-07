@@ -77,6 +77,76 @@ export function parsePatch(patch: string): DiffLine[] {
   return lines
 }
 
+const squash = (text: string) => text.replace(/\s+/g, '')
+
+const PAIR_LIMIT = 250_000
+
+/**
+ * The same lines with each removed line that comes back with only its whitespace changed shown once, as unchanged,
+ * keeping its number on both sides so comments still land on it. Pairs are found within each run of changes, in order.
+ */
+export function ignoreWhitespace(lines: DiffLine[]): DiffLine[] {
+  const out: DiffLine[] = []
+  let at = 0
+  while (at < lines.length) {
+    const line = lines[at]!
+    if (line.kind !== 'add' && line.kind !== 'del') {
+      out.push(line)
+      at += 1
+      continue
+    }
+    const dels: CodeLine[] = []
+    const adds: CodeLine[] = []
+    for (; at < lines.length; at += 1) {
+      const next = lines[at]!
+      if (next.kind === 'del') dels.push(next)
+      else if (next.kind === 'add') adds.push(next)
+      else break
+    }
+    out.push(...pairRun(dels, adds))
+  }
+  return out
+}
+
+function pairRun(dels: CodeLine[], adds: CodeLine[]): DiffLine[] {
+  // Past this, comparing every pair costs more than the view is worth, so the run shows as it is.
+  if (dels.length === 0 || adds.length === 0 || dels.length * adds.length > PAIR_LIMIT) return [...dels, ...adds]
+  const a = dels.map((line) => squash(line.text))
+  const b = adds.map((line) => squash(line.text))
+  // Longest common run of lines, compared without whitespace.
+  const size = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      size[i]![j] = a[i] === b[j] ? size[i + 1]![j + 1]! + 1 : Math.max(size[i + 1]![j]!, size[i]![j + 1]!)
+    }
+  }
+  const out: DiffLine[] = []
+  const gone: CodeLine[] = []
+  const came: CodeLine[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      out.push(...gone.splice(0), ...came.splice(0))
+      out.push({ kind: 'ctx', text: adds[j]!.text, oldLine: dels[i]!.oldLine, newLine: adds[j]!.newLine })
+      i += 1
+      j += 1
+    } else if (size[i + 1]![j]! >= size[i]![j + 1]!) {
+      gone.push(dels[i]!)
+      i += 1
+    } else {
+      came.push(adds[j]!)
+      j += 1
+    }
+  }
+  return [...out, ...gone, ...dels.slice(i), ...came, ...adds.slice(j)]
+}
+
+/** Whether a patch changes nothing but whitespace. */
+export function onlyWhitespace(lines: DiffLine[]): boolean {
+  return lines.some((line) => line.kind !== 'hunk') && lines.every((line) => line.kind === 'hunk' || line.kind === 'ctx')
+}
+
 /** The number a line has on one side of the diff, or null when it is not on that side. */
 export function sideLine(line: DiffLine, side: DiffSide): number | null {
   if (line.kind === 'hunk') return null

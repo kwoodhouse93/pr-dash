@@ -214,7 +214,7 @@ describe('review page', () => {
 
     await click(document.querySelector('.dv-review-toggle'))
     await click(document.querySelector('input[value="APPROVE"]'))
-    await click(button('Submit review'))
+    await click(button('Submit'))
 
     expect(api.submitReview).toHaveBeenCalledWith({
       key: 'initech/frontend#7',
@@ -437,10 +437,24 @@ describe('review page', () => {
       await render('ada', { stack, onOpen })
       await click(document.querySelector('.dv-review-toggle'))
       await click(document.querySelector('input[value="APPROVE"]'))
-      await click(button('Submit and open #8'))
+      await click(button('Submit & view next'))
       expect(api.submitReview).toHaveBeenCalledWith(expect.objectContaining({ key: 'initech/frontend#7', event: 'APPROVE' }))
       expect(onOpen).toHaveBeenCalledWith('initech/frontend#8')
       expect(reviewed).toHaveBeenCalled()
+    })
+
+    it('sends with ⌘↵ and sends then opens the next with ⌘⇧↵', async () => {
+      const onOpen = vi.fn()
+      await render('ada', { stack, onOpen })
+      await click(document.querySelector('.dv-review-toggle'))
+      await click(document.querySelector('input[value="APPROVE"]'))
+      const summary = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Review summary"]')
+      await act(async () => {
+        summary?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, shiftKey: true, bubbles: true }))
+      })
+      await act(async () => {})
+      expect(api.submitReview).toHaveBeenCalledTimes(1)
+      expect(onOpen).toHaveBeenCalledWith('initech/frontend#8')
     })
 
     it.each([
@@ -464,6 +478,23 @@ describe('review page', () => {
     })
   })
 
+  it('folds whitespace-only changes away with W', async () => {
+    vi.mocked(api.pullDiff).mockResolvedValue({
+      headSha: SHA,
+      description: '',
+      filesTruncated: false,
+      files: [{ path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -1,1 +1,1 @@\n-  total()\n+    total()' }],
+    })
+    await render('ada')
+    expect(document.querySelectorAll('.dv-code.dv-del, .dv-code.dv-add').length).toBeGreaterThan(0)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }))
+    })
+    expect(document.querySelectorAll('.dv-code.dv-del, .dv-code.dv-add')).toHaveLength(0)
+    expect(document.querySelector('.dv-none')?.textContent).toBe('Only whitespace changed in this file.')
+    expect(JSON.parse(localStorage.getItem('pr-dash:diff-prefs') ?? '{}').whitespace).toBe(false)
+  })
+
   it('keeps drafts written on an earlier commit out of the review', async () => {
     localStorage.setItem(
       'pr-dash:review-draft:initech/frontend#7',
@@ -484,6 +515,6 @@ describe('review page', () => {
     await render('grace')
     await click(document.querySelector('.dv-review-toggle'))
     expect(document.querySelector('input[value="APPROVE"]')).toBeNull()
-    expect(button('Submit comments')?.disabled).toBe(true)
+    expect(button('Submit')?.disabled).toBe(true)
   })
 })

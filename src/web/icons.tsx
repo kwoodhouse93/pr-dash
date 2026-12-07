@@ -220,6 +220,8 @@ const ICONS = {
   },
   all: { draw: lines('M3 4.5h10M3 8h10M3 11.5h6') },
   sidebar: { draw: lines('M2.5 3.5h11v9h-11Z', 'M6.5 3.5v9') },
+  // The space bar's mark, for whitespace.
+  whitespace: { draw: lines('M2.5 7v3.5h11V7') },
   info: {
     draw: (
       <>

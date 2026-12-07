@@ -9,6 +9,8 @@ import {
   type DiffLine,
   type DraftComment,
   fileTree,
+  ignoreWhitespace,
+  parsePatch,
   type PullDiff,
   type ReviewEvent,
   reviewProblem,
@@ -116,6 +118,21 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
     },
     [prefs.talk, tab, hidePanel, setPrefs],
   )
+  // The composer marks lines by where they sit in the diff, which moves when whitespace-only changes fold away.
+  const toggleWhitespace = useCallback(() => {
+    const whitespace = !prefs.whitespace
+    setPrefs({ whitespace })
+    setComposer((current) => {
+      const patch = current && diff?.files.find((file) => file.path === current.path)?.patch
+      if (!current || !patch) return current
+      const parsed = parsePatch(patch)
+      const lines = whitespace ? parsed : ignoreWhitespace(parsed)
+      const find = (number: number) => lines.findIndex((line) => sideLine(line, current.side) === number)
+      const to = find(current.anchor.line)
+      const from = current.anchor.startLine === null ? to : find(current.anchor.startLine)
+      return to < 0 || from < 0 ? null : { ...current, origin: from, from, to }
+    })
+  }, [prefs.whitespace, setPrefs, diff])
   const treePanel = useRef<HTMLDivElement>(null)
   const talkPanel = useRef<HTMLElement>(null)
   const targets = useMemo(() => [feedbackTarget(pr)], [pr])
@@ -304,6 +321,11 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
         setPrefs({ tree: !prefs.tree })
         return
       }
+      if (event.key === 'w') {
+        event.preventDefault()
+        toggleWhitespace()
+        return
+      }
       if (event.key === 'r' && diff) {
         event.preventDefault()
         setReviewByKey(!reviewing)
@@ -331,7 +353,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, showPanel, setPrefs, prefs.tree, diff])
+  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, showPanel, setPrefs, prefs.tree, diff, toggleWhitespace])
 
   async function applyFeedback(payload: FeedbackPayload) {
     setFeedback(payload)
@@ -464,6 +486,16 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
               {viewedCount}/{files.length} viewed
             </span>
           ) : null}
+          <button
+            type="button"
+            className="dv-icon-btn"
+            aria-pressed={!prefs.whitespace}
+            aria-label={prefs.whitespace ? 'Hide whitespace changes' : 'Show whitespace changes'}
+            title={`${prefs.whitespace ? 'Hide' : 'Show'} whitespace changes (W)`}
+            onClick={toggleWhitespace}
+          >
+            <Icon name="whitespace" />
+          </button>
           <div className="segmented dv-layout" role="group" aria-label="Layout">
             <button type="button" aria-pressed={prefs.layout === 'split'} onClick={() => setPrefs({ layout: 'split' })}>
               Split
@@ -539,16 +571,6 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
           <CloseButton onClose={close} />
         </div>
       </header>
-      {(stack.length > 1 || below.length > 0) && onOpen ? (
-        <StackStrip
-          line={stack}
-          below={below}
-          current={pr.key}
-          viewer={viewer}
-          pending={(key) => (key === pr.key ? drafts.comments.length : pendingCount(key))}
-          onOpen={onOpen}
-        />
-      ) : null}
       <div className="dv-body">
         {prefs.tree && diff ? (
           <div className="dv-side" ref={treePanel} style={{ width: prefs.treeWidth }}>
@@ -603,6 +625,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
                 key={file.path}
                 file={file}
                 layout={prefs.layout}
+                whitespace={prefs.whitespace}
                 open={open.has(file.path)}
                 viewed={isViewed(viewedFiles, file)}
                 threads={threadsByPath.get(file.path) ?? EMPTY_THREADS}
@@ -659,6 +682,16 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
           </aside>
         ) : null}
       </div>
+      {(stack.length > 1 || below.length > 0) && onOpen ? (
+        <StackStrip
+          line={stack}
+          below={below}
+          current={pr.key}
+          viewer={viewer}
+          pending={(key) => (key === pr.key ? drafts.comments.length : pendingCount(key))}
+          onOpen={onOpen}
+        />
+      ) : null}
     </div>,
     document.body,
   )
@@ -713,6 +746,13 @@ function ReviewPanel({
     <form
       className="dv-review"
       aria-label="Finish review"
+      // ⌘↵ sends from anywhere in the panel, and ⌘⇧↵ sends and opens the pull request stacked on this one.
+      onKeyDown={(key) => {
+        if (!(key.metaKey || key.ctrlKey) || key.key !== 'Enter') return
+        key.preventDefault()
+        const then = key.shiftKey ? key.currentTarget.querySelector<HTMLButtonElement>('button[data-next="true"]') : null
+        key.currentTarget.requestSubmit(then ?? undefined)
+      }}
       onSubmit={(submit) => {
         submit.preventDefault()
         if (problem || pending) return
@@ -742,10 +782,6 @@ function ReviewPanel({
               setEvent(picked)
               return
             }
-          }
-          if ((key.metaKey || key.ctrlKey) && key.key === 'Enter') {
-            key.preventDefault()
-            key.currentTarget.form?.requestSubmit()
           }
         }}
       />
@@ -780,7 +816,7 @@ function ReviewPanel({
       {error ? <p className="launch-error">{error}</p> : null}
       <div className="thread-actions">
         <button type="submit" className="primary" disabled={problem !== null || pending} title={problem ?? undefined}>
-          {pending ? 'Sending…' : `Submit ${own ? 'comments' : 'review'}`}
+          {pending ? 'Sending…' : 'Submit'}
         </button>
         {next ? (
           <button
@@ -788,13 +824,18 @@ function ReviewPanel({
             className="ghost"
             data-next="true"
             disabled={problem !== null || pending}
-            title={problem ?? `Then open #${next.number}, stacked on this one`}
+            title={problem ?? `Then view #${next.number}, stacked on this one (⌘⇧↵)`}
           >
-            Submit and open #{next.number}
+            Submit &amp; view next
           </button>
         ) : null}
         <span className="faint dv-hint">
           {placed.length === 0 ? 'No line comments' : `${placed.length} line comment${placed.length === 1 ? '' : 's'}`} · <kbd>⌘↵</kbd> sends
+          {next ? (
+            <>
+              , <kbd>⌘⇧↵</kbd> views next
+            </>
+          ) : null}
         </span>
       </div>
     </form>
