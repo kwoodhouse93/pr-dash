@@ -71,7 +71,7 @@ export function SettingsPage({
   onT3Origin = () => {},
   t3PairPrompt = true,
   initiatives,
-  prLinks = 'github',
+  prLinks = 'dash',
   onPrLinks = () => {},
   theme = DEFAULT_THEME,
   onTheme = () => {},
@@ -387,6 +387,9 @@ export function SettingsPage({
               <div className="panel-row setting">
                 <h3>Open pull requests in</h3>
                 <div className="segmented" role="group" aria-label="Default pull request links">
+                  <button type="button" aria-pressed={prLinks === 'dash'} onClick={() => onPrLinks('dash')}>
+                    PR Dash
+                  </button>
                   <button type="button" aria-pressed={prLinks === 'github'} onClick={() => onPrLinks('github')}>
                     GitHub
                   </button>

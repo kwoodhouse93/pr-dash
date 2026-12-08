@@ -8,7 +8,7 @@ import { blockRails, type Bucket, type StackBlock } from '../../shared/view.ts'
 import { firstToReview } from '../diff/stack-strip.tsx'
 import { Feedback, feedbackTarget, useViewer } from '../feedback.tsx'
 import { isLinearIdentifier, IssueControls } from '../issue-controls.tsx'
-import { usePrHref } from '../pr-links.tsx'
+import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { RepoIcon } from '../repo-mark.tsx'
 import { Agents } from './agents-cell.tsx'
 import { Conflict, lowestBehindKey, UpToDate } from './branch.tsx'
@@ -170,7 +170,6 @@ function DataRow({
   const { locked } = useStackLock()
   const mark = queueByKey.get(pr.key) ?? null
   const ci = shownLevel([pr], holds)
-  const prHref = usePrHref(pr.url)
   const motion = useContext(MotionContext)
   return (
     <tr
@@ -194,9 +193,7 @@ function DataRow({
               Fork
             </span>
           ) : null}
-          <a href={prHref} target="_blank" rel="noreferrer" title={pr.title}>
-            {pr.title}
-          </a>
+          <TitleLink url={pr.url} title={pr.title} onOpen={() => onOpenDiff(pr.key)} />
         </div>
         <Subline menuScope={pr.id} issues={hideIssue ? [] : pr.linearIssues} />
       </td>
@@ -268,7 +265,6 @@ function SummaryRow({
   const { mode, prByKey, showRepo, queueByKey, onToggle, onOpenDiff } = useTable()
   const holds = useHolds()
   const summary = block.summary
-  const summaryHref = usePrHref(summary.url)
   const ci = shownLevel(visible, holds)
   const issues = hideIssue ? [] : sharedIssues(visible)
   const top = prByKey.get(summary.topKey) ?? null
@@ -286,6 +282,13 @@ function SummaryRow({
   const readyCount = segments.filter((segment) => segment.state === 'ready').length
   const allDraft = summary.draftCount === visible.length
   const motion = useContext(MotionContext)
+  const openStack = () => {
+    const start = firstToReview(
+      segments.map((segment) => segment.pr),
+      viewer,
+    )
+    if (start) onOpenDiff(start.key)
+  }
   return (
     <tr
       className={`stack ${ci === 'red' ? 'fail' : ''}${allDraft ? ' draft' : ''}${mark ? ' held' : ''}${locked ? ' pending' : ''}${spineClass(spine, tone)}${motionClass(
@@ -314,9 +317,7 @@ function SummaryRow({
           >
             <SegmentRun nodes={forest} />
           </span>
-          <a href={summaryHref} target="_blank" rel="noreferrer" title={summary.title}>
-            {summary.title}
-          </a>
+          <TitleLink url={summary.url} title={summary.title} onOpen={openStack} />
           {branches > 1 ? <span className="pill">{branches} branches</span> : null}
           {summary.partial ? <span className="pill">partial</span> : null}
         </div>
@@ -332,18 +333,7 @@ function SummaryRow({
           <RepoIcon repo={summary.repo} label />
         </td>
       ) : null}
-      <Size
-        additions={summary.additions}
-        deletions={summary.deletions}
-        files={summary.changedFiles}
-        onOpen={() => {
-          const start = firstToReview(
-            segments.map((segment) => segment.pr),
-            viewer,
-          )
-          if (start) onOpenDiff(start.key)
-        }}
-      />
+      <Size additions={summary.additions} deletions={summary.deletions} files={summary.changedFiles} onOpen={openStack} />
       <Age id={`age:${block.id}`} readyAt={summary.readyAt} createdAt={summary.createdAt} />
       <When iso={summary.updatedAt} />
       <td>
@@ -486,5 +476,25 @@ function Subline({ menuScope, issues }: { menuScope: string; issues: LinearIssue
         </span>
       ))}
     </div>
+  )
+}
+
+/** A pull request's title. Set to open here, a plain click opens the review page; a new-tab click still opens GitHub. */
+function TitleLink({ url, title, onOpen }: { url: string; title: string; onOpen: () => void }) {
+  const host = usePrLinkHost()
+  return (
+    <a
+      href={prHref(url, host)}
+      target="_blank"
+      rel="noreferrer"
+      title={title}
+      onClick={(event) => {
+        if (host !== 'dash' || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        onOpen()
+      }}
+    >
+      {title}
+    </a>
   )
 }

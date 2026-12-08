@@ -1,8 +1,11 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { graphitePrUrl } from './format.ts'
 
-/** Where title, queue, and feedback links open. The Open column stays both hosts. */
-export type PrLinkHost = 'github' | 'graphite'
+/**
+ * Where title, queue, and feedback links open. The Open column stays both hosts.
+ * `dash` opens a table title on the review page here; links with nowhere here to go open on GitHub.
+ */
+export type PrLinkHost = 'dash' | 'github' | 'graphite'
 
 /**
  * Graphite's own permalink, taken from the app client.
@@ -15,7 +18,7 @@ export type GraphiteAnchor = { kind: 'thread' | 'comment' | 'discussion' | 'revi
 const GITHUB_PULL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:[/?#]|$)/
 const GITHUB_COMMENT_HASH = /^(?:discussion_r\d+|issuecomment-\d+|pullrequestreview-\d+|r\d+)$/
 
-const PrLinksContext = createContext<PrLinkHost>('github')
+const PrLinksContext = createContext<PrLinkHost>('dash')
 
 export function PrLinksProvider({ host, children }: { host: PrLinkHost; children: ReactNode }) {
   return <PrLinksContext.Provider value={host}>{children}</PrLinksContext.Provider>

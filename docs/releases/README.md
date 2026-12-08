@@ -2,6 +2,14 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 8 December 2026
+
+### Open pull requests in PR Dash
+
+Settings > Workspace > Open pull requests in has a third choice, PR Dash, and it is the default for new browsers. Clicking a pull request's title in the list opens its changes on the review page; on a stack, it opens the first one waiting for your review. ⌘-click still opens it on GitHub in a new tab, and the GitHub and Graphite buttons in the Open column are unchanged. Links that have no review page to go to, such as those in the merge queue and feedback, open on GitHub.
+
+![Open pull requests in, with PR Dash chosen](media/2026-12-08/open-prs-in-dash.png)
+
 ## 7 December 2026
 
 ### Markdown styled as you type
