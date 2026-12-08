@@ -633,7 +633,7 @@ function CodeCells({
           {SIGN[line.kind]}
         </span>
       </td>
-      <CodeCell kind={line.kind} text={line.text} tokens={tokens} span={span} picked={picked} onPointerEnter={over} />
+      <CodeCell kind={line.kind} text={line.text} tokens={tokens} span={span} picked={picked} line={index} onPointerEnter={over} />
     </>
   )
 }
@@ -645,6 +645,7 @@ function CodeCell({
   tokens,
   span,
   picked,
+  line,
   onPointerEnter,
 }: {
   kind: 'add' | 'del' | 'ctx'
@@ -652,11 +653,14 @@ function CodeCell({
   tokens: Token[]
   span: [number, number] | null
   picked: boolean
+  /** The line's place in the diff, which find looks it up by. Unchanged lines opened from the file have none. */
+  line?: number
   onPointerEnter?: () => void
 }) {
   const indent = indentOf(text)
   return (
     <td
+      data-line={line}
       onPointerEnter={onPointerEnter}
       className={`dv-code dv-${kind}${picked ? ' picked' : ''}`}
       style={indent ? { paddingLeft: `calc(${indent}ch + 12px)`, textIndent: `-${indent}ch` } : undefined}
@@ -710,7 +714,7 @@ function NoteStack({ file, lines, notes, composer }: { file: DiffFile; lines: Di
         />
       ))}
       {notes.drafts.map((draft) => (
-        <article key={draft.id} className="thread-card dv-draft">
+        <article key={draft.id} className="thread-card dv-draft" data-draft={draft.id}>
           <div className="thread-file">
             <span className="pill">Pending</span>
             <span className="faint">{anchorLabel(draft)}</span>

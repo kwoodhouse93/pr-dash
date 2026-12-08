@@ -1088,7 +1088,7 @@ function hunkKind(line: string): string {
 const HTML_TAG =
   /<\/?(?:sub|sup|div|span|br|p|img|a|b|i|em|strong|ul|ol|li|table|thead|tbody|tr|td|th|h[1-6]|code|pre|blockquote|hr|kbd|mark|small|center)(?:\s[^>\n]*)?>/gi
 
-function displayBody(body: string): string {
+export function displayBody(body: string): string {
   return body
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(HTML_TAG, '')

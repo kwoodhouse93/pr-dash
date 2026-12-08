@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 8 December 2026
 
+### Find on the review page
+
+⌘F on the review page opens a find box in its header, in the browser and the desktop app. It searches the code, the file paths and the comments under the lines, including files that are folded or not yet opened, and opens the file a match is in. Enter and ⇧Enter, or ⌘G and ⇧⌘G, move between matches, Aa matches case, and Esc closes it.
+
+![The review page with matches for "card" highlighted](media/2026-12-08/find-in-review.png)
+
 ### Open pull requests in PR Dash
 
 Settings > Workspace > Open pull requests in has a third choice, PR Dash, and it is the default for new browsers. Clicking a pull request's title in the list opens its changes on the review page; on a stack, it opens the first one waiting for your review. ⌘-click still opens it on GitHub in a new tab, and the GitHub and Graphite buttons in the Open column are unchanged.
