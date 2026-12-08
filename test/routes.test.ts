@@ -66,7 +66,7 @@ describe('api routes', () => {
   })
 
   it('turns a refusal thrown from below into its status', async () => {
-    expect(await call('GET', '/api/feedback?key=gone')).toEqual({ status: 404, body: { error: PULL_GONE } })
+    expect(await call('GET', '/api/feedback?key=gone')).toMatchObject({ status: 400, body: { error: expect.stringMatching(/owner\/repo#123/) } })
     expect(await call('POST', '/api/merge-queue', { key: 'gone' })).toMatchObject({ status: 409, body: { error: PULL_GONE } })
     expect(await call('POST', '/api/merge-queue/none/cancel')).toMatchObject({ status: 404 })
     await call('POST', '/api/initiatives', { name: 'Billing' })

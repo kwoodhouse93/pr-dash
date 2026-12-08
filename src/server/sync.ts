@@ -16,6 +16,7 @@ import { fetchPullOutcomes, fetchPullState, type PullOutcome } from './github-pu
 import {
   fetchAuthoredPullRequests,
   fetchOnePull,
+  fetchPullByNumber,
   fetchRepoRules,
   fetchReviewPullRequests,
   fetchThreadDetails,
@@ -182,6 +183,35 @@ export function refreshPull(db: DashboardDb, key: string): Promise<Snapshot> {
     summary: () => '',
     work: (signal) => withRequestSignal(signal, () => readOne(db, key, signal)),
   })
+}
+
+/**
+ * Any pull request the token can read, mapped as the lists map theirs but not stored, so the review page can open one
+ * that is on neither list. A pull request on a list is returned as it is there.
+ */
+export async function readAnyPull(db: DashboardDb, repo: string, number: number): Promise<{ pull: PullRequest; state: 'open' | 'closed' | 'merged' }> {
+  const snap = db.snapshot()
+  const listed = [...snap.pullRequests, ...snap.reviewPullRequests].find((pr) => pr.repo === repo && pr.number === number)
+  if (listed) return { pull: listed, state: 'open' }
+  assertGraphql()
+  const token = loadGithubToken()
+  const [viewerState, loaded] = await Promise.all([viewerFor(token), fetchPullByNumber(token, repo, number)])
+  if (!loaded) throw pullGone()
+  const rule = (await rulesFor(db, token, [repo], false, () => {})).get(repo)
+  const pull = mapPullRequest(loaded.pull, {
+    viewer: viewerState.login || snap.viewer || '',
+    teams: viewerState.teams,
+    requiredNames: rule?.checks ?? [],
+    requiredApprovals: rule?.requiredApprovals ?? 0,
+    dismissStale: rule?.dismissStale ?? false,
+    pathReviews: rule?.pathReviews,
+    committedAt: loaded.committedAt,
+    checks: loaded.checks,
+    suites: loaded.suites,
+    behindBy: loaded.behindBy,
+    local: db.localResolutions(),
+  })
+  return { pull: loaded.cursor ? { ...pull, checkCursor: loaded.cursor } : pull, state: loaded.state }
 }
 
 function joinWarning(left: string | null, right: string | null): string | null {

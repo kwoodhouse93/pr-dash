@@ -32,6 +32,16 @@ export function listedPull(db: DashboardDb, key: string | undefined): PullReques
   return pr
 }
 
+/** A pull request by its key, `owner/repo#123`, whether or not it is on a list. Reading it is left to GitHub and the token's scope. */
+export function pullRef(key: string | undefined): { key: string; repo: string; number: number } {
+  const match = /^(.+)#(\d+)$/.exec(key ?? '')
+  if (!match) throw new Refused('A pull request is required, as owner/repo#123.')
+  const number = Number(match[2])
+  if (!Number.isSafeInteger(number) || number < 1) throw new Refused('A pull request is required, as owner/repo#123.')
+  const repo = repoNamed(match[1])
+  return { key: `${repo}#${number}`, repo, number }
+}
+
 export function required(key: string | undefined): string {
   if (!key) throw new Refused('A pull request is required.')
   return key

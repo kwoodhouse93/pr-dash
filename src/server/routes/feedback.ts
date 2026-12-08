@@ -1,18 +1,25 @@
 import type { Context } from 'hono'
 import type { FeedbackDetail } from '../../shared/feedback.ts'
-import type { PullRequest } from '../../shared/types.ts'
 import type { DashboardDb } from '../db.ts'
 import { COMMENT_GONE, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
 import { fetchPullFeedback, payloadFor, replyToPullNote, replyToReviewThread, setReviewThreadResolved } from '../github-feedback.ts'
-import { listedPull, read, type Routes } from './http.ts'
+import { pullRef, read, type Routes } from './http.ts'
 
 /** Does the work, then answers with the pull request's threads as they now stand and stores their counts. */
-async function publish(c: Context, db: DashboardDb, key: string | undefined, load: (token: string, pr: PullRequest) => Promise<FeedbackDetail>) {
-  const pr = listedPull(db, key)
+async function publish(
+  c: Context,
+  db: DashboardDb,
+  key: string | undefined,
+  load: (token: string, pr: { key: string; repo: string; number: number }) => Promise<FeedbackDetail>,
+) {
+  const pr = pullRef(key)
   const detail = await load(loadGithubToken(), pr)
-  const payload = payloadFor(detail, db.snapshot().viewer ?? '', db.localResolutions())
-  db.patchFeedback(pr.key, { ...payload.counts, feedbackAt: pr.updatedAt })
+  const snap = db.snapshot()
+  const payload = payloadFor(detail, snap.viewer ?? '', db.localResolutions())
+  // Only a pull request on a list keeps counts; one opened from elsewhere is read fresh each time.
+  const listed = [...snap.pullRequests, ...snap.reviewPullRequests].find((item) => item.key === pr.key)
+  if (listed) db.patchFeedback(pr.key, { ...payload.counts, feedbackAt: listed.updatedAt })
   return c.json(payload)
 }
 
