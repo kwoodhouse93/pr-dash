@@ -202,7 +202,7 @@ export type AgentSessionStatus = 'creating' | 'running' | 'waiting' | 'finished'
 export type AgentKind = 'conflict' | 'ci' | 'prompt' | 'thread' | 'threads' | 'stack-threads' | 'tour'
 
 /** Where an agent runs. Each has a provider on the server. */
-export type AgentProviderId = 'cursor' | 't3'
+export type AgentProviderId = 'cursor' | 't3' | 'orca'
 
 export type AgentSession = {
   provider: AgentProviderId

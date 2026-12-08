@@ -12,6 +12,16 @@ The review page has a Tour tab (T). Make a tour there and an agent reads the pul
 
 ## 8 December 2026
 
+### Agents in Orca
+
+Orca is now a third place to run agents, next to Cursor and T3 Code. Choose it under Settings > Agents, for every repository or for one. Each agent gets its own Orca worktree, made from the pull request's branch and linked to it, and runs Orca's default agent there. The repository has to be a project in Orca.
+
+![Orca in Settings > Agents, chosen for one repository](media/2026-12-08/orca-settings.png)
+
+The Agents list follows an Orca run as it works and shows its last reply. Open in Orca shows the run's worktree in the Orca app.
+
+![A finished Orca run with Open in Orca](media/2026-12-08/orca-agent.png)
+
 ### Find on the review page
 
 ⌘F on the review page opens a find box in its header, in the browser and the desktop app. It searches the code, the file paths and the comments under the lines, including files that are folded or not yet opened, and opens the file a match is in. Enter and ⇧Enter, or ⌘G and ⇧⌘G, move between matches, Aa matches case, and Esc closes it.

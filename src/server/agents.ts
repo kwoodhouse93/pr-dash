@@ -6,6 +6,7 @@ import { agentTask } from './agent-tasks.ts'
 import { cursorProvider } from './cursor.ts'
 import type { DashboardDb } from './db.ts'
 import { Refused } from './errors.ts'
+import { orcaProvider } from './orca.ts'
 import { t3Origin } from './t3-home.ts'
 import { t3ConnectedUntil } from './t3-mcp.ts'
 import { checkoutProblem, shortFolder, t3Environments, t3Provider, t3ProjectsByRepo, t3RemoteProjects, type T3Project } from './t3.ts'
@@ -13,6 +14,7 @@ import { checkoutProblem, shortFolder, t3Environments, t3Provider, t3ProjectsByR
 export const agentProviders: Record<AgentProviderId, AgentProvider> = {
   cursor: cursorProvider,
   t3: t3Provider,
+  orca: orcaProvider,
 }
 
 /** The chosen provider could not be used. `fallback` is another that is ready now. */

@@ -96,6 +96,7 @@ export const api = {
   pairT3Remote: (environmentId: string, ssh: string) => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', { environmentId, ssh }),
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),
   disconnectT3: () => post<Snapshot>('/api/agents/t3/disconnect', {}),
+  openInOrca: (agentId: string) => post<{ opened: boolean }>('/api/agents/orca/open', { agentId }),
   setDefaultAgent: (defaultProvider: AgentProviderId) => post<Snapshot>('/api/agents', { defaultProvider }),
   setDefaultEnvironment: (defaultEnvironmentId: string | null) => post<Snapshot>('/api/agents', { defaultEnvironmentId }),
   setRepoAgent: (repo: string, agent: { provider: AgentProviderId | null; checkout: string | null; environmentId?: string | null }) =>

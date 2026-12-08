@@ -5,6 +5,7 @@ import { agentChecks, launchAgent, wholeStackOf } from '../agents.ts'
 import { messageOf, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
 import { fetchPullFeedback } from '../github-feedback.ts'
+import { openOrcaWorktree } from '../orca.ts'
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes } from './http.ts'
@@ -78,6 +79,16 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
     } catch (caught) {
       return c.html(connectedPage('PR Dash could not connect to T3 Code', messageOf(caught)), 400)
     }
+  })
+
+  app.post('/api/agents/orca/open', async (c) => {
+    // This shows the worktree in the Orca app on the server's machine, so it is only offered when that is this one.
+    if (!loopbackOnly) throw new Refused('Opening in Orca is only offered when the dashboard runs on this machine.', 403)
+    const { agentId } = await read<{ agentId: unknown }>(c)
+    const known = db.agentSessions().some(({ session }) => session.provider === 'orca' && session.agentId === agentId)
+    if (typeof agentId !== 'string' || !known) throw new Refused('That is not an Orca agent of yours.', 404)
+    await openOrcaWorktree(agentId)
+    return c.json({ opened: true })
   })
 
   app.post('/api/agents/repo', async (c) => {

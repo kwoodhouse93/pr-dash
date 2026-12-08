@@ -434,6 +434,18 @@ function minePulls(): PullRequest[] {
             },
             47,
           ),
+          session(
+            {
+              provider: 'orca',
+              agentId: 'repo-infra::/Users/ada/orca/workspaces/infra/pr-77-ci',
+              kind: 'ci',
+              status: 'finished',
+              result: 'The image build failed on a stale lockfile. Regenerated it on Node 22 and pushed one commit.',
+              branch: null,
+              url: null,
+            },
+            20,
+          ),
         ],
       },
     }),
@@ -611,7 +623,7 @@ export function snapshot(): Snapshot {
     approvalChecks,
     agents: {
       defaultProvider: 't3',
-      repos: { [`${ORG}/infra`]: 'cursor' },
+      repos: { [`${ORG}/infra`]: 'cursor', [`${ORG}/billing`]: 'orca' },
       checkouts: {},
       environments: { [`${ORG}/api`]: 'env-studio' },
       defaultEnvironmentId: null,
@@ -661,6 +673,7 @@ export function agentChecks(snap: Snapshot): AgentChecks {
     providers: [
       { id: 't3', health: { state: 'ready', detail: null } },
       { id: 'cursor', health: { state: 'ready', detail: null } },
+      { id: 'orca', health: { state: 'ready', detail: 'Orca 1.4.282' } },
     ],
     t3: {
       connectedUntil: new Date(started + 24 * 20 * HOUR).toISOString(),

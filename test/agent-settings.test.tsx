@@ -50,6 +50,7 @@ function checks(patch: Partial<AgentChecks> = {}): AgentChecks {
     providers: [
       { id: 'cursor', health: { state: 'unconfigured', detail: 'Set CURSOR_API_KEY on the server to start Cursor agents.' } },
       { id: 't3', health: { state: 'ready', detail: 't3 v0.1.10' } },
+      { id: 'orca', health: { state: 'unreachable', detail: 'Orca is not running on this machine. Start it, then try again.' } },
     ],
     t3: { connectedUntil: null, environments: [], environmentsProblem: null },
     repos: {
@@ -122,6 +123,7 @@ describe('agent settings and launch', () => {
     expect(health).toEqual([
       ['unconfigured', 'CursorNot set up'],
       ['ready', 'T3 Codet3 v0.1.10Ready'],
+      ['unreachable', 'OrcaNot answering'],
     ])
     expect(document.querySelector('.agent-provider p')?.textContent).toBe('Set CURSOR_API_KEY on the server to start Cursor agents.')
     const rows = [...document.querySelectorAll('.agent-repo')]
@@ -154,8 +156,8 @@ describe('agent settings and launch', () => {
     )
     await render(<Panel />)
     const lines = () => ['.agent-provider', '.agent-repo', '.agent-pairing'].map((line) => document.querySelectorAll(line).length)
-    expect(lines()).toEqual([2, 3, 1])
-    expect([...document.querySelectorAll('.agent-health-state')].map((state) => state.textContent)).toEqual(['Checking…', 'Checking…'])
+    expect(lines()).toEqual([3, 3, 1])
+    expect([...document.querySelectorAll('.agent-health-state')].map((state) => state.textContent)).toEqual(['Checking…', 'Checking…', 'Checking…'])
     // What was chosen is known already, so it shows and can be changed while the answer is on its way.
     expect([...document.querySelectorAll<HTMLSelectElement>('.agent-repo select')].map((select) => [select.value, select.disabled])).toEqual([
       ['', false],
@@ -168,7 +170,7 @@ describe('agent settings and launch', () => {
     expect(rows[2]?.querySelector('.agent-folder')?.getAttribute('aria-busy')).toBe('true')
     expect(document.querySelector('.agent-problem')).toBeNull()
     await act(async () => answer(checks()))
-    expect(lines()).toEqual([2, 3, 1])
+    expect(lines()).toEqual([3, 3, 1])
     expect(rows[2]?.querySelector('.agent-folder')?.textContent).toBe('~/code/api')
   })
 

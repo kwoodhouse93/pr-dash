@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { agentKindLabel, agentWork, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
+import { agentKindLabel, agentWork, isStartingSession, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
 import type { AgentSession, PullRequest } from '../shared/types.ts'
 import { useSessionLinks } from './agent-launch.tsx'
+import { api } from './api.ts'
 import { formatExact, formatWhen } from './format.ts'
 import { Markdown } from './markdown.tsx'
 import { PrLink } from './pr-links.tsx'
@@ -266,6 +267,14 @@ export function AgentsPage({ items }: { items: AgentItem[] }) {
   )
 }
 
+async function openInOrca(agentId: string) {
+  try {
+    await api.openInOrca(agentId)
+  } catch (caught) {
+    toastError(caught instanceof Error ? caught.message : 'Could not open it in Orca', { heading: 'Could not open Orca' })
+  }
+}
+
 async function copyReply(text: string) {
   try {
     await navigator.clipboard.writeText(text)
@@ -352,6 +361,11 @@ export function SessionLinks({ session }: { session: AgentSession }) {
         <a className="external" href={links.webUrl} target="_blank" rel="noreferrer">
           {links.appUrl ? 'Open here' : `Open in ${name}`}
         </a>
+      ) : null}
+      {session.provider === 'orca' && !isStartingSession(session) ? (
+        <button type="button" onClick={() => void openInOrca(session.agentId)}>
+          Open in Orca
+        </button>
       ) : null}
     </>
   )

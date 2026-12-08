@@ -4,6 +4,7 @@ import {
   agentWork,
   DEFAULT_ROUTING,
   forkAgentNote,
+  isAgentProvider,
   providerFor,
   providerLabel,
   sessionLinks,
@@ -182,7 +183,7 @@ export function useAgentLaunch(): AgentLaunch {
       // unasked: it can cost money and run somewhere else. The button is a click of its
       // own, so that provider's tab is allowed to open.
       const fallback = (caught as { body?: { fallback?: unknown } }).body?.fallback
-      const other = !override && (fallback === 'cursor' || fallback === 't3') ? fallback : null
+      const other = !override && isAgentProvider(fallback) ? fallback : null
       // Starting again is always offered, since a failure can be brief. Another provider is offered too when one is ready.
       toastError(message, {
         heading: `Could not start ${name}`,
