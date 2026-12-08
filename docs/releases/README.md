@@ -31,6 +31,7 @@ In the feedback drawer, a thread's file and line opens the review page scrolled 
 ### Also
 
 - The dashboard uses much less CPU. Reading the merge queue no longer slows down as merges pile up, an empty queue is checked less often, and the Christmas snow is cheaper to draw.
+- An open dashboard sitting idle now uses a fraction of the CPU it did, and its server about half the memory. Switching lists and filtering are quicker, and the ring around running checks and agents now pulses as it was meant to.
 
 ## 7 December 2026
 

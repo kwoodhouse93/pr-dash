@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -39,6 +40,11 @@ export type CachedRules = {
 
 export type DashboardDb = {
   snapshot(): Snapshot
+  /**
+   * The snapshot as JSON, with a tag that changes when the JSON does. It is built again only after a write to the
+   * database, or once a minute, since a little of it depends on the time. Pages read it every few seconds.
+   */
+  snapshotJson(): { body: string; etag: string }
   saveSnapshot(input: {
     viewer: string
     syncedAt: string
@@ -409,6 +415,18 @@ export function openDatabase(file = databasePath()): DashboardDb {
     }
   }
 
+  // Every write goes through this connection, so its running count of changed rows says whether the snapshot could differ.
+  const readChanges = db.prepare('SELECT total_changes() AS changes')
+  let built: { mark: string; body: string; etag: string } | null = null
+  function snapshotJson(): { body: string; etag: string } {
+    const mark = `${(readChanges.get() as { changes: number }).changes}:${Math.floor(Date.now() / 60_000)}`
+    if (built?.mark === mark) return built
+    const body = JSON.stringify(snapshot())
+    // A rebuild that comes out the same keeps its tag, so a page that has it is told nothing changed.
+    built = { mark, body, etag: `"${createHash('sha1').update(body).digest('base64url')}"` }
+    return built
+  }
+
   function watchedRepos(): string[] {
     return (db.prepare('SELECT repo FROM watched_repos ORDER BY repo').all() as { repo: string }[]).map((row) => row.repo)
   }
@@ -459,6 +477,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
 
   return {
     snapshot,
+    snapshotJson,
     saveSnapshot(input) {
       const strip = stripStored
       const links = linearLinks()

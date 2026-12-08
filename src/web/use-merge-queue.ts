@@ -13,6 +13,15 @@ export function useMergeQueue(onFinished: () => void) {
   const finished = useRef(onFinished)
   finished.current = onFinished
   const busy = useRef(false)
+  // A read that says what the last one said leaves the page alone, so an idle queue does not redraw it every few seconds.
+  const shown = useRef('')
+  const adopt = useCallback((next: QueueSnapshot) => {
+    busy.current = next.entries.length > 0
+    const text = JSON.stringify(next)
+    if (text === shown.current) return
+    shown.current = text
+    setQueue(next)
+  }, [])
 
   useEffect(() => {
     let cancel = false
@@ -27,8 +36,7 @@ export function useMergeQueue(onFinished: () => void) {
           const done = new Set(next.history.filter((entry) => entry.status === 'done' || entry.status === 'cancelled').map((entry) => entry.id))
           const landed = [...seenQueue.current].some((id) => done.has(id))
           seenQueue.current = new Set(next.entries.map((entry) => entry.id))
-          busy.current = next.entries.length > 0
-          setQueue(next)
+          adopt(next)
           if (landed) finished.current()
         })
         .catch(() => undefined)
@@ -40,9 +48,5 @@ export function useMergeQueue(onFinished: () => void) {
     }
   }, [])
   // A queue the page has just changed is read at the busy pace from then on.
-  const show = useCallback((next: QueueSnapshot) => {
-    busy.current = next.entries.length > 0
-    setQueue(next)
-  }, [])
-  return [queue, show] as const
+  return [queue, adopt] as const
 }

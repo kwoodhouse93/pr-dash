@@ -6,6 +6,18 @@ export function formatCount(value: number): string {
   return `${text}k`
 }
 
+// Building a formatter is slow, and the tables format a few dates on every row, so each one is made once.
+const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+const shortDateYear = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const clockTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+const exactTime = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const wholeNumber = new Intl.NumberFormat('en-GB')
+
+/** 1,234 */
+export function formatNumber(value: number): string {
+  return wholeNumber.format(value)
+}
+
 export function formatWhen(iso: string, now = Date.now()): string {
   const time = Date.parse(iso)
   if (Number.isNaN(time)) return ''
@@ -19,7 +31,7 @@ export function formatWhen(iso: string, now = Date.now()): string {
   if (delta >= 0 && delta < 7 * day) return `${Math.floor(delta / day)}d`
   const date = new Date(time)
   const sameYear = date.getFullYear() === new Date(now).getFullYear()
-  return date.toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+  return (sameYear ? shortDate : shortDateYear).format(date)
 }
 
 /** `formatWhen` as a phrase: "2h ago", "just now", or the date once it is over a week old. */
@@ -32,19 +44,13 @@ export function formatAgo(iso: string, now = Date.now()): string {
 export function formatTime(iso: string): string {
   const time = Date.parse(iso)
   if (Number.isNaN(time)) return iso
-  return new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return clockTime.format(time)
 }
 
 export function formatExact(iso: string): string {
   const time = Date.parse(iso)
   if (Number.isNaN(time)) return iso
-  return new Date(time).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return exactTime.format(time)
 }
 
 /** Graphite PR page for a `owner/repo` key and pull request number. */

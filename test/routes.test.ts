@@ -38,6 +38,22 @@ describe('api routes', () => {
     expect(body).toMatchObject({ pullRequests: [], reviewPullRequests: [] })
   })
 
+  it('answers a read of an unchanged snapshot with nothing, and a changed one in full', async () => {
+    const headers = { host: '127.0.0.1:4317' }
+    const first = await app.request('/api/snapshot', { headers })
+    const etag = first.headers.get('etag')!
+    expect(etag).toMatch(/^".+"$/)
+    const same = await app.request('/api/snapshot', { headers: { ...headers, 'if-none-match': etag } })
+    expect(same.status).toBe(304)
+    expect(await same.text()).toBe('')
+
+    await call('POST', '/api/initiatives', { name: 'Billing' })
+    const changed = await app.request('/api/snapshot', { headers: { ...headers, 'if-none-match': etag } })
+    expect(changed.status).toBe(200)
+    expect(changed.headers.get('etag')).not.toBe(etag)
+    expect(((await changed.json()) as { initiatives: { name: string }[] }).initiatives).toMatchObject([{ name: 'Billing' }])
+  })
+
   it("takes T3 Code's answer to a sign-in from T3 Code's own page, and turns down one it did not start", async () => {
     // The browser arrives from T3 Code's page, which the API itself refuses as another site.
     const headers = { host: '127.0.0.1:4317', 'sec-fetch-site': 'cross-site' }
