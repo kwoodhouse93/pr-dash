@@ -789,6 +789,9 @@ export function DiffView({
               Unified
             </button>
           </div>
+          <a className="dv-icon-btn" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open on GitHub" title="Open on GitHub">
+            <Icon name="github" />
+          </a>
           <button
             type="button"
             className="dv-icon-btn"

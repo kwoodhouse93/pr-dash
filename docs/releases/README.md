@@ -36,6 +36,12 @@ The review page now opens from every pull request link, not only the list: the m
 
 ![The review page for a merged pull request, opened from the merge queue's history](media/2026-12-08/review-merged.png)
 
+### GitHub link on the review page
+
+The GitHub button at the top of the review page opens the pull request on GitHub in a new tab. It goes to GitHub even when links are set to open in Graphite, and the title still follows that setting.
+
+![The top of the review page, with the GitHub button beside the description and comments buttons](media/2026-12-08/review-github-link.png)
+
 ### Threads open where they are
 
 In the feedback drawer, a thread's file and line opens the review page scrolled to that thread in the diff, and Show in review on a comment opens the review page's comments with that comment showing. A thread on lines the diff no longer has, such as an outdated one, is shown in the comments instead. ⌘-click still opens them on GitHub.
