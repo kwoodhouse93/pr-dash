@@ -35,13 +35,13 @@ describe('database steps', () => {
     openDatabase(file)
     const db = new DatabaseSync(file)
     const after = version(db)
-    // The shape a database had before repositories kept their review bot settings.
-    db.exec(`DROP TABLE repo_bot_settings; PRAGMA user_version = ${after - 1}`)
+    // The shape a database had before the merge queue's log lines were indexed by entry.
+    db.exec(`DROP INDEX merge_logs_entry; PRAGMA user_version = ${after - 1}`)
     db.close()
-    expect(openDatabase(file).snapshot().botSettings).toEqual({})
+    openDatabase(file)
     const reopened = new DatabaseSync(file)
     expect(version(reopened)).toBe(after)
-    expect(columns(reopened, 'repo_bot_settings')).toEqual(['repo', 'bot', 'enabled'])
+    expect(reopened.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'merge_logs'`).all()).toEqual([{ name: 'merge_logs_entry' }])
   })
 
   it('brings a database from before the steps were counted up to date', () => {

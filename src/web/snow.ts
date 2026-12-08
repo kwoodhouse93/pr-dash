@@ -17,6 +17,8 @@ const COLUMN = 3
 /** How high snow builds on a button, and along the bottom of the window. */
 const PILE_MOST = 5
 const GROUND_MOST = 9
+/** The snow is drawn at most this often. The canvas covers the whole window, so each frame is costly to show. */
+const FRAME_MS = 1000 / 30
 
 type Flake = { x: number; y: number; r: number; fall: number; sway: number; alpha: number }
 type Bit = { x: number; y: number; vx: number; vy: number; r: number }
@@ -37,6 +39,8 @@ let pointer = { x: -1e4, y: -1e4 }
 const piles = new WeakMap<Element, Float32Array>()
 /** Which columns of each button's top are in sight, and when that was last looked at. */
 const sight = new WeakMap<Element, { at: number; open: Uint8Array }>()
+/** How round each button's top corners are, read once. */
+const radii = new WeakMap<Element, number>()
 /** How often, in milliseconds, what covers the buttons is looked at again, and how far apart along the top. */
 const SIGHT_MS = 150
 const SIGHT_STEP = 4
@@ -82,14 +86,13 @@ function mount() {
   document.addEventListener('visibilitychange', wake)
 }
 
+/** The canvas has one pixel for each CSS pixel, even on a sharper screen. Soft snow looks no different, and a quarter of the pixels is far cheaper to show. */
 function resize() {
   if (!canvas || !ctx) return
-  const scale = window.devicePixelRatio || 1
   width = window.innerWidth
   height = window.innerHeight
-  canvas.width = width * scale
-  canvas.height = height * scale
-  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  canvas.width = width
+  canvas.height = height
   const columns = Math.ceil(width / COLUMN)
   ground = Array.from({ length: columns }, (_, index) => ground[index] ?? 0)
 }
@@ -147,7 +150,11 @@ function visiblePerches(now: number): Perch[] {
     }
     const open = inSight(element, box, columns, now)
     if (!open.some(Boolean)) continue
-    const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0
+    let radius = radii.get(element)
+    if (radius === undefined) {
+      radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0
+      radii.set(element, radius)
+    }
     shown.push({ element, left: box.left, top: box.top, right: box.right, radius, pile, open })
   }
   return shown
@@ -264,8 +271,10 @@ function knockOff(element: Element) {
 function tick(now: number) {
   if (!ctx || !canvas) return
   frame = requestAnimationFrame(tick)
+  // A little early still counts, so a 60 Hz display draws every other frame rather than every third.
+  if (last && now - last < FRAME_MS - 4) return
   // Paced by the clock, so it falls at the same speed on any display.
-  const step = last ? Math.min(3, (now - last) / 16.7) : 1
+  const step = last ? Math.min(6, (now - last) / 16.7) : 1
   last = now
   const shown = visiblePerches(now)
   ctx.clearRect(0, 0, width, height)
@@ -281,7 +290,7 @@ function tick(now: number) {
     const dy = f.y - pointer.y
     const distance = Math.hypot(dx, dy)
     if (distance < 60) {
-      const push = (1 - distance / 60) * 2.2
+      const push = (1 - distance / 60) * 2.2 * step
       f.x += (dx / (distance + 1)) * push
       f.y += (dy / (distance + 1)) * push * 0.4
     }
@@ -312,11 +321,10 @@ function tick(now: number) {
   }
   ctx.globalAlpha = 1
 
-  ctx.shadowColor = colors.shade
-  ctx.shadowBlur = 3
+  // Each pile is drawn twice, a pixel higher in the shade colour first, so its top edge shows on a light page.
+  // A blurred shadow looks much the same and costs far more to draw.
   for (const perch of shown) drawPile(perch)
   drawGround()
-  ctx.shadowBlur = 0
 
   for (let index = bits.length - 1; index >= 0; index--) {
     const bit = bits[index]!
@@ -343,9 +351,17 @@ function tick(now: number) {
 function drawPile(perch: Perch) {
   const { pile } = perch
   if (!pile.some((depth) => depth > 0.3)) return
+  ctx!.fillStyle = colors.shade
+  pileShape(perch, 1)
+  ctx!.fillStyle = colors.snow
+  pileShape(perch, 0)
+}
+
+function pileShape(perch: Perch, lift: number) {
+  const { pile } = perch
   const at = (index: number) => Math.min(perch.right, perch.left + index * COLUMN + COLUMN / 2)
   // Drawn a pixel into the button, so no gap shows between the snow and the edge it sits on.
-  const base = (x: number) => perch.top + cornerDrop(perch, x) + 1
+  const base = (x: number) => perch.top + cornerDrop(perch, x) + 1 - lift
   // Only where the button is in sight: snow on a covered part stays there, unseen, until it is uncovered.
   ctx!.save()
   ctx!.beginPath()
@@ -371,10 +387,17 @@ function drawPile(perch: Perch) {
 
 function drawGround() {
   if (!ground.some((depth) => depth > 0.3)) return
+  ctx!.fillStyle = colors.shade
+  groundShape(1)
+  ctx!.fillStyle = colors.snow
+  groundShape(0)
+}
+
+function groundShape(lift: number) {
   ctx!.beginPath()
   ctx!.moveTo(0, height)
   ground.forEach((depth, index) => {
-    ctx!.lineTo(index * COLUMN + COLUMN / 2, height - depth)
+    ctx!.lineTo(index * COLUMN + COLUMN / 2, height - depth - lift)
   })
   ctx!.lineTo(width, height)
   ctx!.closePath()

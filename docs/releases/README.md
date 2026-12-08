@@ -16,6 +16,10 @@ Descriptions and comments no longer show `<!-- comments -->`, such as the notes 
 
 ![A pull request description with its link in the accent colour](media/2026-12-08/description-links.png)
 
+### Also
+
+- The dashboard uses much less CPU. Reading the merge queue no longer slows down as merges pile up, an empty queue is checked less often, and the Christmas snow is cheaper to draw.
+
 ## 7 December 2026
 
 ### Markdown styled as you type

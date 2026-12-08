@@ -57,20 +57,24 @@ type StepRow = {
   detail: string | null
 }
 
+/** The finished entries the queue page lists, and the latest log lines each one shows. */
+const HISTORY_SHOWN = 40
+const LOGS_SHOWN = 200
+
 const OPEN = `status IN ('queued', 'active', 'failed') AND archived = 0`
 
 export type QueueStore = ReturnType<typeof attachQueue>
 
 export function attachQueue(db: DatabaseSync, hooks: { onMerged?: (prKey: string) => void } = {}) {
   const readEntries = db.prepare(
-    `SELECT id, position, kind, repo, trunk, title, status, error, created_at, updated_at, started_at, finished_at
+    `SELECT id, position, kind, repo, trunk, title, status, error, created_at, updated_at, started_at, finished_at, archived
      FROM merge_entries ORDER BY position ASC`,
   )
   const readSteps = db.prepare(
     `SELECT id, entry_id, position, pr_key, number, title, url, head_ref, head_oid, base_ref, base_oid, role, status, detail
      FROM merge_steps ORDER BY position ASC`,
   )
-  const readLogs = db.prepare(`SELECT id, entry_id, at, level, message FROM merge_logs ORDER BY id ASC`)
+  const readLogs = db.prepare(`SELECT id, at, level, message FROM merge_logs WHERE entry_id = ? ORDER BY id DESC LIMIT ${LOGS_SHOWN}`)
 
   function allSteps(): Map<string, MergeStep[]> {
     const map = new Map<string, MergeStep[]>()
@@ -97,10 +101,7 @@ export function attachQueue(db: DatabaseSync, hooks: { onMerged?: (prKey: string
   }
 
   function logsFor(entryId: string): MergeLog[] {
-    return (readLogs.all() as { id: number; entry_id: string; at: string; level: 'info' | 'error'; message: string }[])
-      .filter((row) => row.entry_id === entryId)
-      .slice(-200)
-      .map((row) => ({ id: row.id, at: row.at, level: row.level, message: row.message }))
+    return (readLogs.all(entryId) as MergeLog[]).reverse().map((row) => ({ id: row.id, at: row.at, level: row.level, message: row.message }))
   }
 
   function entryFrom(row: EntryRow, steps: Map<string, MergeStep[]>, withLogs: boolean): MergeEntry {
@@ -166,16 +167,15 @@ export function attachQueue(db: DatabaseSync, hooks: { onMerged?: (prKey: string
     snapshot(): QueueSnapshot {
       const steps = allSteps()
       const rows = readEntries.all() as (EntryRow & { archived: number })[]
-      const archived = db.prepare('SELECT id, archived FROM merge_entries').all() as { id: string; archived: number }[]
-      const archivedIds = new Set(archived.filter((row) => row.archived === 1).map((row) => row.id))
       const entries = rows
-        .filter((row) => !archivedIds.has(row.id) && (row.status === 'queued' || row.status === 'active' || row.status === 'failed'))
+        .filter((row) => row.archived === 0 && (row.status === 'queued' || row.status === 'active' || row.status === 'failed'))
         .map((row) => entryFrom(row, steps, true))
+      // Only the entries shown have their logs read.
       const history = rows
-        .filter((row) => archivedIds.has(row.id) || row.status === 'done' || row.status === 'cancelled')
+        .filter((row) => row.archived === 1 || row.status === 'done' || row.status === 'cancelled')
+        .sort((a, b) => (b.finished_at ?? b.updated_at).localeCompare(a.finished_at ?? a.updated_at))
+        .slice(0, HISTORY_SHOWN)
         .map((row) => entryFrom(row, steps, true))
-        .sort((a, b) => (b.finishedAt ?? b.updatedAt).localeCompare(a.finishedAt ?? a.updatedAt))
-        .slice(0, 40)
       return {
         entries,
         history,
