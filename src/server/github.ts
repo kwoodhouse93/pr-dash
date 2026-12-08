@@ -612,37 +612,54 @@ const ONE_QUERY = `
   }
 `
 
+// The check fields ask whether each check is required for the pull request by its node id, so that is looked up first.
+const PULL_ID_QUERY = `
+  query PullId($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) { id }
+    }
+  }
+`
+
 type OneCommit = CommitChecks | null
 
-type OneData = {
-  node:
-    | (GitHubPull & {
-        state?: 'OPEN' | 'CLOSED' | 'MERGED'
-        commits?: { nodes: Array<{ commit: OneCommit } | null> }
-      })
-    | null
+type OneNode = GitHubPull & {
+  state?: 'OPEN' | 'CLOSED' | 'MERGED'
+  commits?: { nodes: Array<{ commit: OneCommit } | null> }
 }
 
-export async function fetchOnePull(
-  token: string,
-  id: string,
-): Promise<{
+export type LoadedPull = {
   pull: GitHubPull
   open: boolean
+  state: 'open' | 'closed' | 'merged'
   committedAt: string | null
   checks: RawCheck[]
   suites: RawCheckSuite[]
   behindBy: number | null
   cursor: CheckCursor | null
-} | null> {
-  const data = await graphql<OneData>(token, ONE_QUERY, { id })
-  const node = data.node
-  if (!node) return null
+}
+
+export async function fetchOnePull(token: string, id: string): Promise<LoadedPull | null> {
+  const data = await graphql<{ node: OneNode | null }>(token, ONE_QUERY, { id })
+  return data.node ? loadedPull(token, data.node) : null
+}
+
+/** Any pull request the token can read, by its repository and number. */
+export async function fetchPullByNumber(token: string, repo: string, number: number): Promise<LoadedPull | null> {
+  const [owner, name] = repo.split('/')
+  const data = await graphql<{ repository: { pullRequest: { id: string } | null } | null }>(token, PULL_ID_QUERY, { owner, name, number })
+  const id = data.repository?.pullRequest?.id
+  return id ? fetchOnePull(token, id) : null
+}
+
+async function loadedPull(token: string, node: OneNode): Promise<LoadedPull> {
   const commit = readCommitChecks(node.commits?.nodes?.[0]?.commit)
   const behind = await fetchBehind(token, [{ id: node.id, number: node.number }])
+  const state = node.state === 'MERGED' ? 'merged' : node.state === 'CLOSED' ? 'closed' : 'open'
   return {
     pull: node,
-    open: node.state == null || node.state === 'OPEN',
+    open: state === 'open',
+    state,
     committedAt: commit.committedAt,
     checks: commit.checks,
     suites: commit.suites,

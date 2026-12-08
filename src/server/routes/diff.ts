@@ -2,7 +2,8 @@ import type { DraftComment, ReviewEvent, ReviewRequest } from '../../shared/diff
 import { Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
 import { fetchFileText, fetchPullDiff, fetchPullsBelow, submitReview } from '../github-diff.ts'
-import { listedPull, read, type Routes } from './http.ts'
+import { readAnyPull } from '../sync.ts'
+import { pullRef, read, type Routes } from './http.ts'
 
 const EVENTS: ReviewEvent[] = ['COMMENT', 'APPROVE', 'REQUEST_CHANGES']
 
@@ -21,13 +22,18 @@ function draftComments(raw: unknown): DraftComment[] {
 }
 
 export const diffRoutes: Routes = (app, db) => {
+  app.get('/api/pull', async (c) => {
+    const pr = pullRef(c.req.query('key'))
+    return c.json(await readAnyPull(db, pr.repo, pr.number))
+  })
+
   app.get('/api/diff', async (c) => {
-    const pr = listedPull(db, c.req.query('key'))
+    const pr = pullRef(c.req.query('key'))
     return c.json(await fetchPullDiff(loadGithubToken(), pr.repo, pr.number))
   })
 
   app.get('/api/diff/file', async (c) => {
-    const pr = listedPull(db, c.req.query('key'))
+    const pr = pullRef(c.req.query('key'))
     const path = c.req.query('path')
     const ref = c.req.query('ref')
     if (!path) throw new Refused('A file is required.')
@@ -36,13 +42,14 @@ export const diffRoutes: Routes = (app, db) => {
   })
 
   app.get('/api/stack/below', async (c) => {
-    const pr = listedPull(db, c.req.query('key'))
+    const ref = pullRef(c.req.query('key'))
+    const { pull: pr } = await readAnyPull(db, ref.repo, ref.number)
     return c.json({ below: await fetchPullsBelow(loadGithubToken(), pr.repo, pr.baseRef, pr.defaultBranch) })
   })
 
   app.post('/api/review', async (c) => {
     const body = await read<ReviewRequest>(c)
-    const pr = listedPull(db, body.key)
+    const pr = pullRef(body.key)
     if (!body.event || !EVENTS.includes(body.event)) throw new Refused('Choose Comment, Approve or Request changes.')
     if (typeof body.commitId !== 'string' || !/^[0-9a-f]{40}$/.test(body.commitId)) throw new Refused('The commit the review is for is missing.')
     await submitReview(loadGithubToken(), pr.repo, pr.number, {

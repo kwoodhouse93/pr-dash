@@ -152,4 +152,68 @@ describe('diff and review routes', () => {
     expect(status).toBe(400)
     expect(body.error).toBe('Can not approve your own pull request')
   })
+
+  it('reads the changes of a pull request on neither list', async () => {
+    answer = (url) => (url.includes('/files') ? Response.json([]) : Response.json({ head: { sha: SHA }, body: '' }))
+    const { status } = await call('GET', `/api/diff?key=${encodeURIComponent('globex/api#42')}`)
+    expect(status).toBe(200)
+    expect(sent.map((item) => item.url)).toContain('https://api.github.com/repos/globex/api/pulls/42')
+  })
+
+  it('refuses a key that does not name a pull request, before asking GitHub', async () => {
+    for (const bad of ['gone', 'globex/api#0', 'globex#4', '#4']) {
+      expect((await call('GET', `/api/diff?key=${encodeURIComponent(bad)}`)).status).toBe(400)
+    }
+    expect(sent).toEqual([])
+  })
+
+  it('returns a listed pull request as the list has it, without asking GitHub', async () => {
+    const { status, body } = await call('GET', `/api/pull?key=${encodeURIComponent(key)}`)
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ state: 'open', pull: { key, title: pullRequest(7).title } })
+    expect(sent).toEqual([])
+  })
+
+  it('reads a pull request on neither list from GitHub, with whether it merged', async () => {
+    answer = (url) => {
+      if (url.includes('/rulesets')) return Response.json([])
+      if (!url.endsWith('/graphql')) return Response.json({})
+      const query = String((sent.at(-1)?.body as { query?: string })?.query ?? '')
+      // GitHub refuses a query that uses a variable it does not declare.
+      const declared = query.slice(0, query.indexOf('{'))
+      for (const name of query.match(/\$\w+/g) ?? []) expect(declared).toContain(name)
+      if (query.includes('PullId')) return Response.json({ data: { repository: { pullRequest: { id: 'PR_42' } } } })
+      if (query.includes('query One(')) return Response.json({ data: { node: { ...githubPull(), state: 'MERGED', commits: { nodes: [] } } } })
+      if (query.includes('viewer')) return Response.json({ data: { viewer: { login: 'ada' } } })
+      return Response.json({ data: {} })
+    }
+    const { status, body } = await call('GET', `/api/pull?key=${encodeURIComponent('globex/api#42')}`)
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ state: 'merged', pull: { key: 'globex/api#42', number: 42, title: 'Elsewhere', repo: 'globex/api' } })
+  })
 })
+
+function githubPull() {
+  return {
+    id: 'PR_42',
+    number: 42,
+    title: 'Elsewhere',
+    url: 'https://github.com/globex/api/pull/42',
+    isDraft: false,
+    createdAt: '2026-10-01T00:00:00Z',
+    updatedAt: '2026-10-21T00:00:00Z',
+    additions: 1,
+    deletions: 0,
+    changedFiles: 1,
+    baseRefName: 'main',
+    headRefName: 'topic',
+    reviewDecision: null,
+    mergeStateStatus: null,
+    mergeable: null,
+    author: { login: 'grace' },
+    repository: { nameWithOwner: 'globex/api', name: 'api', squashMergeAllowed: true, defaultBranchRef: { name: 'main' } },
+    reviews: { nodes: [] },
+    reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] },
+    comments: { nodes: [] },
+  }
+}
