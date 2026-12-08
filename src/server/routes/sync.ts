@@ -3,7 +3,7 @@ import { pullGone, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
 import { markPullReadyForReview } from '../github-pull.ts'
 import { cancelQueuedSync, describeSync, enqueueSync, loadThreadFeedback, noteListFocus, refreshPull, refreshSnapshot } from '../sync.ts'
-import { read, required, type Routes } from './http.ts'
+import { read, required, tagged, type Routes } from './http.ts'
 
 function focusOf(value: unknown): ListName {
   return value === 'review' ? 'review' : 'mine'
@@ -14,10 +14,7 @@ export const syncRoutes: Routes = (app, db) => {
     const focus = c.req.query('focus')
     if (focus === 'mine' || focus === 'review') noteListFocus(focus)
     const { body, etag } = db.snapshotJson()
-    c.header('ETag', etag)
-    c.header('Cache-Control', 'no-cache')
-    if (c.req.header('if-none-match') === etag) return c.body(null, 304)
-    return c.body(body, 200, { 'Content-Type': 'application/json' })
+    return tagged(c, body, etag)
   })
 
   app.get('/api/activity', (c) => c.json(db.activity()))

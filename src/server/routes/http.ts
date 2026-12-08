@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import { parseRepoName } from '../../shared/repos.ts'
 import type { PullRequest } from '../../shared/types.ts'
@@ -14,6 +15,17 @@ export type Routes = (app: Hono, db: DashboardDb, options: RouteOptions) => void
 export async function read<T extends object>(c: Context): Promise<Partial<T>> {
   const body: unknown = await c.req.json().catch(() => null)
   return body && typeof body === 'object' ? (body as Partial<T>) : {}
+}
+
+/**
+ * A JSON answer for a page that reads it again and again. It is tagged with a hash of its body, so a reader that
+ * already has this one is told so and sent nothing.
+ */
+export function tagged(c: Context, body: string, etag = `"${createHash('sha1').update(body).digest('base64url')}"`) {
+  c.header('ETag', etag)
+  c.header('Cache-Control', 'no-cache')
+  if (c.req.header('if-none-match') === etag) return c.body(null, 304)
+  return c.body(body, 200, { 'Content-Type': 'application/json' })
 }
 
 export function repoNamed(raw: unknown): string {

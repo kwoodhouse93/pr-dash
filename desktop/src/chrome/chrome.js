@@ -14,6 +14,8 @@ const incoming = new Set()
 let landedKey = null
 let pillCaught = false
 
+window.decorClock.startDecorClock()
+
 $('back').onclick = () => send('back')
 $('forward').onclick = () => send('forward')
 $('reload').onclick = () => send('reload')

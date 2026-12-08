@@ -28,21 +28,23 @@ async function read<T>(response: Response): Promise<T> {
   return body as T
 }
 
-// The page reads the snapshot every few seconds, and it is large. The server tags each one, so one that has not
-// changed comes back empty and the last is used again.
-let lastSnapshot: { etag: string; snapshot: Snapshot } | null = null
+// The page reads the snapshot and the merge queue every few seconds, and both are large. The server tags each
+// answer, so one that has not changed comes back empty and the last is used again.
+const lastRead = new Map<string, { etag: string; body: unknown }>()
 
-async function readSnapshot(focus?: ListName): Promise<Snapshot> {
-  const known = lastSnapshot
-  const response = await fetch(focus ? `/api/snapshot?focus=${focus}` : '/api/snapshot', {
-    cache: 'no-store',
-    headers: known ? { 'If-None-Match': known.etag } : undefined,
-  })
-  if (response.status === 304 && known) return known.snapshot
-  const snapshot = await read<Snapshot>(response)
+async function readTagged<T>(name: string, path: string): Promise<T> {
+  const known = lastRead.get(name)
+  const response = await fetch(path, { cache: 'no-store', headers: known ? { 'If-None-Match': known.etag } : undefined })
+  if (response.status === 304 && known) return known.body as T
+  const body = await read<T>(response)
   const etag = response.headers.get('ETag')
-  lastSnapshot = etag ? { etag, snapshot } : null
-  return snapshot
+  if (etag) lastRead.set(name, { etag, body })
+  else lastRead.delete(name)
+  return body
+}
+
+function readSnapshot(focus?: ListName): Promise<Snapshot> {
+  return readTagged('snapshot', focus ? `/api/snapshot?focus=${focus}` : '/api/snapshot')
 }
 
 /** A refresh that was cancelled to make way for another. Nothing went wrong, so nothing is said. */
@@ -99,7 +101,7 @@ export const api = {
     post<Snapshot>('/api/agents/repo', { repo, ...agent }),
   rebase: (key: string) => post<Snapshot>('/api/rebase', { key }),
   activity: () => request<Activity>('/api/activity'),
-  mergeQueue: () => request<QueueSnapshot>('/api/merge-queue'),
+  mergeQueue: () => readTagged<QueueSnapshot>('mergeQueue', '/api/merge-queue'),
   enqueue: (key: string, scope: 'pr' | 'downstack' | 'unapproved') => post<QueueSnapshot>('/api/merge-queue', { key, scope }),
   cancelMerge: (id: string) => post<QueueSnapshot>(`/api/merge-queue/${id}/cancel`, {}),
   retryMerge: (id: string) => post<QueueSnapshot>(`/api/merge-queue/${id}/retry`, {}),

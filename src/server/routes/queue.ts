@@ -5,7 +5,7 @@ import { loadGithubToken } from '../github-client.ts'
 import { rerunWorkflows } from '../github-pull.ts'
 import { cancelEntry, enqueueDownstack, enqueuePull, moveEntry, retryEntry } from '../merge-worker.ts'
 import { rebasePull } from '../rebase.ts'
-import { read, required, type Routes } from './http.ts'
+import { read, required, tagged, type Routes } from './http.ts'
 
 function collectRuns(prs: PullRequest[], mode: 'failed' | 'all'): { repo: string; runId: number }[] {
   const runs: { repo: string; runId: number }[] = []
@@ -21,7 +21,7 @@ function collectRuns(prs: PullRequest[], mode: 'failed' | 'all'): { repo: string
 
 /** The merge queue, and the other work done on a branch: rebasing it and running its checks again. */
 export const queueRoutes: Routes = (app, db) => {
-  app.get('/api/merge-queue', (c) => c.json(db.queue.snapshot()))
+  app.get('/api/merge-queue', (c) => tagged(c, JSON.stringify(db.queue.snapshot())))
 
   app.post('/api/merge-queue', async (c) => {
     const body = await read<{ key: string; scope: 'pr' | 'downstack' | 'unapproved' }>(c)

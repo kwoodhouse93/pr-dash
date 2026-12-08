@@ -33,6 +33,16 @@ await build({
   globalName: 'clocks',
   target: 'chrome130',
 })
+// The sidebar's never-ending animations are stepped by the same clock as the dashboard's.
+await build({
+  entryPoints: ['../src/web/decor-clock.ts'],
+  outfile: 'dist/chrome/decor-clock.js',
+  bundle: true,
+  platform: 'browser',
+  format: 'iife',
+  globalName: 'decorClock',
+  target: 'chrome130',
+})
 // The window wears the dashboard's colours, so it is built with the dashboard's themes.
 cpSync('../src/web/themes.css', 'dist/chrome/themes.css')
 // The Christmas scene in the sidebar moves as the one in the dashboard's Settings does.
