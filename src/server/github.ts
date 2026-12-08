@@ -588,7 +588,10 @@ const CHECK_NODES = `
   ... on StatusContext { context state targetUrl createdAt }
 `
 
-const ONE_FIELDS = `
+const ONE_QUERY = `
+  query One($id: ID!) {
+    node(id: $id) {
+      ... on PullRequest {
         state
         ${pullFields(true)}
         commits(last: 1) {
@@ -604,24 +607,16 @@ const ONE_FIELDS = `
             }
           }
         }
-`
-
-const ONE_QUERY = `
-  query One($id: ID!) {
-    node(id: $id) {
-      ... on PullRequest {
-        ${ONE_FIELDS}
       }
     }
   }
 `
 
-const ONE_BY_NUMBER_QUERY = `
-  query OneByNumber($owner: String!, $name: String!, $number: Int!) {
+// The check fields ask whether each check is required for the pull request by its node id, so that is looked up first.
+const PULL_ID_QUERY = `
+  query PullId($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
-      pullRequest(number: $number) {
-        ${ONE_FIELDS}
-      }
+      pullRequest(number: $number) { id }
     }
   }
 `
@@ -652,9 +647,9 @@ export async function fetchOnePull(token: string, id: string): Promise<LoadedPul
 /** Any pull request the token can read, by its repository and number. */
 export async function fetchPullByNumber(token: string, repo: string, number: number): Promise<LoadedPull | null> {
   const [owner, name] = repo.split('/')
-  const data = await graphql<{ repository: { pullRequest: OneNode | null } | null }>(token, ONE_BY_NUMBER_QUERY, { owner, name, number })
-  const node = data.repository?.pullRequest
-  return node ? loadedPull(token, node) : null
+  const data = await graphql<{ repository: { pullRequest: { id: string } | null } | null }>(token, PULL_ID_QUERY, { owner, name, number })
+  const id = data.repository?.pullRequest?.id
+  return id ? fetchOnePull(token, id) : null
 }
 
 async function loadedPull(token: string, node: OneNode): Promise<LoadedPull> {

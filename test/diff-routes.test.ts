@@ -179,8 +179,11 @@ describe('diff and review routes', () => {
       if (url.includes('/rulesets')) return Response.json([])
       if (!url.endsWith('/graphql')) return Response.json({})
       const query = String((sent.at(-1)?.body as { query?: string })?.query ?? '')
-      if (query.includes('OneByNumber'))
-        return Response.json({ data: { repository: { pullRequest: { ...githubPull(), state: 'MERGED', commits: { nodes: [] } } } } })
+      // GitHub refuses a query that uses a variable it does not declare.
+      const declared = query.slice(0, query.indexOf('{'))
+      for (const name of query.match(/\$\w+/g) ?? []) expect(declared).toContain(name)
+      if (query.includes('PullId')) return Response.json({ data: { repository: { pullRequest: { id: 'PR_42' } } } })
+      if (query.includes('query One(')) return Response.json({ data: { node: { ...githubPull(), state: 'MERGED', commits: { nodes: [] } } } })
       if (query.includes('viewer')) return Response.json({ data: { viewer: { login: 'ada' } } })
       return Response.json({ data: {} })
     }
