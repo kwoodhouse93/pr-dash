@@ -22,7 +22,7 @@ import { useAgentLaunch, useAgentName } from './agent-launch.tsx'
 import { api } from './api.ts'
 import { formatExact, formatWhen } from './format.ts'
 import { Markdown } from './markdown.tsx'
-import { linkHostName, noteAnchor, PrLink, threadAnchor, usePrHref } from './pr-links.tsx'
+import { linkHostName, noteAnchor, PrLink, threadAnchor, usePrHref, useReviewKey } from './pr-links.tsx'
 import { ClickCard, CloseButton, PopBody, PopFoot, PopHead, useMenuClose, useMenuOpen } from './menus.tsx'
 import { Fold, useClosing } from './motion.tsx'
 import { dismiss } from './sounds.ts'
@@ -73,6 +73,8 @@ type FeedbackApi = {
 }
 
 const FeedbackContext = createContext<FeedbackApi>({ viewer: null, onCounts: () => {} })
+/** Closes the drawer the feedback is in when one of its links opens the review page. */
+const LeaveContext = createContext<(() => void) | undefined>(undefined)
 
 export function FeedbackProvider({ viewer, onCounts, children }: FeedbackApi & { children: ReactNode }) {
   return <FeedbackContext.Provider value={{ viewer, onCounts }}>{children}</FeedbackContext.Provider>
@@ -404,7 +406,7 @@ export function FeedbackList({
     return threadIds.length > 0 || notes.length > 0 ? [{ section, threadIds, notes }] : []
   })
   return (
-    <>
+    <LeaveContext.Provider value={onLeave}>
       <div className="feedback-filters" role="group" aria-label="Show">
         {FILTERS[mode].map((item) => (
           <button key={item} type="button" aria-pressed={filter === item} onClick={() => choose(item)}>
@@ -467,7 +469,7 @@ export function FeedbackList({
           </section>
         ))}
       </div>
-    </>
+    </LeaveContext.Provider>
   )
 }
 
@@ -555,9 +557,13 @@ export function ThreadCard({
   const [pending, setPending] = useState<'reply' | 'resolve' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const lock = useRef(false)
-  const href = usePrHref(thread.url ?? prUrl, threadAnchor(thread))
+  const url = thread.url ?? prUrl
+  const anchor = threadAnchor(thread)
+  const href = usePrHref(url, anchor)
   const label = locationLabel(thread)
   const hostName = linkHostName(href)
+  const inReview = useReviewKey(url, prKey) !== null
+  const leave = useContext(LeaveContext)
   async function resolve() {
     if (lock.current) return
     lock.current = true
@@ -595,9 +601,17 @@ export function ThreadCard({
             </a>
           </>
         ) : (
-          <a className="file-link external" href={href} target="_blank" rel="noreferrer" title={`Open this diff on ${hostName}`}>
+          <PrLink
+            className={inReview ? 'file-link' : 'file-link external'}
+            url={url}
+            anchor={anchor}
+            reviewKey={prKey}
+            focus={{ kind: 'thread', id: thread.id }}
+            title={inReview ? 'Show this thread on the review page' : `Open this diff on ${hostName}`}
+            onOpen={leave}
+          >
             {label}
-          </a>
+          </PrLink>
         )}
         {thread.isOutdated ? <span className="pill">Outdated</span> : null}
         {thread.isResolved ? <span className="pill">Resolved{thread.resolvedBy ? ` by ${thread.resolvedBy}` : ''}</span> : null}
@@ -852,8 +866,11 @@ function NoteCard({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lock = useRef(false)
-  const href = usePrHref(note.url ?? '', noteAnchor(note))
+  const anchor = noteAnchor(note)
+  const href = usePrHref(note.url ?? '', anchor)
   const hostName = linkHostName(href)
+  const inReview = useReviewKey(note.url ?? '') !== null
+  const leave = useContext(LeaveContext)
   async function resolveHere() {
     if (lock.current) return
     lock.current = true
@@ -874,7 +891,7 @@ function NoteCard({
     </button>
   ) : null
   return (
-    <article className="thread-card">
+    <article className="thread-card" data-note={note.id}>
       <div className="thread-file">
         <span className="note-kind">{note.kind === 'review' ? 'Review' : 'Comment'}</span>
         {here ? (
@@ -883,9 +900,9 @@ function NoteCard({
           </span>
         ) : null}
         {note.url ? (
-          <a className="external" href={href} target="_blank" rel="noreferrer">
-            View on {hostName}
-          </a>
+          <PrLink className={inReview ? undefined : 'external'} url={note.url} anchor={anchor} focus={{ kind: 'note', id: note.id }} onOpen={leave}>
+            {inReview ? 'Show in review' : `View on ${hostName}`}
+          </PrLink>
         ) : null}
       </div>
       <CommentView

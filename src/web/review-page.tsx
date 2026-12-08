@@ -38,8 +38,9 @@ export function ReviewPageProvider({
     document.documentElement.classList.toggle('opening-review', review.opening)
   }, [review.opening])
   const pr = review.pr
+  const opener = useMemo(() => ({ open: review.open, shown: pr?.key ?? null }), [review.open, pr?.key])
   return (
-    <OpenReviewContext.Provider value={review.open}>
+    <OpenReviewContext.Provider value={opener}>
       {children}
       {pr ? (
         <FeedbackProvider viewer={viewer} onCounts={onFeedback}>
@@ -48,6 +49,7 @@ export function ReviewPageProvider({
               key={pr.key}
               pr={pr}
               outcome={review.outcome}
+              focus={review.focus}
               stack={review.stack}
               below={review.below}
               switched={review.switched}

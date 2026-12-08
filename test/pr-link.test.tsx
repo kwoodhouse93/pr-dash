@@ -41,11 +41,11 @@ describe('PrLink', () => {
     host.remove()
   })
 
-  function render(linkHost: PrLinkHost, reviewKey?: string) {
+  function render(linkHost: PrLinkHost, reviewKey?: string, shown: string | null = null) {
     act(() =>
       root.render(
         <PrLinksProvider host={linkHost}>
-          <OpenReviewContext.Provider value={open}>
+          <OpenReviewContext.Provider value={{ open, shown }}>
             <PrLink url={url} reviewKey={reviewKey} onOpen={left}>
               Ship it
             </PrLink>
@@ -68,13 +68,18 @@ describe('PrLink', () => {
     const link = render('dash')
     expect(link.getAttribute('href')).toBe(url)
     expect(click(link).defaultPrevented).toBe(true)
-    expect(open).toHaveBeenCalledWith('acme/app#7')
+    expect(open).toHaveBeenCalledWith('acme/app#7', undefined)
     expect(left).toHaveBeenCalled()
   })
 
   it('opens the pull request it is told to, as a stack opens the first one waiting', () => {
     click(render('dash', 'acme/app#5'))
-    expect(open).toHaveBeenCalledWith('acme/app#5')
+    expect(open).toHaveBeenCalledWith('acme/app#5', undefined)
+  })
+
+  it('goes to GitHub from the review page for the pull request already on it', () => {
+    expect(click(render('dash', undefined, 'acme/app#7')).defaultPrevented).toBe(false)
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('leaves a new-tab click to the browser', () => {

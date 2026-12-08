@@ -27,7 +27,7 @@ import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
 import { useClosing } from '../motion.tsx'
-import { prHref, usePrLinkHost } from '../pr-links.tsx'
+import { prHref, type ReviewFocus, usePrLinkHost } from '../pr-links.tsx'
 import { dismiss } from '../sounds.ts'
 import { toastSuccess, toastUnsent } from '../toasts.tsx'
 import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
@@ -68,12 +68,25 @@ type DiffViewProps = {
   switched?: boolean
   /** A pull request on neither list that has merged or closed. */
   outcome?: 'merged' | 'closed' | null
+  /** A thread or comment to show once the changes and comments have loaded. */
+  focus?: ReviewFocus | null
 }
 
 const readDiff = (pr: PullRequest) => api.pullDiff(pr.key)
 
 /** A pull request's changes over the whole window, to read file by file and review. */
-export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOpen, loadDiff = readDiff, switched = false, outcome = null }: DiffViewProps) {
+export function DiffView({
+  pr,
+  onClose,
+  onReviewed,
+  stack = [],
+  below = [],
+  onOpen,
+  loadDiff = readDiff,
+  switched = false,
+  outcome = null,
+  focus = null,
+}: DiffViewProps) {
   const viewer = useViewer()
   const onCounts = useFeedbackCounts()
   const host = usePrLinkHost()
@@ -241,6 +254,27 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
         : null,
     [threadsByPath, files, showThread],
   )
+
+  // Opened from a thread or comment elsewhere: go to its lines when they are in the diff, or else to it in the comments.
+  const [focusing, setFocusing] = useState(focus)
+  useEffect(() => {
+    if (!focusing || !diff || !feedback) return
+    setFocusing(null)
+    const thread = focusing.kind === 'thread' ? feedback.detail.threads.find((item) => item.id === focusing.id) : undefined
+    const show = thread ? locate(thread) : null
+    if (show) return show()
+    setTab('comments')
+    setPrefs({ talk: true })
+    // Twice, so the panel has opened and laid out its cards first.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const card = document.querySelector(`#dv-panel-comments [data-${focusing.kind}="${CSS.escape(focusing.id)}"]`)
+        if (!card) return
+        card.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        card.animate?.([{ boxShadow: '0 0 0 2px var(--accent)' }, { boxShadow: '0 0 0 2px transparent' }], { duration: 1400, easing: 'ease-in' })
+      }),
+    )
+  }, [focusing, diff, feedback, locate, setPrefs])
 
   // The file whose header has reached the top is the one being read.
   useEffect(() => {

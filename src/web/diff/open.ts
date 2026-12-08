@@ -3,6 +3,7 @@ import type { PullDiff, PullState, StackNeighbour } from '../../shared/diff.ts'
 import { buildStacks, reviewLine, stackOf } from '../../shared/stacks.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
+import type { ReviewFocus } from '../pr-links.tsx'
 import { toastError } from '../toasts.tsx'
 
 type ReviewPage = {
@@ -16,7 +17,9 @@ type ReviewPage = {
   /** Open pull requests the stack sits on that are not on the lists, closest to the trunk first. */
   below: StackNeighbour[]
   switched: boolean
-  open: (key: string) => void
+  /** What to show once the page has loaded, when it was opened from a thread or comment. */
+  focus: ReviewFocus | null
+  open: (key: string, focus?: ReviewFocus) => void
   step: (key: string) => void
   close: () => void
   /** Reads a pull request on neither list again, as after a review. */
@@ -29,7 +32,7 @@ type ReviewPage = {
  * when the pull request last changed, so stepping back and forth along a stack reads each one once.
  */
 export function useReviewPage(prByKey: Map<string, PullRequest>): ReviewPage {
-  const [shown, setShown] = useState<{ key: string; switched: boolean } | null>(null)
+  const [shown, setShown] = useState<{ key: string; switched: boolean; focus?: ReviewFocus } | null>(null)
   // A pull request on neither list, read from GitHub when it is opened.
   const [outside, setOutside] = useState<{ key: string; pull: PullRequest; state: PullState } | null>(null)
   const diffs = useRef(new Map<string, Promise<PullDiff>>())
@@ -99,8 +102,8 @@ export function useReviewPage(prByKey: Map<string, PullRequest>): ReviewPage {
   }, [])
 
   const show = useCallback(
-    (key: string, switched: boolean) => {
-      setShown({ key, switched })
+    (key: string, switched: boolean, focus?: ReviewFocus) => {
+      setShown({ key, switched, focus })
       if (!listed.current.has(key)) readOutside(key)
     },
     [readOutside],
@@ -113,7 +116,8 @@ export function useReviewPage(prByKey: Map<string, PullRequest>): ReviewPage {
     stack,
     below: below && below.key === gapKey ? below.prs : [],
     switched: shown?.switched ?? false,
-    open: useCallback((key: string) => show(key, false), [show]),
+    focus: shown?.focus ?? null,
+    open: useCallback((key: string, focus?: ReviewFocus) => show(key, false, focus), [show]),
     step: useCallback((key: string) => show(key, true), [show]),
     close: useCallback(() => {
       diffs.current.clear()
