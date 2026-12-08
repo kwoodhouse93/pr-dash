@@ -369,3 +369,6 @@ export type StackNeighbour = { key: string; number: number; title: string; url: 
 
 /** How far down a stack to look for pull requests that are not on the lists. */
 export const STACK_LOOKUP_LIMIT = 10
+
+/** Whether a pull request opened on the review page is still open. One on a list always is. */
+export type PullState = 'open' | 'closed' | 'merged'

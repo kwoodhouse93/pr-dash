@@ -22,7 +22,7 @@ import { useAgentLaunch, useAgentName } from './agent-launch.tsx'
 import { api } from './api.ts'
 import { formatExact, formatWhen } from './format.ts'
 import { Markdown } from './markdown.tsx'
-import { linkHostName, noteAnchor, prHref, threadAnchor, usePrHref, usePrLinkHost } from './pr-links.tsx'
+import { linkHostName, noteAnchor, PrLink, threadAnchor, usePrHref } from './pr-links.tsx'
 import { ClickCard, CloseButton, PopBody, PopFoot, PopHead, useMenuClose, useMenuOpen } from './menus.tsx'
 import { Fold, useClosing } from './motion.tsx'
 import { dismiss } from './sounds.ts'
@@ -257,7 +257,6 @@ function FeedbackDrawer({ mode, focus, targets, onClose }: { mode: ListName; foc
   }, [close])
 
   const single = targets.length === 1 ? targets[0] : null
-  const host = usePrLinkHost()
   return createPortal(
     <div
       className={`drawer-back${closing ? ' closing' : ''}`}
@@ -279,16 +278,16 @@ function FeedbackDrawer({ mode, focus, targets, onClose }: { mode: ListName; foc
               Feedback
             </p>
             {single ? (
-              <a className="drawer-pr external" href={prHref(single.url, host)} target="_blank" rel="noreferrer">
+              <PrLink className="drawer-pr external" url={single.url} onOpen={close}>
                 #{single.number} {single.title}
-              </a>
+              </PrLink>
             ) : (
               <p className="drawer-pr">{targets.length} pull requests</p>
             )}
           </div>
           <CloseButton onClose={close} />
         </header>
-        <FeedbackList mode={mode} focus={focus} targets={targets} />
+        <FeedbackList mode={mode} focus={focus} targets={targets} onLeave={close} />
       </aside>
     </div>,
     document.body,
@@ -311,12 +310,15 @@ export function FeedbackList({
   targets,
   source,
   locate,
+  onLeave,
 }: {
   mode: ListName
   focus: FeedbackFocus
   targets: FeedbackTarget[]
   source?: FeedbackSource
   locate?: ThreadLocator
+  /** Closes the drawer this is in when a pull request opens on the review page. */
+  onLeave?: () => void
 }) {
   const { viewer, onCounts } = useContext(FeedbackContext)
   const [fetched, setFetched] = useState<Loaded[] | null>(null)
@@ -401,7 +403,6 @@ export function FeedbackList({
     const notes = filter === 'all' || filter === 'comments' ? section.detail.notes.filter((note) => botShown(note.author, bots)) : []
     return threadIds.length > 0 || notes.length > 0 ? [{ section, threadIds, notes }] : []
   })
-  const host = usePrLinkHost()
   return (
     <>
       <div className="feedback-filters" role="group" aria-label="Show">
@@ -429,9 +430,9 @@ export function FeedbackList({
           <section key={section.target.key} className="feedback-section">
             {targets.length > 1 ? (
               <h3>
-                <a className="external" href={prHref(section.target.url, host)} target="_blank" rel="noreferrer">
+                <PrLink className="external" url={section.target.url} onOpen={onLeave}>
                   #{section.target.number} {section.target.title}
-                </a>
+                </PrLink>
               </h3>
             ) : null}
             {notes.length > 0 && threadIds.length > 0 ? <p className="eyebrow">Conversation</p> : null}

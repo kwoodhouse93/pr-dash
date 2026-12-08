@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { stepLabel, type MergeEntry, type MergeLog, type MergeStep, type QueueSnapshot } from '../shared/queue.ts'
 import { RepoIcon } from './repo-mark.tsx'
 import { formatClock, formatDuration, formatExact, formatWhen } from './format.ts'
-import { prHref, usePrLinkHost } from './pr-links.tsx'
+import { PrLink } from './pr-links.tsx'
 import { Fold } from './motion.tsx'
 import { Icon, type IconName } from './icons.tsx'
 
@@ -184,7 +184,6 @@ function NowCard({ entry, onCancel, onRetry }: { entry: MergeEntry; onCancel: Ca
 
 function EntryRow({ entry, lead, trail }: { entry: MergeEntry; lead: ReactNode; trail: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const host = usePrLinkHost()
   const only = entry.kind === 'stack' ? undefined : entry.steps[0]
   const toggle = () => setOpen((value) => !value)
   return (
@@ -194,9 +193,9 @@ function EntryRow({ entry, lead, trail }: { entry: MergeEntry; lead: ReactNode; 
         {only ? (
           // The title is the pull request's link, so it can be opened and copied. The rest of the row opens the detail.
           <>
-            <a className="queue-row-title" href={prHref(only.url, host)} target="_blank" rel="noreferrer">
+            <PrLink className="queue-row-title" url={only.url}>
               {entry.title}
-            </a>
+            </PrLink>
             <button type="button" className="queue-row-main rest" aria-expanded={open} aria-label={`Details for #${only.number}`} onClick={toggle}>
               <span className="queue-num">#{only.number}</span>
             </button>
@@ -222,7 +221,6 @@ function EntryRow({ entry, lead, trail }: { entry: MergeEntry; lead: ReactNode; 
 
 /** `error` is the entry's own message, shown above the rail, so a step that only repeats it stays quiet. */
 function StepRail({ steps, error }: { steps: MergeStep[]; error: string | null }) {
-  const host = usePrLinkHost()
   return (
     <ol className="queue-rail">
       {steps.map((step) => {
@@ -231,9 +229,9 @@ function StepRail({ steps, error }: { steps: MergeStep[]; error: string | null }
         return (
           <li key={step.id} className={tone}>
             <span className={`queue-dot ${tone}`} role="img" aria-label={stepLabel(step.status)} title={stepLabel(step.status)} />
-            <a href={prHref(step.url, host)} target="_blank" rel="noreferrer">
+            <PrLink url={step.url}>
               <span className="queue-num">#{step.number}</span> {step.title}
-            </a>
+            </PrLink>
             {note ? <span className="queue-note">{note}</span> : null}
             {step.role === 'restack' ? <span className="queue-tag">rebase only</span> : null}
           </li>

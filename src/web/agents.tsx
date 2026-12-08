@@ -5,7 +5,7 @@ import type { AgentSession, PullRequest } from '../shared/types.ts'
 import { useSessionLinks } from './agent-launch.tsx'
 import { formatExact, formatWhen } from './format.ts'
 import { Markdown } from './markdown.tsx'
-import { prHref, usePrLinkHost } from './pr-links.tsx'
+import { PrLink } from './pr-links.tsx'
 import { toastError, toastSuccess } from './toasts.tsx'
 import { CloseButton, PopBody, PopHead } from './menus.tsx'
 import { Fold, useClosing } from './motion.tsx'
@@ -121,7 +121,6 @@ export function AgentDrawer({ prs, items, focus, onClose }: { prs: PullRequest[]
   const [open, setOpen] = useState(() => startOpen(items, focus))
   const scrimPress = useRef(false)
   const titleId = useId()
-  const host = usePrLinkHost()
   const single = prs.length === 1 ? prs[0]! : null
   const [closing, close] = useClosing(onClose, 170)
 
@@ -169,9 +168,9 @@ export function AgentDrawer({ prs, items, focus, onClose }: { prs: PullRequest[]
               Agents
             </p>
             {single ? (
-              <a className="drawer-pr external" href={prHref(single.url, host)} target="_blank" rel="noreferrer">
+              <PrLink className="drawer-pr external" url={single.url} onOpen={close}>
                 #{single.number} {single.title}
-              </a>
+              </PrLink>
             ) : (
               <p className="drawer-pr">{prs.length} pull requests</p>
             )}
@@ -195,6 +194,7 @@ export function AgentDrawer({ prs, items, focus, onClose }: { prs: PullRequest[]
               showPr={!single}
               open={open.has(item.session.agentId)}
               onToggle={() => toggle(item.session.agentId)}
+              onLeave={close}
             />
           ))}
         </div>
@@ -274,11 +274,23 @@ async function copyReply(text: string) {
   }
 }
 
-function Section({ item, showPr, open, onToggle }: { item: AgentItem; showPr: boolean; open: boolean; onToggle: () => void }) {
+function Section({
+  item,
+  showPr,
+  open,
+  onToggle,
+  onLeave,
+}: {
+  item: AgentItem
+  showPr: boolean
+  open: boolean
+  onToggle: () => void
+  /** Closes the drawer this is in when its pull request opens on the review page. */
+  onLeave?: () => void
+}) {
   const { session } = item
   const bodyId = useId()
   const links = useSessionLinks(session)
-  const host = usePrLinkHost()
   const name = providerLabel(session.provider)
   return (
     <section className="agent-section" data-open={open || undefined}>
@@ -289,9 +301,9 @@ function Section({ item, showPr, open, onToggle }: { item: AgentItem; showPr: bo
         <div className="agent-detail" id={bodyId}>
           {showPr ? (
             <p className="agent-meta">
-              <a className="external" href={prHref(item.pr.url, host)} target="_blank" rel="noreferrer">
+              <PrLink className="external" url={item.pr.url} onOpen={onLeave}>
                 #{item.pr.number} {item.pr.title}
-              </a>
+              </PrLink>
             </p>
           ) : null}
           {session.prompt ? <p className="agent-prompt">{session.prompt}</p> : null}

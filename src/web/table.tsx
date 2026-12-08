@@ -5,10 +5,9 @@ import type { RowMark } from '../shared/queue.ts'
 import type { AgentRouting, Initiative, PullRequest, Sort, SortKey, ListName } from '../shared/types.ts'
 import { blockRails, type Bucket, LOOSE_SECTION, type Outline } from '../shared/view.ts'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
-import { useReviewPage } from './diff/open.ts'
-import { DiffView } from './diff/view.tsx'
 import { FeedbackProvider } from './feedback.tsx'
 import { useChanged, useSlidingRows } from './motion.tsx'
+import { useOpenReview } from './pr-links.tsx'
 import { COLUMNS, HoldContext, type IssuePatch, MotionContext, TableContext, type TableShared, UnapprovedMergeContext } from './table/context.tsx'
 import { BucketRows, GroupToggle, ProjectRows, SectionBand } from './table/sections.tsx'
 import { Icon } from './icons.tsx'
@@ -111,7 +110,7 @@ export function PrTable({
   const motion = useMemo(() => ({ changed, leaving }), [changed, leaving])
   const tones = stackTones(outline)
   const lanes = useMemo(() => widestRail(outline), [outline])
-  const review = useReviewPage(prByKey)
+  const openReview = useOpenReview()
   const table: TableShared = {
     mode,
     initiatives,
@@ -137,7 +136,7 @@ export function PrTable({
     onRefreshPr,
     onUpdateIssue,
     onLinkIssue,
-    onOpenDiff: review.open,
+    onOpenDiff: openReview,
   }
   return (
     <FeedbackProvider viewer={viewer} onCounts={onFeedback}>
@@ -212,19 +211,6 @@ export function PrTable({
                     ) : null}
                   </tbody>
                 </table>
-                {review.pr ? (
-                  <DiffView
-                    key={review.pr.key}
-                    pr={review.pr}
-                    stack={review.stack}
-                    below={review.below}
-                    switched={review.switched}
-                    loadDiff={review.loadDiff}
-                    onOpen={review.step}
-                    onClose={review.close}
-                    onReviewed={() => onRefreshPr(review.pr!.key)}
-                  />
-                ) : null}
               </TableContext.Provider>
             </MotionContext.Provider>
           </HoldContext.Provider>

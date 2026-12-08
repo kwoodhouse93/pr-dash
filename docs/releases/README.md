@@ -6,7 +6,7 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ### Open pull requests in PR Dash
 
-Settings > Workspace > Open pull requests in has a third choice, PR Dash, and it is the default for new browsers. Clicking a pull request's title in the list opens its changes on the review page; on a stack, it opens the first one waiting for your review. ⌘-click still opens it on GitHub in a new tab, and the GitHub and Graphite buttons in the Open column are unchanged. Links that have no review page to go to, such as those in the merge queue and feedback, open on GitHub.
+Settings > Workspace > Open pull requests in has a third choice, PR Dash, and it is the default for new browsers. Clicking a pull request's title in the list opens its changes on the review page; on a stack, it opens the first one waiting for your review. ⌘-click still opens it on GitHub in a new tab, and the GitHub and Graphite buttons in the Open column are unchanged.
 
 ![Open pull requests in, with PR Dash chosen](media/2026-12-08/open-prs-in-dash.png)
 
@@ -15,6 +15,12 @@ Settings > Workspace > Open pull requests in has a third choice, PR Dash, and it
 Descriptions and comments no longer show `<!-- comments -->`, such as the notes a pull request template leaves, matching GitHub. To see them, faded, choose Show under Settings > Workspace > Hidden comments. Links in descriptions, comments and agent replies are now in the theme's accent colour and underlined, so they stand out from the text around them.
 
 ![A pull request description with its link in the accent colour](media/2026-12-08/description-links.png)
+
+### Review any pull request
+
+The review page now opens from every pull request link, not only the list: the merge queue and its history, the Agents page, the feedback and agent drawers, and the pull requests under a stack that are not on your lists. A pull request on neither list is read from GitHub first, so any one your token can see opens, and one that has merged or closed says so beside its title.
+
+![The review page for a merged pull request, opened from the merge queue's history](media/2026-12-08/review-merged.png)
 
 ### Also
 

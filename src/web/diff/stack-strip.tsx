@@ -6,7 +6,7 @@ import type { ListName, PullRequest } from '../../shared/types.ts'
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { PopBody, PopHead, useHoverCard } from '../menus.tsx'
-import { prHref, usePrLinkHost } from '../pr-links.tsx'
+import { PrLink } from '../pr-links.tsx'
 
 export type ReviewMark = 'own' | 'reviewed' | 'changed' | 'unreviewed'
 
@@ -71,7 +71,6 @@ export function StackStrip({
   pending: (key: string) => number
   onOpen: (key: string) => void
 }) {
-  const host = usePrLinkHost()
   const topToBottom = [...line].reverse()
   const bottom = below[0] ?? line[0]
   const trunk = line[0]?.defaultBranch
@@ -87,13 +86,7 @@ export function StackStrip({
         ) : null}
         {below.map((pr) => (
           <li key={pr.key}>
-            <a
-              className="dv-stack-pr outside"
-              href={prHref(pr.url, host)}
-              target="_blank"
-              rel="noreferrer"
-              title={`#${pr.number} ${pr.title} by ${pr.author}. Not on your lists, so it opens on GitHub.`}
-            >
+            <PrLink className="dv-stack-pr outside" url={pr.url} title={`#${pr.number} ${pr.title} by ${pr.author}. Not on your lists.`}>
               <span className="dv-stack-line">
                 <span className="dv-stack-mark unreviewed" aria-label="Not on your lists">
                   ↗
@@ -104,7 +97,7 @@ export function StackStrip({
               <span className="dv-stack-facts">
                 <span className="dv-fact">{pr.isDraft ? 'Draft · ' : ''}Not on your lists</span>
               </span>
-            </a>
+            </PrLink>
           </li>
         ))}
         {line.map((pr) => (
