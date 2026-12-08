@@ -34,6 +34,7 @@ export function statusDetail(session: AgentSession): string {
     case 'cancelled':
       return `This ${name} run was cancelled.`
     case 'expired':
+      if (session.provider === 'orca') return 'Its worktree is no longer in Orca.'
       return session.provider === 'cursor' ? 'This Cursor run expired.' : `This thread is no longer in ${name}.`
   }
 }
@@ -396,7 +397,7 @@ export function SessionLinks({ session }: { session: AgentSession }) {
           {links.appUrl ? 'Open here' : `Open in ${name}`}
         </a>
       ) : null}
-      {session.provider === 'orca' && !isStartingSession(session) ? (
+      {session.provider === 'orca' && session.status !== 'expired' && !isStartingSession(session) ? (
         <button type="button" onClick={() => void openInOrca(session.agentId)}>
           Open in Orca
         </button>

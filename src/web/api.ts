@@ -99,11 +99,19 @@ export const api = {
   openInOrca: (agentId: string) => post<{ opened: boolean }>('/api/agents/orca/open', { agentId }),
   replyToOrca: (agentId: string, text: string) => post<{ sent: boolean }>('/api/agents/orca/reply', { agentId, text }),
   setDefaultOrcaAgent: (defaultOrcaAgent: string | null) => post<Snapshot>('/api/agents', { defaultOrcaAgent }),
+  setDefaultOrcaEnvironment: (defaultOrcaEnvironment: string | null) => post<Snapshot>('/api/agents', { defaultOrcaEnvironment }),
+  setOrcaCleanup: (orcaCleanup: boolean) => post<Snapshot>('/api/agents', { orcaCleanup }),
   setDefaultAgent: (defaultProvider: AgentProviderId) => post<Snapshot>('/api/agents', { defaultProvider }),
   setDefaultEnvironment: (defaultEnvironmentId: string | null) => post<Snapshot>('/api/agents', { defaultEnvironmentId }),
   setRepoAgent: (
     repo: string,
-    agent: { provider: AgentProviderId | null; checkout: string | null; environmentId?: string | null; orcaAgent?: string | null },
+    agent: {
+      provider: AgentProviderId | null
+      checkout: string | null
+      environmentId?: string | null
+      orcaAgent?: string | null
+      orcaEnvironment?: string | null
+    },
   ) => post<Snapshot>('/api/agents/repo', { repo, ...agent }),
   rebase: (key: string) => post<Snapshot>('/api/rebase', { key }),
   activity: () => request<Activity>('/api/activity'),

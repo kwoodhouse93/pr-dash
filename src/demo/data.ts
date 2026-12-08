@@ -639,6 +639,9 @@ export function snapshot(): Snapshot {
       repos: { [`${ORG}/infra`]: 'cursor', [`${ORG}/billing`]: 'orca' },
       orcaAgents: { [`${ORG}/billing`]: 'codex' },
       defaultOrcaAgent: null,
+      orcaEnvironments: { [`${ORG}/billing`]: 'orca-devbox' },
+      defaultOrcaEnvironment: null,
+      orcaCleanup: true,
       checkouts: {},
       environments: { [`${ORG}/api`]: 'env-studio' },
       defaultEnvironmentId: null,
@@ -696,6 +699,7 @@ export function agentChecks(snap: Snapshot): AgentChecks {
         { id: 'codex', name: 'Codex', default: false },
         { id: 'opencode', name: 'OpenCode', default: false },
       ],
+      environments: [{ id: 'orca-devbox', name: 'Devbox', reachable: true, detail: null }],
     },
     t3: {
       connectedUntil: new Date(started + 24 * 20 * HOUR).toISOString(),

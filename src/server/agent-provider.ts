@@ -10,6 +10,8 @@ export type AgentTarget = {
   checkout: string | null
   /** Which of Orca's agents to start. Null is Orca's own default. */
   orcaAgent: string | null
+  /** The paired Orca server to run on. Null is this machine. */
+  orcaEnvironment: string | null
 }
 
 export type AgentStart = {

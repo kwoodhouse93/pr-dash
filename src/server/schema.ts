@@ -16,6 +16,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   mergeLogsByEntry,
   codeTours,
   orcaAgents,
+  orcaMachines,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -298,5 +299,14 @@ function orcaAgents(db: DatabaseSync) {
   db.exec(`
     ALTER TABLE agent_settings ADD COLUMN orca_agent TEXT;
     ALTER TABLE repo_agents ADD COLUMN orca_agent TEXT;
+  `)
+}
+
+/** Which machine's Orca runs agents, by default and for a repository, and whether merged pull requests' worktrees are removed. */
+function orcaMachines(db: DatabaseSync) {
+  db.exec(`
+    ALTER TABLE agent_settings ADD COLUMN orca_environment TEXT;
+    ALTER TABLE agent_settings ADD COLUMN orca_cleanup INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE repo_agents ADD COLUMN orca_environment TEXT;
   `)
 }

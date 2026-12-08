@@ -8,7 +8,7 @@ import type { PullRequest, Snapshot, ListName } from '../shared/types.ts'
 import { GRAPHQL_PAUSE_BELOW } from '../shared/budget.ts'
 import { rulesFresh } from '../shared/rules.ts'
 import { refreshSessions } from './agent-provider.ts'
-import { agentProviders } from './agents.ts'
+import { agentProviders, cleanUpOrcaWorktrees } from './agents.ts'
 import type { DashboardDb } from './db.ts'
 import { pullGone } from './errors.ts'
 import { GraphqlPaused, assertGraphql, graphqlStatus, loadGithubToken } from './github-client.ts'
@@ -351,6 +351,7 @@ async function run(db: DashboardDb, requested: ListName, full: boolean, signal: 
       return repo != null && selected.has(repo)
     })
     await refreshSessions(agentProviders, sessions, (prKey, session) => db.saveAgentSession(prKey, session))
+    await cleanUpOrcaWorktrees(db)
     return db.snapshot()
   } catch (error) {
     if (cancelled(error, signal)) throw new SyncCancelled()

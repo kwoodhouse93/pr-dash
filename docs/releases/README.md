@@ -16,9 +16,13 @@ The review page has a Tour tab (T). Make a tour there and an agent reads the pul
 
 Orca is now a third place to run agents, next to Cursor and T3 Code. Choose it under Settings > Agents, for every repository or for one, and pick which of Orca's agents starts, such as Claude or Codex. The repository has to be a project in Orca.
 
-![Orca in Settings > Agents, with Codex chosen for one repository](media/2026-12-08/orca-settings.png)
+When your Orca is paired with a server, such as a devbox, Start agents on chooses whether agents run on this machine or on that server, again for every repository or for one. The repository has to be a project in the Orca that runs it.
+
+![Orca in Settings > Agents, with one repository running Codex on a paired server](media/2026-12-08/orca-settings.png)
 
 When you already have an Orca worktree on the pull request's branch, the agent starts there, beside your own work. Otherwise it gets a new worktree made from the branch and linked to the pull request. Orca shows a new worktree's card as in progress, then in review with the agent's answer once it finishes.
+
+Once a pull request merges, the worktrees made for its agents are removed from Orca, along with their branches when Git can tell they merged. Your own worktrees are never removed, and nor is one with changes in it. Turn this off under Orca in Settings > Agents.
 
 The Agents list follows an Orca run as it works and shows its last reply. Open in Orca shows the run's worktree in the Orca app.
 

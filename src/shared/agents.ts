@@ -95,6 +95,8 @@ export type AgentChecks = {
   orca: {
     /** The agents Orca can start on this machine. Empty when Orca did not answer. */
     agents: { id: string; name: string; default: boolean }[]
+    /** The Orca servers this machine's Orca is paired with, and whether each answers. */
+    environments: { id: string; name: string; reachable: boolean; detail: string | null }[]
   }
   /** What T3 Code said about each repository, for the environment and folder it had then. */
   repos: Record<

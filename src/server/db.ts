@@ -91,6 +91,11 @@ export type DashboardDb = {
   setDefaultEnvironment(environmentId: string | null): void
   /** Which of Orca's agents runs unless a repository says otherwise. Null is Orca's own default. */
   setDefaultOrcaAgent(agent: string | null): void
+  /** The paired Orca server that runs agents unless a repository says otherwise. Null is this machine. */
+  setDefaultOrcaEnvironment(environmentId: string | null): void
+  setOrcaCleanup(on: boolean): void
+  /** The pull requests known to have merged since `at`. */
+  mergedSince(at: string): string[]
   /** What each repository has set for agents. A repository with nothing set is left out. */
   repoAgents(): Map<string, RepoAgent>
   setRepoAgent(repo: string, agent: RepoAgent): void
@@ -112,6 +117,8 @@ export type RepoAgent = {
   checkout: string | null
   /** Which of Orca's agents runs here, or null to follow the default. */
   orcaAgent: string | null
+  /** Which machine's Orca runs here: a paired server, `LOCAL_ENVIRONMENT`, or null to follow the default. */
+  orcaEnvironment: string | null
 }
 
 type StoredDeparture = Pick<DepartedPull, 'key' | 'repo' | 'repoName' | 'number' | 'title' | 'url' | 'author' | 'linearIssues' | 'viewerReviewedAt' | 'readyAt'>
@@ -261,12 +268,13 @@ export function openDatabase(file = databasePath()): DashboardDb {
   }
 
   function repoAgents(): Map<string, RepoAgent> {
-    const rows = db.prepare('SELECT repo, provider, environment_id, checkout, orca_agent FROM repo_agents').all() as {
+    const rows = db.prepare('SELECT repo, provider, environment_id, checkout, orca_agent, orca_environment FROM repo_agents').all() as {
       repo: string
       provider: string | null
       environment_id: string | null
       checkout: string | null
       orca_agent: string | null
+      orca_environment: string | null
     }[]
     return new Map(
       rows.map((row) => [
@@ -276,24 +284,35 @@ export function openDatabase(file = databasePath()): DashboardDb {
           environmentId: row.environment_id,
           checkout: row.checkout,
           orcaAgent: row.orca_agent,
+          orcaEnvironment: row.orca_environment,
         },
       ]),
     )
   }
 
   function agentRouting(): AgentRouting {
-    const row = db.prepare('SELECT default_provider, default_environment_id, orca_agent FROM agent_settings WHERE id = 1').get() as
-      | { default_provider: string; default_environment_id: string | null; orca_agent: string | null }
+    const row = db
+      .prepare('SELECT default_provider, default_environment_id, orca_agent, orca_environment, orca_cleanup FROM agent_settings WHERE id = 1')
+      .get() as
+      | {
+          default_provider: string
+          default_environment_id: string | null
+          orca_agent: string | null
+          orca_environment: string | null
+          orca_cleanup: number
+        }
       | undefined
     const repos: AgentRouting['repos'] = {}
     const checkouts: Record<string, string> = {}
     const environments: Record<string, string> = {}
     const orcaAgents: Record<string, string> = {}
+    const orcaEnvironments: Record<string, string> = {}
     for (const [repo, agent] of repoAgents()) {
       if (agent.provider) repos[repo] = agent.provider
       if (agent.checkout) checkouts[repo] = agent.checkout
       if (agent.environmentId) environments[repo] = agent.environmentId
       if (agent.orcaAgent) orcaAgents[repo] = agent.orcaAgent
+      if (agent.orcaEnvironment) orcaEnvironments[repo] = agent.orcaEnvironment
     }
     return {
       defaultProvider: isAgentProvider(row?.default_provider) ? row.default_provider : DEFAULT_ROUTING.defaultProvider,
@@ -303,6 +322,9 @@ export function openDatabase(file = databasePath()): DashboardDb {
       defaultEnvironmentId: row?.default_environment_id ?? null,
       orcaAgents,
       defaultOrcaAgent: row?.orca_agent ?? null,
+      orcaEnvironments,
+      defaultOrcaEnvironment: row?.orca_environment ?? null,
+      orcaCleanup: (row?.orca_cleanup ?? 1) === 1,
     }
   }
 
@@ -777,6 +799,22 @@ export function openDatabase(file = databasePath()): DashboardDb {
          ON CONFLICT(id) DO UPDATE SET default_environment_id = excluded.default_environment_id`,
       ).run(DEFAULT_ROUTING.defaultProvider, environmentId)
     },
+    setDefaultOrcaEnvironment(environmentId) {
+      db.prepare(
+        `INSERT INTO agent_settings (id, default_provider, orca_environment) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET orca_environment = excluded.orca_environment`,
+      ).run(DEFAULT_ROUTING.defaultProvider, environmentId)
+    },
+    mergedSince(at) {
+      const rows = db.prepare(`SELECT pr_key FROM departed_pulls WHERE outcome = 'merged' AND at >= ?`).all(at) as { pr_key: string }[]
+      return rows.map((row) => row.pr_key)
+    },
+    setOrcaCleanup(on) {
+      db.prepare(
+        `INSERT INTO agent_settings (id, default_provider, orca_cleanup) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET orca_cleanup = excluded.orca_cleanup`,
+      ).run(DEFAULT_ROUTING.defaultProvider, on ? 1 : 0)
+    },
     setDefaultOrcaAgent(agent) {
       db.prepare(
         `INSERT INTO agent_settings (id, default_provider, orca_agent) VALUES (1, ?, ?)
@@ -785,15 +823,15 @@ export function openDatabase(file = databasePath()): DashboardDb {
     },
     repoAgents,
     setRepoAgent(repo, agent) {
-      if (!agent.provider && !agent.environmentId && !agent.checkout && !agent.orcaAgent) {
+      if (!agent.provider && !agent.environmentId && !agent.checkout && !agent.orcaAgent && !agent.orcaEnvironment) {
         db.prepare('DELETE FROM repo_agents WHERE repo = ?').run(repo)
         return
       }
       db.prepare(
-        `INSERT INTO repo_agents (repo, provider, environment_id, checkout, orca_agent) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO repo_agents (repo, provider, environment_id, checkout, orca_agent, orca_environment) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(repo) DO UPDATE SET provider = excluded.provider, environment_id = excluded.environment_id, checkout = excluded.checkout,
-           orca_agent = excluded.orca_agent`,
-      ).run(repo, agent.provider, agent.environmentId, agent.checkout, agent.orcaAgent)
+           orca_agent = excluded.orca_agent, orca_environment = excluded.orca_environment`,
+      ).run(repo, agent.provider, agent.environmentId, agent.checkout, agent.orcaAgent, agent.orcaEnvironment)
     },
     queue,
     localResolutions() {

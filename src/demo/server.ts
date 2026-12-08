@@ -146,24 +146,29 @@ app.post('/api/assignments', async (c) => {
 })
 
 app.post('/api/agents', async (c) => {
-  const { defaultProvider, defaultEnvironmentId, defaultOrcaAgent } = await body<{
+  const { defaultProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await body<{
     defaultProvider: AgentProviderId
     defaultEnvironmentId: string | null
     defaultOrcaAgent: string | null
+    defaultOrcaEnvironment: string | null
+    orcaCleanup: boolean
   }>(c)
   if (!snap.agents) return c.json(snap)
-  if (defaultOrcaAgent !== undefined) snap.agents.defaultOrcaAgent = defaultOrcaAgent
+  if (orcaCleanup !== undefined) snap.agents.orcaCleanup = orcaCleanup
+  else if (defaultOrcaEnvironment !== undefined) snap.agents.defaultOrcaEnvironment = defaultOrcaEnvironment
+  else if (defaultOrcaAgent !== undefined) snap.agents.defaultOrcaAgent = defaultOrcaAgent
   else if (defaultEnvironmentId !== undefined) snap.agents.defaultEnvironmentId = defaultEnvironmentId
   else if (defaultProvider) snap.agents.defaultProvider = defaultProvider
   return c.json(snap)
 })
 
 app.post('/api/agents/repo', async (c) => {
-  const { repo, provider, environmentId, orcaAgent } = await body<{
+  const { repo, provider, environmentId, orcaAgent, orcaEnvironment } = await body<{
     repo: string
     provider: AgentProviderId | null
     environmentId: string | null
     orcaAgent: string | null
+    orcaEnvironment: string | null
   }>(c)
   if (!snap.agents || !repo) return c.json(snap)
   const without = <T>(map: Record<string, T> | undefined) => Object.fromEntries(Object.entries(map ?? {}).filter(([name]) => name !== repo))
@@ -171,6 +176,8 @@ app.post('/api/agents/repo', async (c) => {
   if (environmentId !== undefined)
     snap.agents.environments = environmentId ? { ...snap.agents.environments, [repo]: environmentId } : without(snap.agents.environments)
   if (orcaAgent !== undefined) snap.agents.orcaAgents = orcaAgent ? { ...snap.agents.orcaAgents, [repo]: orcaAgent } : without(snap.agents.orcaAgents)
+  if (orcaEnvironment !== undefined)
+    snap.agents.orcaEnvironments = orcaEnvironment ? { ...snap.agents.orcaEnvironments, [repo]: orcaEnvironment } : without(snap.agents.orcaEnvironments)
   return c.json(snap)
 })
 

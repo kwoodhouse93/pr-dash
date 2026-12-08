@@ -14,6 +14,8 @@ vi.mock('../src/web/api.ts', () => ({
     setDefaultAgent: vi.fn(),
     setDefaultEnvironment: vi.fn(),
     setDefaultOrcaAgent: vi.fn(),
+    setDefaultOrcaEnvironment: vi.fn(),
+    setOrcaCleanup: vi.fn(),
     setRepoAgent: vi.fn(),
     pairT3: vi.fn(),
     pairT3Remote: vi.fn(),
@@ -59,6 +61,7 @@ function checks(patch: Partial<AgentChecks> = {}): AgentChecks {
         { id: 'claude', name: 'Claude', default: true },
         { id: 'codex', name: 'Codex', default: false },
       ],
+      environments: [],
     },
     repos: {
       'acme/app': { environmentId: null, project: null, checkout: null, checkoutProblem: null },
@@ -259,6 +262,42 @@ describe('agent settings and launch', () => {
     expect(options(repo)).toEqual(['Default (Codex)', 'Claude', 'Codex'])
     await act(async () => pick(repo, 'claude'))
     expect(api.setRepoAgent).toHaveBeenCalledWith('acme/api', { provider: 'orca', checkout: null, orcaAgent: 'claude' })
+  })
+
+  it('picks which machine runs Orca agents once Orca is paired with a server, and whether merged worktrees go', async () => {
+    const devbox = { id: 'srv-1', name: 'Devbox', reachable: false, detail: 'The host did not answer.' }
+    vi.mocked(api.agentChecks).mockResolvedValue(checks({ orca: { agents: [], environments: [devbox] } }))
+    vi.mocked(api.setDefaultOrcaEnvironment).mockResolvedValue({} as Snapshot)
+    vi.mocked(api.setOrcaCleanup).mockResolvedValue({} as Snapshot)
+    vi.mocked(api.setRepoAgent).mockResolvedValue({} as Snapshot)
+    await render(<Panel routing={routing({ repos: { 'acme/web': 't3', 'acme/api': 'orca' } })} />)
+    const pick = (select: Element | null | undefined, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+      select?.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    const options = (select: Element | null | undefined) => [...(select?.querySelectorAll('option') ?? [])].map((option) => option.textContent)
+    const fallback = document.querySelector('[aria-label="Where Orca agents start"]')
+    expect(options(fallback)).toEqual(['This machine', 'Devbox (not answering)'])
+    await act(async () => pick(fallback, 'srv-1'))
+    expect(api.setDefaultOrcaEnvironment).toHaveBeenCalledWith('srv-1')
+    const rows = [...document.querySelectorAll('.agent-repo')]
+    // T3 Code is linked to no environment, so only the Orca repository chooses where it runs.
+    expect(rows[1]?.querySelector('[aria-label^="Where T3 Code threads start"]')).toBeNull()
+    const repo = rows[2]?.querySelector('[aria-label="Where Orca agents start for acme/api"]')
+    expect(options(repo)).toEqual(['Default', 'This machine', 'Devbox (not answering)'])
+    await act(async () => pick(repo, 'local'))
+    expect(api.setRepoAgent).toHaveBeenCalledWith('acme/api', { provider: 'orca', checkout: null, orcaEnvironment: 'local' })
+    const cleanup = document.querySelector('[aria-label="Remove Orca worktrees once a pull request merges"]')
+    expect(cleanup?.querySelector('[aria-pressed="true"]')?.textContent).toBe('On')
+    await act(async () => button(cleanup, 'Off').click())
+    expect(api.setOrcaCleanup).toHaveBeenCalledWith(false)
+  })
+
+  it('offers no machine to choose while Orca is paired with none', async () => {
+    vi.mocked(api.agentChecks).mockResolvedValue(checks())
+    await render(<Panel routing={routing({ repos: { 'acme/api': 'orca' } })} />)
+    expect(document.querySelector('[aria-label="Where Orca agents start"]')).toBeNull()
+    expect(document.querySelector('[aria-label^="Where Orca agents start for"]')).toBeNull()
   })
 
   it('shows the project a repository has on another environment, and no folder to set', async () => {

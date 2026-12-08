@@ -250,6 +250,12 @@ export type AgentRouting = {
   orcaAgents?: Record<string, string>
   /** Which of Orca's agents runs unless a repository says otherwise. Null is Orca's own default. */
   defaultOrcaAgent?: string | null
+  /** Which machine's Orca runs each repository's agents, for those that say: a paired server, or `LOCAL_ENVIRONMENT`. */
+  orcaEnvironments?: Record<string, string>
+  /** The paired Orca server that runs agents unless a repository says otherwise. Null is this machine. */
+  defaultOrcaEnvironment?: string | null
+  /** Whether the Orca worktrees made for a pull request's agents are removed once it merges. */
+  orcaCleanup?: boolean
 }
 
 export type RepoMark = { icon: string; color: string }
