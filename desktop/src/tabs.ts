@@ -53,6 +53,7 @@ const PAGE_MIN = 320
 const ZOOM_LIMIT = 4
 const SNAPSHOT_INTERVAL_MS = 30_000
 const QUEUE_INTERVAL_MS = 2_000
+const QUEUE_IDLE_MS = 15_000
 const REST_AFTER_MS = 30 * 60_000
 const REST_CHECK_MS = 60_000
 const PREFERENCES_KEY = 'pr-dash.preferences.v1'
@@ -181,6 +182,8 @@ export class Tabs {
   private readonly visited: number[] = []
   private fetching = false
   private queue: QueueSummary | null = null
+  private snapshotTag: string | null = null
+  private queueTag: string | null = null
   /** What in Settings wants putting right, as the dashboard page puts it. Empty when nothing does. */
   private settingsAttention = ''
   private fetchingQueue = false
@@ -274,8 +277,12 @@ export class Tabs {
     )
     // The dashboard reads the snapshot again whenever something changes, and
     // writes when the user acts. Either is the moment to read it here too.
+    // A read that came back unchanged says nothing new.
     session.webRequest.onCompleted({ urls: [`${apiOrigin}/api/*`] }, (details) => {
-      if (details.method !== 'GET' || details.url.includes('/api/snapshot')) this.refreshSoon()
+      if (details.method !== 'GET') {
+        this.refreshSoon()
+        void this.refreshQueue()
+      } else if (details.url.includes('/api/snapshot') && details.statusCode !== 304) this.refreshSoon()
     })
     win.on('focus', () => {
       this.noteSeen()
@@ -283,15 +290,20 @@ export class Tabs {
     })
     const poll = setInterval(() => void this.refresh(), SNAPSHOT_INTERVAL_MS)
     // The queue moves on its own while a merge runs, so it is read more often than the snapshot.
-    const queuePoll = setInterval(() => void this.refreshQueue(), QUEUE_INTERVAL_MS)
+    // An empty one is read now and then, in case something was queued from elsewhere.
+    let queuePoll: NodeJS.Timeout | undefined
+    const pollQueue = async () => {
+      await this.refreshQueue()
+      if (!win.isDestroyed()) queuePoll = setTimeout(pollQueue, this.queue?.count ? QUEUE_INTERVAL_MS : QUEUE_IDLE_MS)
+    }
     const rest = setInterval(() => this.rest(), REST_CHECK_MS)
     win.on('closed', () => {
       clearInterval(poll)
-      clearInterval(queuePoll)
+      clearTimeout(queuePoll)
       clearInterval(rest)
     })
     void this.refresh()
-    void this.refreshQueue()
+    void pollQueue()
     this.activate(dashboard.id)
   }
 
@@ -457,8 +469,14 @@ export class Tabs {
     this.fetching = true
     const asked = Date.now()
     try {
-      const res = await fetch(`${this.dashboardUrl}/api/snapshot`, { signal: AbortSignal.timeout(10_000) })
+      const known = this.data ? this.snapshotTag : null
+      const res = await fetch(`${this.dashboardUrl}/api/snapshot`, {
+        headers: known ? { 'If-None-Match': known } : {},
+        signal: AbortSignal.timeout(10_000),
+      })
+      // One unchanged since the last read comes back empty, as a 304, and the last is kept.
       if (res.ok) {
+        this.snapshotTag = res.headers.get('ETag')
         this.data = (await res.json()) as Snapshot
         // This snapshot has the agent of any tab that was on its page before the snapshot was asked for.
         for (const tab of this.tabs) if (tab.landedAt !== null && tab.landedAt < asked) tab.starting = null
@@ -481,8 +499,14 @@ export class Tabs {
     this.fetchingQueue = true
     let next = this.queue
     try {
-      const res = await fetch(`${this.dashboardUrl}/api/merge-queue`, { signal: AbortSignal.timeout(5_000) })
-      if (res.ok) next = queueSummary(((await res.json()) as QueueSnapshot).entries)
+      const res = await fetch(`${this.dashboardUrl}/api/merge-queue`, {
+        headers: this.queueTag ? { 'If-None-Match': this.queueTag } : {},
+        signal: AbortSignal.timeout(5_000),
+      })
+      if (res.ok) {
+        this.queueTag = res.headers.get('ETag')
+        next = queueSummary(((await res.json()) as QueueSnapshot).entries)
+      }
     } catch {
       // The server restarts during an update. The last reading stays until the next one.
     } finally {

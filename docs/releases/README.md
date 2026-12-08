@@ -38,6 +38,7 @@ In the feedback drawer, a thread's file and line opens the review page scrolled 
 
 - The dashboard uses much less CPU. Reading the merge queue no longer slows down as merges pile up, an empty queue is checked less often, and the Christmas snow is cheaper to draw.
 - An open dashboard sitting idle now uses a fraction of the CPU it did, and its server about half the memory. Switching lists and filtering are quicker, and the ring around running checks and agents now pulses as it was meant to.
+- The Christmas lights, candles and fireplace scene use about half the CPU and GPU they did, in the dashboard and the desktop sidebar, and look the same. The desktop app also stops re-reading the dashboard's data when nothing has changed.
 
 ## 7 December 2026
 

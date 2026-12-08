@@ -54,6 +54,14 @@ describe('api routes', () => {
     expect(((await changed.json()) as { initiatives: { name: string }[] }).initiatives).toMatchObject([{ name: 'Billing' }])
   })
 
+  it('answers a read of an unchanged merge queue with nothing', async () => {
+    const headers = { host: '127.0.0.1:4317' }
+    const first = await app.request('/api/merge-queue', { headers })
+    expect(await first.json()).toMatchObject({ entries: [] })
+    const same = await app.request('/api/merge-queue', { headers: { ...headers, 'if-none-match': first.headers.get('etag')! } })
+    expect(same.status).toBe(304)
+  })
+
   it("takes T3 Code's answer to a sign-in from T3 Code's own page, and turns down one it did not start", async () => {
     // The browser arrives from T3 Code's page, which the API itself refuses as another site.
     const headers = { host: '127.0.0.1:4317', 'sec-fetch-site': 'cross-site' }

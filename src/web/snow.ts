@@ -41,8 +41,8 @@ const piles = new WeakMap<Element, Float32Array>()
 const sight = new WeakMap<Element, { at: number; open: Uint8Array }>()
 /** How round each button's top corners are, read once. */
 const radii = new WeakMap<Element, number>()
-/** How often, in milliseconds, what covers the buttons is looked at again, and how far apart along the top. */
-const SIGHT_MS = 150
+/** How often, in milliseconds, what covers the buttons is looked at again, and how far apart along the top. Looking is costly: the page has to be laid out and searched at each point. */
+const SIGHT_MS = 400
 const SIGHT_STEP = 4
 let perches: Element[] = []
 let perchesAt = 0
