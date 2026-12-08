@@ -44,7 +44,7 @@ The GitHub button at the top of the review page opens the pull request on GitHub
 
 ### Needs Engineering review
 
-A pull request whose approval check failed, such as Engineering review, now says so in amber beside its title, on both lists and on a folded stack. A pull request still needs a person's review while its check has failed. The same mark shows at the top of the review page, and its About tab gives the check's state. Needs Engineering review in the filter bar lists only those pull requests, with a count. The chip is named after your approval check and shows once a repository has one, set in Settings > Workspace.
+A pull request whose approval check failed, such as Engineering review, now says so in amber beside its title, on both lists and on a folded stack. A pull request still needs a person's review while its check has failed. The same mark shows at the top of the review page, and its About tab gives the check's state. Needs Engineering review in the filter bar lists only those pull requests, with a count. The chip is named after your approval check and shows once a repository has one, set in Settings > Workspace > Approval checks.
 
 ![The Review list filtered to Needs Engineering review](media/2026-12-08/needs-engineering-review.png)
 
