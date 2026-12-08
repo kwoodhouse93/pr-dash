@@ -3113,6 +3113,23 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .dv-about-facts .dv-fact:first-child > :first-child { width: auto; }
 .dv-about-issues { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; }
 .dv-about-issues li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-about-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.dv-about-section h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 12px; font-weight: 600; }
+.dv-about-section h3 .faint { font-weight: 400; }
+.dv-about-section > p { margin: 0; }
+.dv-about-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dv-about-rows li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dv-about-rows .avatar, .dv-about-mark { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; }
+.dv-about-mark svg { width: 13px; height: 13px; }
+.dv-about-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-about-rows li > :is(.ok, .bad, .wait, .warn) { flex: none; font-size: 12px; }
+.dv-about-section .ok { color: var(--green); }
+.dv-about-section .bad { color: var(--red); }
+.dv-about-section .wait { color: var(--blue); }
+.dv-about-section .warn { color: var(--yellow); }
+.dv-about-passed { margin-top: 6px; }
+.dv-about-passed summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.dv-about-passed[open] summary { margin-bottom: 6px; }
 .dv-about-text { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.55; }
 .dv-about-text .md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 12px; }
 .dv-about-text .md :is(h1, h2, h3, h4) { margin: 20px 0 8px; font-size: 15px; }

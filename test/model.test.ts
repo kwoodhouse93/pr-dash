@@ -1163,6 +1163,27 @@ describe('up to date', () => {
   })
 })
 
+describe('requested reviewers', () => {
+  it('keeps the people and teams still asked to review', () => {
+    const pull = mapPullRequest(
+      githubPull({
+        reviewRequests: {
+          nodes: [
+            { requestedReviewer: { __typename: 'User', login: 'grace', avatarUrl: 'https://avatars.example/grace' } },
+            { requestedReviewer: { __typename: 'Team', combinedSlug: 'acme/payments' } },
+            { requestedReviewer: null },
+          ],
+        },
+      }),
+      { viewer: 'ada', requiredNames: [], requiredApprovals: 0, dismissStale: false, committedAt: null, checks: [] },
+    )
+    expect(pull.requestedReviewers).toEqual([
+      { name: 'grace', avatarUrl: 'https://avatars.example/grace', team: false },
+      { name: 'acme/payments', avatarUrl: null, team: true },
+    ])
+  })
+})
+
 function githubPull(over: Partial<GitHubPull> = {}): GitHubPull {
   return {
     id: 'pr-1',

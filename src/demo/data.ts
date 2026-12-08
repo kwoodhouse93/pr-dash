@@ -296,7 +296,7 @@ function minePulls(): PullRequest[] {
       ci: 'running',
       review: null,
       issues: [ISSUES.guest],
-      over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 2 },
+      over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 2, requestedReviewers: [{ name: 'grace', avatarUrl: null, team: false }] },
     }),
     pull({
       repo: 'web',
@@ -327,6 +327,10 @@ function minePulls(): PullRequest[] {
       issues: [ISSUES.cards],
       over: {
         initiativeIds: [LAUNCH],
+        requestedReviewers: [
+          { name: 'linus', avatarUrl: null, team: false },
+          { name: `${ORG}/payments`, avatarUrl: null, team: true },
+        ],
         threadCount: 3,
         unresolvedCount: 2,
         awaitingYouCount: 2,

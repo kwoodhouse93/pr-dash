@@ -42,6 +42,12 @@ The GitHub button at the top of the review page opens the pull request on GitHub
 
 ![The top of the review page, with the GitHub button beside the description and comments buttons](media/2026-12-08/review-github-link.png)
 
+### Reviewers and checks on the review page
+
+The review page's About tab now lists the reviewers, as GitHub's sidebar does: who approved or asked for changes and when, who is still asked to review, people and teams alike, and how each AI reviewer did. Under them, Checks shows any failed or running check with a link to its run, and folds the passed ones under a count.
+
+![The About tab with its Reviewers and Checks sections](media/2026-12-08/review-page-about.png)
+
 ### Threads open where they are
 
 In the feedback drawer, a thread's file and line opens the review page scrolled to that thread in the diff, and Show in review on a comment opens the review page's comments with that comment showing. A thread on lines the diff no longer has, such as an outdated one, is shown in the comments instead. ⌘-click still opens them on GitHub.
