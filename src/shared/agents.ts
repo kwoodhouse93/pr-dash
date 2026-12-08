@@ -92,6 +92,10 @@ export type AgentChecks = {
     /** Why T3 Code could not say what it is linked to, or null. While set, `environments` is empty and says nothing about the links. */
     environmentsProblem: string | null
   }
+  orca: {
+    /** The agents Orca can start on this machine. Empty when Orca did not answer. */
+    agents: { id: string; name: string; default: boolean }[]
+  }
   /** What T3 Code said about each repository, for the environment and folder it had then. */
   repos: Record<
     string,

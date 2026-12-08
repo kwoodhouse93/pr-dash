@@ -14,13 +14,19 @@ The review page has a Tour tab (T). Make a tour there and an agent reads the pul
 
 ### Agents in Orca
 
-Orca is now a third place to run agents, next to Cursor and T3 Code. Choose it under Settings > Agents, for every repository or for one. Each agent gets its own Orca worktree, made from the pull request's branch and linked to it, and runs Orca's default agent there. The repository has to be a project in Orca.
+Orca is now a third place to run agents, next to Cursor and T3 Code. Choose it under Settings > Agents, for every repository or for one, and pick which of Orca's agents starts, such as Claude or Codex. The repository has to be a project in Orca.
 
-![Orca in Settings > Agents, chosen for one repository](media/2026-12-08/orca-settings.png)
+![Orca in Settings > Agents, with Codex chosen for one repository](media/2026-12-08/orca-settings.png)
+
+When you already have an Orca worktree on the pull request's branch, the agent starts there, beside your own work. Otherwise it gets a new worktree made from the branch and linked to the pull request. Orca shows a new worktree's card as in progress, then in review with the agent's answer once it finishes.
 
 The Agents list follows an Orca run as it works and shows its last reply. Open in Orca shows the run's worktree in the Orca app.
 
 ![A finished Orca run with Open in Orca](media/2026-12-08/orca-agent.png)
+
+When an Orca agent asks a question, answer it from the Agents list. The reply goes to the agent through Orca.
+
+![An Orca agent asking a question, with a reply written under it](media/2026-12-08/orca-reply.png)
 
 ### Find on the review page
 

@@ -246,6 +246,10 @@ export type AgentRouting = {
   environments?: Record<string, string>
   /** Where T3 Code threads start unless a repository says otherwise. Null is this machine. */
   defaultEnvironmentId?: string | null
+  /** Which of Orca's agents runs for each repository that says. */
+  orcaAgents?: Record<string, string>
+  /** Which of Orca's agents runs unless a repository says otherwise. Null is Orca's own default. */
+  defaultOrcaAgent?: string | null
 }
 
 export type RepoMark = { icon: string; color: string }

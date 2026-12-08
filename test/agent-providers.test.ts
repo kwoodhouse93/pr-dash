@@ -45,23 +45,35 @@ describe('agent routing', () => {
 
   it('stores the default, each repository choice, and drops a repository with nothing set', () => {
     const db = openDatabase(path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-agents-')), 'db.sqlite'))
-    expect(db.agentRouting()).toEqual({ defaultProvider: 'cursor', repos: {}, checkouts: {}, environments: {}, defaultEnvironmentId: null })
+    expect(db.agentRouting()).toEqual({
+      defaultProvider: 'cursor',
+      repos: {},
+      checkouts: {},
+      environments: {},
+      defaultEnvironmentId: null,
+      orcaAgents: {},
+      defaultOrcaAgent: null,
+    })
     db.setDefaultProvider('t3')
-    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: '~/code/app' })
-    db.setRepoAgent('acme/web', { provider: 'cursor', environmentId: 'env-1', checkout: null })
+    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: '~/code/app', orcaAgent: null })
+    db.setRepoAgent('acme/web', { provider: 'cursor', environmentId: 'env-1', checkout: null, orcaAgent: null })
+    db.setRepoAgent('acme/api', { provider: 'orca', environmentId: null, checkout: null, orcaAgent: 'codex' })
     db.setDefaultEnvironment('env-2')
+    db.setDefaultOrcaAgent('claude')
     // Everything chosen goes with the routing, so Settings can show it without asking the providers.
     const routing = {
       defaultProvider: 't3',
-      repos: { 'acme/web': 'cursor' },
+      repos: { 'acme/web': 'cursor', 'acme/api': 'orca' },
       checkouts: { 'acme/app': '~/code/app' },
       environments: { 'acme/web': 'env-1' },
       defaultEnvironmentId: 'env-2',
+      orcaAgents: { 'acme/api': 'codex' },
+      defaultOrcaAgent: 'claude',
     }
     expect(db.agentRouting()).toEqual(routing)
     expect(db.snapshot().agents).toEqual(routing)
-    expect(db.repoAgents().get('acme/app')).toEqual({ provider: null, environmentId: null, checkout: '~/code/app' })
-    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: null })
+    expect(db.repoAgents().get('acme/app')).toEqual({ provider: null, environmentId: null, checkout: '~/code/app', orcaAgent: null })
+    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: null, orcaAgent: null })
     expect(db.repoAgents().has('acme/app')).toBe(false)
   })
 
@@ -376,7 +388,7 @@ describe('T3 Code threads on a linked environment', () => {
     expect(db.defaultEnvironment()).toBeNull()
     expect(db.agentRouting().defaultProvider).toBe('t3')
     // A repository held to this machine is kept, though it names no provider or folder.
-    db.setRepoAgent('acme/app', { provider: null, environmentId: LOCAL_ENVIRONMENT, checkout: null })
+    db.setRepoAgent('acme/app', { provider: null, environmentId: LOCAL_ENVIRONMENT, checkout: null, orcaAgent: null })
     expect(db.repoAgents().get('acme/app')?.environmentId).toBe(LOCAL_ENVIRONMENT)
   })
 

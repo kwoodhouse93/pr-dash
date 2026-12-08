@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { sessionLinks } from '../src/shared/agents.ts'
 import type { AgentSession } from '../src/shared/types.ts'
-import { launchedSession, launchedWorktree, orcaRepoFor, orcaSession, worktreeName, type OrcaRead } from '../src/server/orca.ts'
+import {
+  cardLine,
+  launchedRun,
+  launchedWorktree,
+  orcaRepoFor,
+  orcaSession,
+  worktreeName,
+  worktreeOf,
+  worktreeOnBranch,
+  type OrcaRead,
+} from '../src/server/orca.ts'
 
 const WORKTREE = 'repo-1::/Users/me/orca/workspaces/app/pr-7-ci-abc'
 
@@ -47,11 +57,14 @@ describe('launch answers', () => {
 
   it('reads the worktree id and the session id', () => {
     expect(launchedWorktree(created)).toBe(WORKTREE)
-    expect(launchedSession(created)).toBe('chat-1')
+    expect(launchedRun(created)).toBe('chat-1')
   })
 
-  it('has no session id for a terminal agent that has not reported yet', () => {
-    expect(launchedSession({ worktree: { id: WORKTREE }, launch: { outcome: { kind: 'terminal', handle: 'term_1' } } })).toBeNull()
+  it.each([
+    ['keeps the handle of a terminal agent that has not reported yet', { launch: { outcome: { kind: 'terminal', handle: 'term_1' } } }, 'term:term_1'],
+    ['has nothing to read by when Orca gave neither', { launch: { outcome: { kind: 'structured' } } }, null],
+  ])('%s', (_name, launched, want) => {
+    expect(launchedRun(launched)).toBe(want)
   })
 
   it('names each run apart, as a branch name can be', () => {
@@ -88,5 +101,37 @@ describe('orcaSession', () => {
 describe('Orca links', () => {
   it('has no address to open, since the server shows the worktree in Orca', () => {
     expect(sessionLinks(session())).toEqual({ webUrl: null, appUrl: null })
+  })
+})
+
+describe('worktreeOnBranch', () => {
+  const on = (id: string, patch: Record<string, unknown> = {}) => ({ id, branch: 'refs/heads/ada/fix', lastActivityAt: 1, ...patch })
+
+  it.each([
+    ['finds none when no worktree is on the branch', [on('a', { branch: 'refs/heads/main' })], null],
+    ['skips an archived worktree', [on('a', { isArchived: true })], null],
+    ['picks the most recently used', [on('a', { lastActivityAt: 1 }), on('b', { lastActivityAt: 5 })], 'b'],
+    ['prefers another worktree to the main checkout', [on('main', { isMainWorktree: true, lastActivityAt: 9 }), on('b')], 'b'],
+    ['takes the main checkout when it is the only one on the branch', [on('main', { isMainWorktree: true })], 'main'],
+  ])('%s', (_name, worktrees, want) => {
+    expect(worktreeOnBranch(worktrees, 'ada/fix')?.id ?? null).toBe(want)
+  })
+})
+
+describe('worktreeOf', () => {
+  it.each([
+    ['a worktree made for the run', WORKTREE, WORKTREE],
+    ['a run in a worktree it shares', `${WORKTREE}#run-mxeij77l`, WORKTREE],
+  ])('reads %s', (_name, agentId, want) => {
+    expect(worktreeOf(agentId)).toBe(want)
+  })
+})
+
+describe('cardLine', () => {
+  it.each([
+    ['takes the first line without its markup', '## **Fixed** the `lint` step\n\nMore detail.', 'Fixed the lint step'],
+    ['shortens a long line', 'x'.repeat(200), `${'x'.repeat(139)}…`],
+  ])('%s', (_name, text, want) => {
+    expect(cardLine(text)).toBe(want)
   })
 })

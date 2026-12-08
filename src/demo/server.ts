@@ -146,25 +146,37 @@ app.post('/api/assignments', async (c) => {
 })
 
 app.post('/api/agents', async (c) => {
-  const { defaultProvider, defaultEnvironmentId } = await body<{ defaultProvider: AgentProviderId; defaultEnvironmentId: string | null }>(c)
+  const { defaultProvider, defaultEnvironmentId, defaultOrcaAgent } = await body<{
+    defaultProvider: AgentProviderId
+    defaultEnvironmentId: string | null
+    defaultOrcaAgent: string | null
+  }>(c)
   if (!snap.agents) return c.json(snap)
-  if (defaultEnvironmentId !== undefined) snap.agents.defaultEnvironmentId = defaultEnvironmentId
+  if (defaultOrcaAgent !== undefined) snap.agents.defaultOrcaAgent = defaultOrcaAgent
+  else if (defaultEnvironmentId !== undefined) snap.agents.defaultEnvironmentId = defaultEnvironmentId
   else if (defaultProvider) snap.agents.defaultProvider = defaultProvider
   return c.json(snap)
 })
 
 app.post('/api/agents/repo', async (c) => {
-  const { repo, provider, environmentId } = await body<{ repo: string; provider: AgentProviderId | null; environmentId: string | null }>(c)
+  const { repo, provider, environmentId, orcaAgent } = await body<{
+    repo: string
+    provider: AgentProviderId | null
+    environmentId: string | null
+    orcaAgent: string | null
+  }>(c)
   if (!snap.agents || !repo) return c.json(snap)
   const without = <T>(map: Record<string, T> | undefined) => Object.fromEntries(Object.entries(map ?? {}).filter(([name]) => name !== repo))
   snap.agents.repos = provider ? { ...snap.agents.repos, [repo]: provider } : without(snap.agents.repos)
   if (environmentId !== undefined)
     snap.agents.environments = environmentId ? { ...snap.agents.environments, [repo]: environmentId } : without(snap.agents.environments)
+  if (orcaAgent !== undefined) snap.agents.orcaAgents = orcaAgent ? { ...snap.agents.orcaAgents, [repo]: orcaAgent } : without(snap.agents.orcaAgents)
   return c.json(snap)
 })
 
 app.post('/api/agents/t3/disconnect', sameSnapshot)
 app.post('/api/agents/orca/open', (c) => c.json({ opened: true }))
+app.post('/api/agents/orca/reply', (c) => c.json({ sent: true }))
 
 // An agent is listed as started and stays running, since there is nothing behind it to finish.
 app.post('/api/pulls/agents', async (c) => {

@@ -6,7 +6,7 @@ import { agentTask } from './agent-tasks.ts'
 import { cursorProvider } from './cursor.ts'
 import type { DashboardDb } from './db.ts'
 import { Refused } from './errors.ts'
-import { orcaProvider } from './orca.ts'
+import { installedOrcaAgents, orcaProvider } from './orca.ts'
 import { t3Origin } from './t3-home.ts'
 import { t3ConnectedUntil } from './t3-mcp.ts'
 import { checkoutProblem, shortFolder, t3Environments, t3Provider, t3ProjectsByRepo, t3RemoteProjects, type T3Project } from './t3.ts'
@@ -50,7 +50,7 @@ export async function launchAgent(db: DashboardDb, pr: PullRequest, request: Age
       pr,
       request,
       task: agentTask(pr, request, request.kind === 'conflict' ? upstackOf(db, pr) : []),
-      target: { environmentId, checkout },
+      target: { environmentId, checkout, orcaAgent: id === 'orca' ? (repo?.orcaAgent ?? db.agentRouting().defaultOrcaAgent ?? null) : null },
     })
     db.saveAgentSession(pr.key, session)
     return session
@@ -116,7 +116,7 @@ export async function agentChecks(db: DashboardDb): Promise<AgentChecks> {
         }),
     )
   }
-  const [providers, repos] = await Promise.all([
+  const [providers, repos, orcaAgents] = await Promise.all([
     Promise.all(
       AGENT_PROVIDERS.map(async ({ id }) => ({
         id,
@@ -147,6 +147,13 @@ export async function agentChecks(db: DashboardDb): Promise<AgentChecks> {
         return [repo, check] as const
       }),
     ),
+    installedOrcaAgents().catch(() => []),
   ])
-  return { t3Origin: t3Origin(), providers, t3: { connectedUntil, environments, environmentsProblem: links.problem }, repos: Object.fromEntries(repos) }
+  return {
+    t3Origin: t3Origin(),
+    providers,
+    t3: { connectedUntil, environments, environmentsProblem: links.problem },
+    orca: { agents: orcaAgents },
+    repos: Object.fromEntries(repos),
+  }
 }

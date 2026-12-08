@@ -15,6 +15,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   botSettings,
   mergeLogsByEntry,
   codeTours,
+  orcaAgents,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -290,4 +291,12 @@ function codeTours(db: DatabaseSync) {
 /** A queue entry's log lines are read by entry, every time the queue is polled. */
 function mergeLogsByEntry(db: DatabaseSync) {
   db.exec('CREATE INDEX merge_logs_entry ON merge_logs (entry_id, id)')
+}
+
+/** Which of Orca's agents a run starts, by default and for a repository. Null is Orca's own default. */
+function orcaAgents(db: DatabaseSync) {
+  db.exec(`
+    ALTER TABLE agent_settings ADD COLUMN orca_agent TEXT;
+    ALTER TABLE repo_agents ADD COLUMN orca_agent TEXT;
+  `)
 }

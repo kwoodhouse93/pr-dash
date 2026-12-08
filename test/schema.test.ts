@@ -35,13 +35,18 @@ describe('database steps', () => {
     openDatabase(file)
     const db = new DatabaseSync(file)
     const after = version(db)
-    // The shape a database had before code tours were kept.
-    db.exec(`DROP TABLE code_tours; PRAGMA user_version = ${after - 1}`)
+    // The shape a database had before it kept which of Orca's agents to start.
+    db.exec(`
+      ALTER TABLE agent_settings DROP COLUMN orca_agent;
+      ALTER TABLE repo_agents DROP COLUMN orca_agent;
+      PRAGMA user_version = ${after - 1};
+    `)
     db.close()
-    openDatabase(file)
+    expect(openDatabase(file).agentRouting().defaultOrcaAgent).toBeNull()
     const reopened = new DatabaseSync(file)
     expect(version(reopened)).toBe(after)
-    expect(columns(reopened, 'code_tours')).toEqual(['pr_key', 'agent_id', 'tour', 'started_at', 'written_at'])
+    expect(columns(reopened, 'repo_agents')).toContain('orca_agent')
+    expect(columns(reopened, 'agent_settings')).toContain('orca_agent')
   })
 
   it('brings a database from before the steps were counted up to date', () => {

@@ -8,6 +8,8 @@ export type AgentTarget = {
   environmentId: string | null
   /** The repository's folder in that environment. */
   checkout: string | null
+  /** Which of Orca's agents to start. Null is Orca's own default. */
+  orcaAgent: string | null
 }
 
 export type AgentStart = {

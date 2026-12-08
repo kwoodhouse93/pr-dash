@@ -956,7 +956,7 @@ function replyHint(note: FeedbackNote): string {
   return `Posts a reply that quotes this comment, ${extra.join(' and ')}.`
 }
 
-function ReplyForm({
+export function ReplyForm({
   hint,
   shut = false,
   pending,
