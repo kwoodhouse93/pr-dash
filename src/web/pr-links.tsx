@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, type MouseEvent, type ReactNode, useContext } from 'react'
 import { graphitePrUrl } from './format.ts'
 
 /**
@@ -77,4 +77,62 @@ function anchorHash(anchor: GraphiteAnchor | null | undefined): string | null {
   if (!anchor || !id) return null
   const prefix = anchor.kind === 'thread' ? 'thread' : anchor.kind === 'comment' ? 'comment' : anchor.kind === 'discussion' ? 'discussion' : 'review'
   return `${prefix}-${encodeURIComponent(id)}`
+}
+
+/** `owner/repo#123` for a pull request's GitHub URL, or null when the URL is not one. */
+export function pullKeyOf(url: string): string | null {
+  const match = GITHUB_PULL.exec(url)
+  return match ? `${match[1]}/${match[2]}#${match[3]}` : null
+}
+
+/** Set by the review page's provider. */
+export const OpenReviewContext = createContext<(key: string) => void>(() => {})
+
+/** Opens a pull request on the review page, by its key, whether or not it is on a list. */
+export function useOpenReview(): (key: string) => void {
+  return useContext(OpenReviewContext)
+}
+
+/**
+ * A link to a pull request. Set to open here, a plain click opens the review page and a new-tab click still opens
+ * GitHub; otherwise it opens on the chosen host. `onOpen` runs after the review page is asked for, so a drawer can close.
+ */
+export function PrLink({
+  url,
+  anchor,
+  className,
+  title,
+  reviewKey,
+  onOpen,
+  children,
+}: {
+  url: string
+  /** The pull request to review when it is not the one `url` names, as for a stack's first one waiting. */
+  reviewKey?: string
+  anchor?: GraphiteAnchor | null
+  className?: string
+  title?: string
+  onOpen?: () => void
+  children: ReactNode
+}) {
+  const host = usePrLinkHost()
+  const open = useOpenReview()
+  const key = host === 'dash' ? (reviewKey ?? pullKeyOf(url)) : null
+  return (
+    <a
+      className={className}
+      href={prHref(url, host, anchor)}
+      target="_blank"
+      rel="noreferrer"
+      title={title}
+      onClick={(event: MouseEvent) => {
+        if (!key || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        open(key)
+        onOpen?.()
+      }}
+    >
+      {children}
+    </a>
+  )
 }

@@ -66,12 +66,14 @@ type DiffViewProps = {
   loadDiff?: (pr: PullRequest) => Promise<PullDiff>
   /** Opened from another pull request in its stack, so the page is already up and does not slide in. */
   switched?: boolean
+  /** A pull request on neither list that has merged or closed. */
+  outcome?: 'merged' | 'closed' | null
 }
 
 const readDiff = (pr: PullRequest) => api.pullDiff(pr.key)
 
 /** A pull request's changes over the whole window, to read file by file and review. */
-export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOpen, loadDiff = readDiff, switched = false }: DiffViewProps) {
+export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOpen, loadDiff = readDiff, switched = false, outcome = null }: DiffViewProps) {
   const viewer = useViewer()
   const onCounts = useFeedbackCounts()
   const host = usePrLinkHost()
@@ -464,6 +466,7 @@ export function DiffView({ pr, onClose, onReviewed, stack = [], below = [], onOp
             <span className="dv-number">#{pr.number}</span> {pr.title}
           </a>
           <p>
+            {outcome ? <span className={`pill ${outcome}`}>{outcome === 'merged' ? 'Merged' : 'Closed'}</span> : null}
             <span>{pr.repoName}</span>
             <span className="dv-branch">{pr.headRef}</span>
             <span aria-hidden="true">→</span>

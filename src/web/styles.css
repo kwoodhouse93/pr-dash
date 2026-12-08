@@ -2675,7 +2675,11 @@ tr.draft .cobweb { opacity: 0.5; }
   white-space: nowrap;
 }
 .dv-number { color: var(--faint); font-weight: 400; }
+.dv-title .pill.merged { color: var(--purple); }
+.dv-title .pill.closed { color: var(--red); }
 .dv-page.switched { animation: none; }
+/* A pull request on neither list is read from GitHub before the review page opens. */
+html.opening-review, html.opening-review * { cursor: progress !important; }
 /* Popovers open from inside the review page, which sits over the list's own popovers. */
 body:has(.dv-page) .popover { z-index: 41; }
 

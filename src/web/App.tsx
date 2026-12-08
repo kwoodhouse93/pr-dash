@@ -19,6 +19,7 @@ import { MenuProvider } from './menus.tsx'
 import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
 import { PrLinksProvider } from './pr-links.tsx'
 import { MarkdownCommentsContext } from './markdown.tsx'
+import { ReviewPageProvider } from './review-page.tsx'
 import { MergeQueuePage } from './queue.tsx'
 import { AgentProvider } from './agent-launch.tsx'
 import { agentItems, AgentsPage } from './agents.tsx'
@@ -330,6 +331,7 @@ export function App() {
     return new Map([...keys].map(([id, set]) => [id, set.size]))
   }, [mine, review])
   const prByKey = useMemo(() => new Map(prs.map((pr) => [pr.key, pr])), [prs])
+  const reviewable = useMemo(() => [...mine, ...review], [mine, review])
   const viewer = data?.viewer ?? null
   const flat = useMemo(() => new Set(viewPrefs.flat), [viewPrefs.flat])
   const outline = useMemo(
@@ -420,6 +422,14 @@ export function App() {
   return (
     <PrLinksProvider host={prefs.prLinks}>
       <MarkdownCommentsContext.Provider value={prefs.markdownComments}>
+      <ReviewPageProvider
+        prs={reviewable}
+        viewer={viewer}
+        onFeedback={applyFeedback}
+        onRefreshPr={async (key) => {
+          snapshot.replace(await api.refreshPull(key))
+        }}
+      >
         <MenuProvider>
           <RepoMarksProvider marks={data?.repoMarks}>
             <Toasts scheme={themeOf(prefs.theme).scheme} />
@@ -855,6 +865,7 @@ export function App() {
             </ChristmasProvider>
           </RepoMarksProvider>
         </MenuProvider>
+      </ReviewPageProvider>
       </MarkdownCommentsContext.Provider>
     </PrLinksProvider>
   )

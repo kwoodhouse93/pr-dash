@@ -8,8 +8,8 @@ import { blockRails, type Bucket, type StackBlock } from '../../shared/view.ts'
 import { firstToReview } from '../diff/stack-strip.tsx'
 import { Feedback, feedbackTarget, useViewer } from '../feedback.tsx'
 import { isLinearIdentifier, IssueControls } from '../issue-controls.tsx'
-import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { RepoIcon } from '../repo-mark.tsx'
+import { PrLink } from '../pr-links.tsx'
 import { Agents } from './agents-cell.tsx'
 import { Conflict, lowestBehindKey, UpToDate } from './branch.tsx'
 import { Age, Authors, CopyNumber, OpenLinks, Size, When } from './cells.tsx'
@@ -193,7 +193,9 @@ function DataRow({
               Fork
             </span>
           ) : null}
-          <TitleLink url={pr.url} title={pr.title} onOpen={() => onOpenDiff(pr.key)} />
+          <PrLink url={pr.url} title={pr.title} reviewKey={pr.key}>
+            {pr.title}
+          </PrLink>
         </div>
         <Subline menuScope={pr.id} issues={hideIssue ? [] : pr.linearIssues} />
       </td>
@@ -282,13 +284,10 @@ function SummaryRow({
   const readyCount = segments.filter((segment) => segment.state === 'ready').length
   const allDraft = summary.draftCount === visible.length
   const motion = useContext(MotionContext)
-  const openStack = () => {
-    const start = firstToReview(
-      segments.map((segment) => segment.pr),
-      viewer,
-    )
-    if (start) onOpenDiff(start.key)
-  }
+  const stackStart = firstToReview(
+    segments.map((segment) => segment.pr),
+    viewer,
+  )
   return (
     <tr
       className={`stack ${ci === 'red' ? 'fail' : ''}${allDraft ? ' draft' : ''}${mark ? ' held' : ''}${locked ? ' pending' : ''}${spineClass(spine, tone)}${motionClass(
@@ -317,7 +316,9 @@ function SummaryRow({
           >
             <SegmentRun nodes={forest} />
           </span>
-          <TitleLink url={summary.url} title={summary.title} onOpen={openStack} />
+          <PrLink url={summary.url} title={summary.title} reviewKey={stackStart?.key}>
+            {summary.title}
+          </PrLink>
           {branches > 1 ? <span className="pill">{branches} branches</span> : null}
           {summary.partial ? <span className="pill">partial</span> : null}
         </div>
@@ -333,7 +334,7 @@ function SummaryRow({
           <RepoIcon repo={summary.repo} label />
         </td>
       ) : null}
-      <Size additions={summary.additions} deletions={summary.deletions} files={summary.changedFiles} onOpen={openStack} />
+      <Size additions={summary.additions} deletions={summary.deletions} files={summary.changedFiles} onOpen={() => stackStart && onOpenDiff(stackStart.key)} />
       <Age id={`age:${block.id}`} readyAt={summary.readyAt} createdAt={summary.createdAt} />
       <When iso={summary.updatedAt} />
       <td>
@@ -476,25 +477,5 @@ function Subline({ menuScope, issues }: { menuScope: string; issues: LinearIssue
         </span>
       ))}
     </div>
-  )
-}
-
-/** A pull request's title. Set to open here, a plain click opens the review page; a new-tab click still opens GitHub. */
-function TitleLink({ url, title, onOpen }: { url: string; title: string; onOpen: () => void }) {
-  const host = usePrLinkHost()
-  return (
-    <a
-      href={prHref(url, host)}
-      target="_blank"
-      rel="noreferrer"
-      title={title}
-      onClick={(event) => {
-        if (host !== 'dash' || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
-        onOpen()
-      }}
-    >
-      {title}
-    </a>
   )
 }

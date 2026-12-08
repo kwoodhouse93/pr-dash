@@ -789,25 +789,36 @@ function entry(id: string, position: number, kind: MergeEntry['kind'], status: M
 }
 
 /** One merge under way and one waiting behind it, with two that finished. */
+/** Pull requests that merged through the queue and are on neither list, so they open on the review page from GitHub. */
+export function mergedPulls(snap: Snapshot): PullRequest[] {
+  const limits = snap.pullRequests.find((pr) => pr.key === `${ORG}/api#1284`)!
+  const past = (number: number, title: string, repo: string): PullRequest => ({
+    ...limits,
+    id: `PR_demo_${number}`,
+    key: `${ORG}/${repo}#${number}`,
+    repo: `${ORG}/${repo}`,
+    repoName: repo,
+    number,
+    title,
+    url: `https://github.com/${ORG}/${repo}/pull/${number}`,
+    headRef: `ada/${number}`,
+  })
+  return [past(801, 'Move the cart total into one component', 'web'), past(1281, 'Return 429 with a Retry-After header', 'api')]
+}
+
 export function queue(snap: Snapshot): QueueSnapshot {
   const find = (key: string) => snap.pullRequests.find((pr) => pr.key === key)!
   const limits = find(`${ORG}/api#1284`)
   const images = find(`${ORG}/infra#77`)
-  const past = (number: number, title: string, repo: string): PullRequest => ({
-    ...limits,
-    key: `${ORG}/${repo}#${number}`,
-    number,
-    title,
-    headRef: `ada/${number}`,
-  })
+  const [cart, retry] = mergedPulls(snap)
   return {
     entries: [
       entry('merge-2', 0, 'pr', 'active', 0.2, [step(limits, 0, 'merge', 'rebasing', 'Bringing the branch up to date with main')]),
       entry('merge-3', 1, 'pr', 'queued', 0.1, [step(images, 0, 'merge', 'queued', null)]),
     ],
     history: [
-      entry('merge-1', 0, 'pr', 'done', 7, [step(past(801, 'Move the cart total into one component', 'web'), 0, 'merge', 'merged', null)]),
-      entry('merge-0', 0, 'pr', 'done', 21, [step(past(1281, 'Return 429 with a Retry-After header', 'api'), 0, 'merge', 'merged', null)]),
+      entry('merge-1', 0, 'pr', 'done', 7, [step(cart!, 0, 'merge', 'merged', null)]),
+      entry('merge-0', 0, 'pr', 'done', 21, [step(retry!, 0, 'merge', 'merged', null)]),
     ],
   }
 }

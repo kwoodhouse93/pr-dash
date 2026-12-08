@@ -27,6 +27,7 @@ import {
 import { enrichLinearProjects } from './linear.ts'
 import { withRequestSignal } from './request-signal.ts'
 import type { FeedbackLoad, SyncKind, SyncStatus } from '../shared/sync.ts'
+import type { PullState } from '../shared/diff.ts'
 import { createSyncQueue, SyncCancelled } from './sync-queue.ts'
 
 export { SyncCancelled }
@@ -189,7 +190,7 @@ export function refreshPull(db: DashboardDb, key: string): Promise<Snapshot> {
  * Any pull request the token can read, mapped as the lists map theirs but not stored, so the review page can open one
  * that is on neither list. A pull request on a list is returned as it is there.
  */
-export async function readAnyPull(db: DashboardDb, repo: string, number: number): Promise<{ pull: PullRequest; state: 'open' | 'closed' | 'merged' }> {
+export async function readAnyPull(db: DashboardDb, repo: string, number: number): Promise<{ pull: PullRequest; state: PullState }> {
   const snap = db.snapshot()
   const listed = [...snap.pullRequests, ...snap.reviewPullRequests].find((pr) => pr.repo === repo && pr.number === number)
   if (listed) return { pull: listed, state: 'open' }

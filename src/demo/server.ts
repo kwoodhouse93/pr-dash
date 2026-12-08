@@ -8,6 +8,7 @@ import type { MergeEntry } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
 import {
+  mergedPulls,
   activity,
   agentChecks,
   catalog,
@@ -44,7 +45,7 @@ function everyPull(): PullRequest[] {
 }
 
 function pullAt(key: unknown): PullRequest | undefined {
-  return everyPull().find((pr) => pr.key === key)
+  return [...everyPull(), ...mergedPulls(snap)].find((pr) => pr.key === key)
 }
 
 const sameSnapshot = (c: Context) => c.json(snap)
@@ -305,6 +306,13 @@ app.post('/api/feedback/note', threads)
 app.post('/api/feedback/resolve', threads)
 app.post('/api/feedback/local', threads)
 
+app.get('/api/pull', (c) => {
+  const key = c.req.query('key')
+  const listed = everyPull().find((pr) => pr.key === key)
+  if (listed) return c.json({ pull: listed, state: 'open' })
+  const merged = pullAt(key)
+  return merged ? c.json({ pull: merged, state: 'merged' }) : c.json({ error: 'The demo has no such pull request.' }, 404)
+})
 app.get('/api/diff', (c) => {
   const pr = pullAt(c.req.query('key'))
   return pr ? c.json(diff(pr)) : c.json({ error: 'That pull request is no longer on your lists.' }, 404)

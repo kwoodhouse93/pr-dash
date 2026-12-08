@@ -4,8 +4,9 @@ import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { QueueSnapshot } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
+import type { PullState } from '../shared/diff.ts'
 import { SYNC_CANCELLED, type FeedbackLoad, type SyncStatus } from '../shared/sync.ts'
-import type { AgentProviderId, LinearAssignee, LinearStatus, RepoMark, Snapshot, ListName } from '../shared/types.ts'
+import type { AgentProviderId, LinearAssignee, LinearStatus, PullRequest, RepoMark, Snapshot, ListName } from '../shared/types.ts'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
@@ -99,6 +100,8 @@ export const api = {
     ),
   linkLinearIssue: (key: string, identifier: string) => post<Snapshot>('/api/linear/links', { key, identifier }),
   setLocallyResolved: (key: string, itemId: string, resolved: boolean) => post<FeedbackPayload>('/api/feedback/local', { key, itemId, resolved }),
+  /** Any pull request the token can read, on a list or not, with whether it is still open. */
+  pull: (key: string) => request<{ pull: PullRequest; state: PullState }>(`/api/pull?key=${encodeURIComponent(key)}`),
   pullDiff: (key: string) => request<PullDiff>(`/api/diff?key=${encodeURIComponent(key)}`),
   fileText: (key: string, path: string, ref: string) => request<{ text: string }>(`/api/diff/file?${new URLSearchParams({ key, path, ref })}`),
   stackBelow: (key: string) => request<{ below: StackNeighbour[] }>(`/api/stack/below?key=${encodeURIComponent(key)}`),
