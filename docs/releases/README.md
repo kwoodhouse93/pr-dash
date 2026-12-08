@@ -22,6 +22,12 @@ The review page now opens from every pull request link, not only the list: the m
 
 ![The review page for a merged pull request, opened from the merge queue's history](media/2026-12-08/review-merged.png)
 
+### Threads open where they are
+
+In the feedback drawer, a thread's file and line opens the review page scrolled to that thread in the diff, and Show in review on a comment opens the review page's comments with that comment showing. A thread on lines the diff no longer has, such as an outdated one, is shown in the comments instead. ⌘-click still opens them on GitHub.
+
+![The review page scrolled to a thread, opened from the feedback drawer](media/2026-12-08/thread-in-review.png)
+
 ### Also
 
 - The dashboard uses much less CPU. Reading the merge queue no longer slows down as merges pile up, an empty queue is checked less often, and the Christmas snow is cheaper to draw.

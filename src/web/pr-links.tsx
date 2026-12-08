@@ -85,12 +85,29 @@ export function pullKeyOf(url: string): string | null {
   return match ? `${match[1]}/${match[2]}#${match[3]}` : null
 }
 
+/** A thread or a conversation comment for the review page to show once it has loaded. */
+export type ReviewFocus = { kind: 'thread' | 'note'; id: string }
+
+type ReviewOpener = {
+  open: (key: string, focus?: ReviewFocus) => void
+  /** The pull request on the review page now, whose own links go to the host instead of opening it again. */
+  shown: string | null
+}
+
 /** Set by the review page's provider. */
-export const OpenReviewContext = createContext<(key: string) => void>(() => {})
+export const OpenReviewContext = createContext<ReviewOpener>({ open: () => {}, shown: null })
 
 /** Opens a pull request on the review page, by its key, whether or not it is on a list. */
-export function useOpenReview(): (key: string) => void {
-  return useContext(OpenReviewContext)
+export function useOpenReview(): ReviewOpener['open'] {
+  return useContext(OpenReviewContext).open
+}
+
+/** The key a plain click on this link opens on the review page, or null when it goes to the host. */
+export function useReviewKey(url: string, reviewKey?: string): string | null {
+  const host = usePrLinkHost()
+  const { shown } = useContext(OpenReviewContext)
+  const key = host === 'dash' ? (reviewKey ?? pullKeyOf(url)) : null
+  return key && key !== shown ? key : null
 }
 
 /**
@@ -100,6 +117,7 @@ export function useOpenReview(): (key: string) => void {
 export function PrLink({
   url,
   anchor,
+  focus,
   className,
   title,
   reviewKey,
@@ -110,14 +128,15 @@ export function PrLink({
   /** The pull request to review when it is not the one `url` names, as for a stack's first one waiting. */
   reviewKey?: string
   anchor?: GraphiteAnchor | null
+  focus?: ReviewFocus
   className?: string
   title?: string
   onOpen?: () => void
   children: ReactNode
 }) {
   const host = usePrLinkHost()
-  const open = useOpenReview()
-  const key = host === 'dash' ? (reviewKey ?? pullKeyOf(url)) : null
+  const { open } = useContext(OpenReviewContext)
+  const key = useReviewKey(url, reviewKey)
   return (
     <a
       className={className}
@@ -128,7 +147,7 @@ export function PrLink({
       onClick={(event: MouseEvent) => {
         if (!key || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
-        open(key)
+        open(key, focus)
         onOpen?.()
       }}
     >
