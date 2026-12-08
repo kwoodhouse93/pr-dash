@@ -168,4 +168,43 @@ After
       },
     ])
   })
+
+  it('reads HTML comments, on their own lines or inside a line', () => {
+    expect(
+      parseMarkdown(`## Summary
+<!-- Say what changed
+and why -->
+Fixed it <!-- inline --> today.
+
+<!-- left open
+Still hidden`),
+    ).toEqual([
+      { type: 'heading', level: 2, children: [{ type: 'text', text: 'Summary' }] },
+      { type: 'comment', text: '<!-- Say what changed\nand why -->' },
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', text: 'Fixed it ' },
+          { type: 'comment', text: '<!-- inline -->' },
+          { type: 'text', text: ' today.' },
+        ],
+      },
+      { type: 'comment', text: '<!-- left open\nStill hidden' },
+    ])
+  })
+
+  it('reads the text after a comment closes, and leaves comments in code alone', () => {
+    expect(parseMarkdown('<!-- note --> Visible\n\n```\n<!-- code -->\n```')).toEqual([
+      { type: 'comment', text: '<!-- note -->' },
+      { type: 'paragraph', children: [{ type: 'text', text: 'Visible' }] },
+      { type: 'code', text: '<!-- code -->' },
+    ])
+  })
+
+  it('does not take a details tag inside a comment', () => {
+    expect(parseMarkdown('<!--\n<details>\n-->\nText')).toEqual([
+      { type: 'comment', text: '<!--\n<details>\n-->' },
+      { type: 'paragraph', children: [{ type: 'text', text: 'Text' }] },
+    ])
+  })
 })

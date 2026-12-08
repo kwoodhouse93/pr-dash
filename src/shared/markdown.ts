@@ -5,6 +5,7 @@ export type Inline =
   | { type: 'em'; children: Inline[] }
   | { type: 'link'; href: string; children: Inline[] }
   | { type: 'break' }
+  | { type: 'comment'; text: string }
 
 export type Block =
   | { type: 'heading'; level: 1 | 2 | 3; children: Inline[] }
@@ -15,9 +16,12 @@ export type Block =
   | { type: 'table'; header: Inline[][]; rows: Inline[][][] }
   | { type: 'rule' }
   | { type: 'details'; open: boolean; summary: Inline[]; children: Block[] }
+  /** An HTML comment, `<!-- like this -->`, which GitHub does not show. */
+  | { type: 'comment'; text: string }
 
 const DETAILS_SLOT = /^\uE000details:(\d+)$/
 const DETAILS_OPEN = /^[ \t]*<details(\s[^>]*)?>/i
+const COMMENT_OPEN = /^ {0,3}<!--/
 
 export function parseMarkdown(source: string): Block[] {
   return parseMarkdownAt(source, 0)
@@ -45,6 +49,16 @@ function parseBlocks(source: string, slots: Block[]): Block[] {
     }
     if (line.trim() === '') {
       index += 1
+      continue
+    }
+    if (COMMENT_OPEN.test(line)) {
+      const taken = takeComment(lines, index)
+      blocks.push({ type: 'comment', text: taken.text })
+      index = taken.next
+      if (taken.after) {
+        index -= 1
+        lines[index] = taken.after
+      }
       continue
     }
     if (line.startsWith('```')) {
@@ -126,7 +140,7 @@ function parseBlocks(source: string, slots: Block[]): Block[] {
 function startsBlock(lines: string[], index: number): boolean {
   const line = lines[index] ?? ''
   if (line.trim() === '') return true
-  if (DETAILS_SLOT.test(line.trim())) return true
+  if (DETAILS_SLOT.test(line.trim()) || COMMENT_OPEN.test(line)) return true
   if (line.startsWith('```') || line.startsWith('>')) return true
   if (/^(#{1,6})\s+/.test(line) || isRule(line) || listItem(line) || isTableStart(lines, index)) return true
   return false
@@ -150,6 +164,12 @@ function liftDetails(source: string, depth: number): { text: string; slots: Bloc
         out.push(lines[index] ?? '')
         index += 1
       }
+      continue
+    }
+    if (COMMENT_OPEN.test(line)) {
+      const { next } = takeComment(lines, index)
+      out.push(...lines.slice(index, next))
+      index = next
       continue
     }
     if (DETAILS_OPEN.test(line)) {
@@ -180,6 +200,22 @@ function liftDetails(source: string, depth: number): { text: string; slots: Bloc
     index += 1
   }
   return { text: out.join('\n'), slots }
+}
+
+/**
+ * Reads the comment that opens at `lines[start]`. As on GitHub, one left open runs to the end, and any text after
+ * the close on its last line is given back to be read as its own line.
+ */
+function takeComment(lines: string[], start: number): { text: string; next: number; after: string } {
+  const opening = (lines[start] ?? '').trimStart()
+  for (let index = start; index < lines.length; index += 1) {
+    const line = index === start ? opening : (lines[index] ?? '')
+    const close = line.indexOf('-->', index === start ? 4 : 0)
+    if (close < 0) continue
+    const body = [...lines.slice(start, index).map((part, at) => (at === 0 ? opening : part)), line.slice(0, close + 3)]
+    return { text: body.join('\n'), next: index + 1, after: line.slice(close + 3).trim() }
+  }
+  return { text: [opening, ...lines.slice(start + 1)].join('\n').trimEnd(), next: lines.length, after: '' }
 }
 
 function consumeDetails(text: string): { open: boolean; inner: string; length: number } | null {
@@ -313,6 +349,15 @@ export function parseInlines(source: string): Inline[] {
       out.push({ type: 'break' })
       index += 1
       continue
+    }
+    if (source.startsWith('<!--', index)) {
+      const end = source.indexOf('-->', index + 4)
+      if (end >= 0) {
+        flush()
+        out.push({ type: 'comment', text: source.slice(index, end + 3) })
+        index = end + 3
+        continue
+      }
     }
     if (source[index] === '`') {
       const end = source.indexOf('`', index + 1)

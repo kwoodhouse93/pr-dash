@@ -309,7 +309,7 @@ function Section({ item, showPr, open, onToggle }: { item: AgentItem; showPr: bo
               {name} has not answered since {formatWhen(session.unreachableSince)}, so this status may be out of date.
             </p>
           ) : null}
-          {session.result ? <Markdown className="cursor-result agent-reply" text={session.result} /> : null}
+          {session.result ? <Markdown className="agent-reply" text={session.result} /> : null}
           <div className="agent-links">
             {links.appUrl ? (
               // A web address that hands off to the app opens in a tab. An app link goes straight to the app.

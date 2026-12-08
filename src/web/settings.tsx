@@ -83,6 +83,8 @@ export function SettingsPage({
   onSeasonal = () => {},
   christmas = null,
   mergeUnapproved = false,
+  markdownComments = false,
+  onMarkdownComments = () => {},
   approvalChecks = {},
   onApprovalChecks,
   botsSeen = [],
@@ -135,6 +137,9 @@ export function SettingsPage({
   /** Whether a pull request's menu offers to merge it without its required approval. */
   mergeUnapproved?: boolean
   onMergeUnapproved?: (on: boolean) => void
+  /** Whether HTML comments in descriptions and comments are shown. */
+  markdownComments?: boolean
+  onMarkdownComments?: (on: boolean) => void
   /** The required checks each repository treats as an approval, from the snapshot. */
   approvalChecks?: Record<string, string[]>
   /** Saves a repository's approval checks. Left out, the section is not shown. */
@@ -409,6 +414,23 @@ export function SettingsPage({
                   </button>
                   <button type="button" aria-pressed={!mergeUnapproved} onClick={() => onMergeUnapproved(false)}>
                     Off
+                  </button>
+                </div>
+              </div>
+              <div className="panel-row setting">
+                <div>
+                  <h3>Hidden comments</h3>
+                  <p className="panel-note">
+                    Shows <code>&lt;!-- comments --&gt;</code> in descriptions and replies, faded. GitHub hides them, such as the notes a pull request template
+                    leaves.
+                  </p>
+                </div>
+                <div className="segmented" role="group" aria-label="Hidden comments">
+                  <button type="button" aria-pressed={markdownComments} onClick={() => onMarkdownComments(true)}>
+                    Show
+                  </button>
+                  <button type="button" aria-pressed={!markdownComments} onClick={() => onMarkdownComments(false)}>
+                    Hide
                   </button>
                 </div>
               </div>

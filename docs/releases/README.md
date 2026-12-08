@@ -10,6 +10,12 @@ Settings > Workspace > Open pull requests in has a third choice, PR Dash, and it
 
 ![Open pull requests in, with PR Dash chosen](media/2026-12-08/open-prs-in-dash.png)
 
+### Hidden comments and clearer links in markdown
+
+Descriptions and comments no longer show `<!-- comments -->`, such as the notes a pull request template leaves, matching GitHub. To see them, faded, choose Show under Settings > Workspace > Hidden comments. Links in descriptions, comments and agent replies are now in the theme's accent colour and underlined, so they stand out from the text around them.
+
+![A pull request description with its link in the accent colour](media/2026-12-08/description-links.png)
+
 ## 7 December 2026
 
 ### Markdown styled as you type

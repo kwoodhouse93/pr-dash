@@ -128,11 +128,12 @@ const markdownStyle = HighlightStyle.define([
   { tag: tags.strong, fontWeight: '650' },
   { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.strikethrough, textDecoration: 'line-through' },
-  { tag: tags.link, color: 'var(--blue)' },
+  { tag: tags.link, color: 'var(--accent)' },
   { tag: tags.url, color: 'var(--faint)' },
   { tag: tags.quote, color: 'var(--muted)' },
   { tag: tags.monospace, class: 'md-editor-code' },
   { tag: [tags.processingInstruction, tags.contentSeparator], color: 'var(--faint)' },
+  { tag: tags.comment, color: 'var(--faint)' },
 ])
 
 const codeLine = Decoration.line({ class: 'md-editor-code-line' })

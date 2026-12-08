@@ -1013,9 +1013,10 @@ export function diff(pr: PullRequest): PullDiff {
   return {
     headSha,
     description: [
+      '<!-- What does this change, and why? Link the issue. -->',
       '## What',
       '',
-      'Customers can save a card at checkout and pick it next time instead of typing it again.',
+      'Customers can save a card at checkout and pick it next time instead of typing it again. The [card vault guide](https://example.com/docs/vault) covers what is stored.',
       '',
       '- `saveCard` stores the vault token and the last four digits, never the number',
       '- A customer can keep up to **5** cards',

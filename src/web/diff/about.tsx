@@ -60,7 +60,7 @@ export function About({ pr, description }: { pr: PullRequest; description: strin
         {description === null ? (
           <p className="faint">Loading the description…</p>
         ) : description.trim() ? (
-          <Markdown className="md" text={description} />
+          <Markdown text={description} />
         ) : (
           <p className="faint">No description.</p>
         )}
