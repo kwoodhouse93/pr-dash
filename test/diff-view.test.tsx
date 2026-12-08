@@ -509,6 +509,102 @@ describe('review page', () => {
     expect(document.querySelector('.dv-stale')).toBeNull()
   })
 
+  describe('find', () => {
+    async function find(text: string) {
+      const field = document.querySelector<HTMLInputElement>('.dv-find input')!
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+        set?.call(field, text)
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+        await new Promise((done) => setTimeout(done, 150))
+      })
+    }
+    const count = () => document.querySelector('.dv-find-count')?.textContent
+
+    async function press(init: KeyboardEventInit, target: Element | Window = window) {
+      await act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      })
+    }
+
+    it('opens with ⌘F, counts code, paths and comments, and opens the folded file a match is in', async () => {
+      vi.mocked(api.pullFeedback).mockResolvedValue({
+        ...feedback,
+        detail: {
+          ...feedback.detail,
+          threads: [
+            {
+              id: 'th1',
+              isResolved: false,
+              isOutdated: false,
+              resolvedBy: null,
+              path: 'src/cart.ts',
+              line: 2,
+              startLine: null,
+              diffSide: 'RIGHT',
+              url: null,
+              diffHunk: null,
+              commentsTruncated: false,
+              comments: [{ id: 'c1', author: null, createdAt: '', body: 'Is New right here?', url: null, diffHunk: null }],
+            },
+          ],
+        },
+      })
+      vi.mocked(api.pullDiff).mockResolvedValue({
+        headSha: SHA,
+        description: '',
+        filesTruncated: false,
+        files: [
+          { path: 'src/cart.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -1,2 +1,2 @@\n keep\n-old\n+new' },
+          { path: 'src/new-thing.ts', previousPath: null, status: 'removed', additions: 0, deletions: 1, patch: '@@ -1 +0,0 @@\n-const renewed = 1' },
+        ],
+      })
+      await render('ada')
+      expect(document.querySelector('[aria-label="src/new-thing.ts"] .dv-table')).toBeNull()
+
+      const opened = new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true })
+      await act(async () => {
+        window.dispatchEvent(opened)
+      })
+      expect(opened.defaultPrevented).toBe(true)
+      expect(document.querySelector('.dv-find input')).not.toBeNull()
+
+      // "new" on the added line, in the comment, in the deleted file's path and in its code. Nothing is laid out here,
+      // so the last file counts as the one being read, and the search starts at its first match.
+      await find('new')
+      expect(count()).toBe('3 of 4')
+      await press({ key: 'Enter' }, document.querySelector('.dv-find input')!)
+      expect(count()).toBe('4 of 4')
+      expect(document.querySelector('[aria-label="src/new-thing.ts"] .dv-table')).not.toBeNull()
+      await press({ key: 'g', metaKey: true })
+      expect(count()).toBe('1 of 4')
+      await press({ key: 'g', metaKey: true, shiftKey: true })
+      expect(count()).toBe('4 of 4')
+      await press({ key: 'Enter', shiftKey: true }, document.querySelector('.dv-find input')!)
+      expect(count()).toBe('3 of 4')
+
+      await click(document.querySelector('.dv-find-case'))
+      await find('New')
+      expect(count()).toBe('1 of 1')
+      expect(JSON.parse(localStorage.getItem('pr-dash:diff-prefs') ?? '{}').matchCase).toBe(true)
+      await find('nothing like it')
+      expect(count()).toBe('No results')
+    })
+
+    it('closes with Escape before the page does', async () => {
+      const closed = vi.fn()
+      await render('ada', { onClose: closed })
+      await click(document.querySelector('[aria-label="Find in the changes"]'))
+      await find('keep')
+      await press({ key: 'Escape' }, document.querySelector('.dv-find input')!)
+      expect(document.querySelector('.dv-find')).toBeNull()
+      expect(closed).not.toHaveBeenCalled()
+      await press({ key: 'f', ctrlKey: true })
+      expect(document.querySelector<HTMLInputElement>('.dv-find input')?.value).toBe('keep')
+    })
+  })
+
   it('offers only comments on your own pull request', async () => {
     await render('grace')
     await click(document.querySelector('.dv-review-toggle'))

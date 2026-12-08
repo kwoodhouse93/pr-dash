@@ -2798,6 +2798,40 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .dv-page .add { color: var(--green); }
 .dv-page .del { color: var(--red); }
 .dv-bar-end { flex: none; display: flex; align-items: center; gap: 10px; }
+.dv-find {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 3px 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--faint);
+}
+.dv-find:focus-within { border-color: var(--accent); }
+.dv-find > svg { width: 13px; height: 13px; flex: none; }
+.dv-find input { width: 220px; min-width: 0; height: 28px; margin-left: 4px; border: 0; background: transparent; color: var(--text); font-size: 13px; outline: none; }
+.dv-find-count { min-width: 64px; padding: 0 6px; color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dv-find-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.dv-find-btn svg { width: 14px; height: 14px; }
+.dv-find-btn:hover:not(:disabled), .dv-find-btn[aria-pressed="true"] { background: var(--chip); color: var(--text); }
+.dv-find-btn:disabled { opacity: 0.4; }
+.dv-find-case { width: 28px; font-size: 12px; font-weight: 600; }
+.dv-find-case[aria-pressed="true"] { color: var(--accent); }
+/* Find's matches, painted over the code without changing what is drawn. */
+::highlight(dv-find) { background-color: color-mix(in oklab, var(--yellow) 32%, transparent); }
+::highlight(dv-find-current) { background-color: var(--amber); color: var(--on-solid); }
 .dv-progress {
   display: inline-flex;
   align-items: center;

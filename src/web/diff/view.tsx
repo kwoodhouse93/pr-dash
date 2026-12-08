@@ -22,7 +22,7 @@ import {
 import type { FeedbackPayload, FeedbackThread } from '../../shared/feedback.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
-import { FeedbackList, feedbackTarget, type ThreadLocator, useFeedbackCounts, useViewer } from '../feedback.tsx'
+import { displayBody, FeedbackList, feedbackTarget, type ThreadLocator, useFeedbackCounts, useViewer } from '../feedback.tsx'
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
@@ -31,6 +31,8 @@ import { prHref, type ReviewFocus, usePrLinkHost } from '../pr-links.tsx'
 import { dismiss } from '../sounds.ts'
 import { toastSuccess, toastUnsent } from '../toasts.tsx'
 import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
+import { cardElement, clearMatches, type FindMatch, type FindResult, findMatches, findPattern, matchElements, paintMatches } from './find.ts'
+import { FindBar } from './find-bar.tsx'
 import { Resizer } from './resize.tsx'
 import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, useDiffPrefs, useDrafts, useViewed } from './store.ts'
 import { reviewMark, StackStrip } from './stack-strip.tsx'
@@ -53,6 +55,10 @@ const PANEL_TABS: { tab: PanelTab; label: string; key: string }[] = [
 
 const EMPTY_THREADS: FeedbackThread[] = []
 const EMPTY_COMMENTS: DraftComment[] = []
+const NO_MATCHES: FindResult = { matches: [], capped: false }
+
+/** How long find waits after a key before searching again. */
+const FIND_WAIT_MS = 100
 
 type DiffViewProps = {
   pr: PullRequest
@@ -304,6 +310,122 @@ export function DiffView({
     }
   }, [files])
 
+  // Find reads the diff as loaded, so folded files are searched too, and opens the file a match is in.
+  const [finding, setFinding] = useState(false)
+  const [query, setQuery] = useState('')
+  const [searched, setSearched] = useState('')
+  const [at, setAt] = useState(-1)
+  const findInput = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearched(query), query ? FIND_WAIT_MS : 0)
+    return () => window.clearTimeout(timer)
+  }, [query])
+  const pattern = useMemo(() => (finding ? findPattern(searched, prefs.matchCase) : null), [finding, searched, prefs.matchCase])
+  const parsed = useMemo(() => {
+    if (!finding) return null
+    return new Map(files.map((file) => [file.path, file.patch ? (prefs.whitespace ? parsePatch(file.patch) : ignoreWhitespace(parsePatch(file.patch))) : null]))
+  }, [finding, files, prefs.whitespace])
+  const found = useMemo(() => {
+    if (!parsed || !searched) return NO_MATCHES
+    const sources = files.map((file) => ({
+      path: file.path,
+      lines: parsed.get(file.path) ?? null,
+      threads: threadsByPath.get(file.path) ?? EMPTY_THREADS,
+      drafts: draftsByPath.get(file.path) ?? EMPTY_COMMENTS,
+    }))
+    return findMatches(sources, searched, prefs.matchCase, displayBody)
+  }, [parsed, files, searched, prefs.matchCase, threadsByPath, draftsByPath])
+
+  const reveal = useCallback((match: FindMatch) => {
+    const path = match.path
+    if (match.kind !== 'path') setOpen((current) => (current.has(path) ? current : new Set([...current, path])))
+    // Twice, so a file that was folded has been drawn first.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const scroller = main.current
+        const section = sections.current.get(path)
+        if (!scroller || !section) return
+        setActive(path)
+        if (match.kind === 'path') return scroller.scrollTo({ top: section.offsetTop - 8 })
+        if (match.kind === 'comment') {
+          // A resolved thread is folded and a long comment cut short; open what hides the match.
+          const card = cardElement(section, match.card)
+          card?.querySelector<HTMLElement>(':scope > .thread-file .thread-toggle[aria-expanded="false"]')?.click()
+          if (card && 'thread' in match.card) {
+            card.querySelectorAll('.thread-comment')[match.card.comment]?.querySelector<HTMLElement>('.comment-fold[aria-expanded="false"]')?.click()
+          }
+        }
+        matchElements(scroller, match).at(-1)?.scrollIntoView({ block: 'center' })
+      }),
+    )
+  }, [])
+
+  // A new search starts at the file being read; the same search, redrawn after a comment or a whitespace change, stays put.
+  const searchKey = useRef('')
+  const activeRef = useRef(active)
+  activeRef.current = active
+  useEffect(() => {
+    const key = `${searched}\u0000${prefs.matchCase}`
+    const fresh = searchKey.current !== key
+    searchKey.current = key
+    const { matches } = found
+    if (matches.length === 0) return setAt(-1)
+    if (!fresh) return setAt((current) => Math.min(Math.max(current, 0), matches.length - 1))
+    const order = new Map(files.map((file, index) => [file.path, index]))
+    const here = order.get(activeRef.current ?? '') ?? 0
+    const first = Math.max(
+      0,
+      matches.findIndex((match) => (order.get(match.path) ?? 0) >= here),
+    )
+    setAt(first)
+    const match = matches[first]
+    if (match) reveal(match)
+  }, [found, files, searched, prefs.matchCase, reveal])
+
+  const stepFind = useCallback(
+    (by: 1 | -1) => {
+      const { matches } = found
+      if (matches.length === 0) return
+      const next = (Math.max(at, 0) + (at < 0 && by > 0 ? 0 : by) + matches.length) % matches.length
+      setAt(next)
+      const match = matches[next]
+      if (match) reveal(match)
+    },
+    [found, at, reveal],
+  )
+  const openFind = useCallback(() => {
+    setFinding(true)
+    requestAnimationFrame(() => {
+      findInput.current?.focus()
+      findInput.current?.select()
+    })
+  }, [])
+  const closeFind = useCallback(() => {
+    setFinding(false)
+    searchKey.current = ''
+  }, [])
+
+  // Matches are painted over what is drawn, and again whenever more of the diff is drawn.
+  useEffect(() => {
+    const root = main.current
+    if (!finding || !root || found.matches.length === 0) return clearMatches()
+    let frame = 0
+    const paint = () => {
+      frame = 0
+      paintMatches(root, found.matches, found.matches[at] ?? null, pattern)
+    }
+    paint()
+    const observer = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(paint)
+    })
+    observer.observe(root, { childList: true, subtree: true, characterData: true })
+    return () => {
+      observer.disconnect()
+      if (frame) cancelAnimationFrame(frame)
+      clearMatches()
+    }
+  }, [finding, found, at, pattern])
+
   const setViewed = useCallback(
     (file: DiffFile, on: boolean) => {
       markViewed(file, on)
@@ -329,8 +451,26 @@ export function DiffView({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const mod = (event.metaKey || event.ctrlKey) && !event.altKey
+      const letter = event.key.toLowerCase()
+      if (mod && !event.shiftKey && letter === 'f') {
+        event.preventDefault()
+        event.stopPropagation()
+        openFind()
+        return
+      }
+      if (mod && letter === 'g' && finding) {
+        event.preventDefault()
+        stepFind(event.shiftKey ? -1 : 1)
+        return
+      }
       if (event.key === 'Escape') {
         if (document.querySelector('.popover')) return
+        if (finding && (event.target === findInput.current || !typedText(event.target).trim())) {
+          event.stopPropagation()
+          closeFind()
+          return
+        }
         if (typedText(event.target).trim()) return
         event.stopPropagation()
         if (reviewing) return setReviewing(false)
@@ -387,7 +527,27 @@ export function DiffView({
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, reviewing, files, active, jump, viewedFiles, setViewed, down, up, onOpen, showPanel, setPrefs, prefs.tree, diff, toggleWhitespace])
+  }, [
+    close,
+    reviewing,
+    files,
+    active,
+    jump,
+    viewedFiles,
+    setViewed,
+    down,
+    up,
+    onOpen,
+    showPanel,
+    setPrefs,
+    prefs.tree,
+    diff,
+    toggleWhitespace,
+    finding,
+    openFind,
+    closeFind,
+    stepFind,
+  ])
 
   async function applyFeedback(payload: FeedbackPayload) {
     setFeedback(payload)
@@ -515,6 +675,21 @@ export function DiffView({
           </p>
         </div>
         <div className="dv-bar-end">
+          <FindBar
+            open={finding}
+            query={query}
+            matchCase={prefs.matchCase}
+            at={at}
+            total={found.matches.length}
+            capped={found.capped}
+            searched={query === searched}
+            inputRef={findInput}
+            onOpen={openFind}
+            onQuery={setQuery}
+            onMatchCase={() => setPrefs({ matchCase: !prefs.matchCase })}
+            onStep={stepFind}
+            onClose={closeFind}
+          />
           {files.length > 0 ? (
             <span className="dv-progress" title="Files marked viewed. V marks the file you are on, J and K move between files.">
               <span className="dv-progress-bar" style={{ '--done': `${(viewedCount / files.length) * 100}%` } as CSSProperties} />
