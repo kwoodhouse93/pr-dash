@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { ageFill, ageHeat, cobwebTier, formatAgo, formatCount, formatExact, formatWhen, graphitePrUrl, prCopyId } from '../format.ts'
+import { ageFill, ageHeat, cobwebTier, formatAgo, formatCount, formatExact, formatNumber, formatWhen, graphitePrUrl, prCopyId } from '../format.ts'
 import { HoverCard, PopBody, PopHead } from '../menus.tsx'
 import { copyPlain } from './clipboard.ts'
 import { Icon } from '../icons.tsx'
@@ -42,7 +42,7 @@ export function OpenLinks({ url, repo, number }: { url: string; repo: string; nu
 
 /** `onOpen`, when given, makes the file count open the changes. */
 export function Size({ additions, deletions, files, onOpen }: { additions: number; deletions: number; files: number; onOpen?: () => void }) {
-  const fileLabel = `${files.toLocaleString('en-GB')} ${files === 1 ? 'file' : 'files'}`
+  const fileLabel = `${formatNumber(files)} ${files === 1 ? 'file' : 'files'}`
   return (
     <>
       <td className="size add">+{formatCount(additions)}</td>
@@ -72,6 +72,11 @@ export function Size({ additions, deletions, files, onOpen }: { additions: numbe
 
 const RING = 2 * Math.PI * 6
 
+/** In whole hundredths, so a row drawn again a moment later leaves the ring as it was rather than easing it on by a hair. */
+function ringFill(readyAt: string): number {
+  return Math.max(0.04, Math.round(ageFill(readyAt) * 100) / 100)
+}
+
 /**
  * Time since review could start, as a ring that fills over two days and takes the age's colour. The time itself is in the card.
  * A draft has a dotted ring that never fills, for the time since it was opened.
@@ -90,9 +95,7 @@ export function Age({ id, readyAt, createdAt }: { id: string; readyAt: string | 
       <span className="sr">{heading}</span>
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <circle className="track" cx="8" cy="8" r="6" />
-        {readyAt ? (
-          <circle className="arc" cx="8" cy="8" r="6" strokeDasharray={RING} strokeDashoffset={RING * (1 - Math.max(0.04, ageFill(readyAt)))} />
-        ) : null}
+        {readyAt ? <circle className="arc" cx="8" cy="8" r="6" strokeDasharray={RING} strokeDashoffset={RING * (1 - ringFill(readyAt))} /> : null}
       </svg>
     </>
   )

@@ -9,7 +9,10 @@ import { SYNC_CANCELLED, type FeedbackLoad, type SyncStatus } from '../shared/sy
 import type { AgentProviderId, LinearAssignee, LinearStatus, PullRequest, RepoMark, Snapshot, ListName } from '../shared/types.ts'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init)
+  return read<T>(await fetch(path, init))
+}
+
+async function read<T>(response: Response): Promise<T> {
   const text = await response.text()
   let body: { error?: string; code?: string } = {}
   if (text) {
@@ -25,6 +28,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+// The page reads the snapshot every few seconds, and it is large. The server tags each one, so one that has not
+// changed comes back empty and the last is used again.
+let lastSnapshot: { etag: string; snapshot: Snapshot } | null = null
+
+async function readSnapshot(focus?: ListName): Promise<Snapshot> {
+  const known = lastSnapshot
+  const response = await fetch(focus ? `/api/snapshot?focus=${focus}` : '/api/snapshot', {
+    cache: 'no-store',
+    headers: known ? { 'If-None-Match': known.etag } : undefined,
+  })
+  if (response.status === 304 && known) return known.snapshot
+  const snapshot = await read<Snapshot>(response)
+  const etag = response.headers.get('ETag')
+  lastSnapshot = etag ? { etag, snapshot } : null
+  return snapshot
+}
+
 /** A refresh that was cancelled to make way for another. Nothing went wrong, so nothing is said. */
 export function syncCancelled(caught: unknown): boolean {
   return (caught as { body?: { code?: unknown } } | null)?.body?.code === SYNC_CANCELLED
@@ -37,7 +57,7 @@ function post<T>(path: string, payload: unknown): Promise<T> {
 export type { FeedbackLoad, SyncHistoryEntry, SyncJob, SyncKind, SyncStatus } from '../shared/sync.ts'
 
 export const api = {
-  snapshot: (focus?: ListName) => request<Snapshot>(focus ? `/api/snapshot?focus=${focus}` : '/api/snapshot'),
+  snapshot: readSnapshot,
   status: () => request<SyncStatus>('/api/status'),
   repos: () => request<RepoCatalog>('/api/repos'),
   addRepo: (repo: string) => post<Snapshot>('/api/repos', { repo }),

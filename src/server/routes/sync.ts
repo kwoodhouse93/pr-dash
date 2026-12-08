@@ -13,7 +13,11 @@ export const syncRoutes: Routes = (app, db) => {
   app.get('/api/snapshot', (c) => {
     const focus = c.req.query('focus')
     if (focus === 'mine' || focus === 'review') noteListFocus(focus)
-    return c.json(db.snapshot())
+    const { body, etag } = db.snapshotJson()
+    c.header('ETag', etag)
+    c.header('Cache-Control', 'no-cache')
+    if (c.req.header('if-none-match') === etag) return c.body(null, 304)
+    return c.body(body, 200, { 'Content-Type': 'application/json' })
   })
 
   app.get('/api/activity', (c) => c.json(db.activity()))

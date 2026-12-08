@@ -2193,7 +2193,10 @@ html [data-sonner-toast][data-styled='true'] [data-content] { min-width: 0; flex
 .primary:active:not(:disabled) { transform: scale(0.97); box-shadow: none; }
 tbody td { transition: background-color 110ms; }
 
-/* Work that is running breathes, so it reads as live without being looked at twice. */
+/*
+ * Work that is running breathes, so it reads as live without being looked at twice. The ring is a layer of its
+ * own that only grows and fades, which the compositor draws without restyling or repainting the page each frame.
+ */
 .ci.pending { display: inline-flex; align-items: center; gap: 6px; }
 .ci.pending::before {
   content: "";
@@ -2202,13 +2205,30 @@ tbody td { transition: background-color 110ms; }
   flex: none;
   border-radius: 50%;
   background: currentColor;
-  animation: ping 1.8s ease-out infinite;
 }
-.cursor-chip.creating, .cursor-chip.running, .agent-dot.creating, .agent-dot.running, .queue-dot.live { animation: ping 2s ease-out infinite; }
+.ci.pending, .cursor-chip.creating, .cursor-chip.running, .agent-dot.creating, .agent-dot.running, .queue-dot.live { position: relative; isolation: isolate; }
+.ci.pending::after, .cursor-chip.creating::after, .cursor-chip.running::after, .agent-dot.creating::after, .agent-dot.running::after, .queue-dot.live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px currentColor;
+  opacity: 0;
+  pointer-events: none;
+  animation: ping 2s ease-out infinite;
+}
+/* Over the dot the pill starts with. */
+.ci.pending::after { inset: calc(50% - 3px) auto auto 8px; width: 6px; height: 6px; border-radius: 50%; animation-duration: 1.8s; }
+.cursor-chip.creating::after, .cursor-chip.running::after { animation-name: ping-wide; }
 .agent-dot.creating, .agent-dot.running { box-shadow: none; }
 @keyframes ping {
-  from { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); }
-  to { box-shadow: 0 0 0 6px transparent; }
+  from { opacity: 0.55; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.4); }
+}
+@keyframes ping-wide {
+  from { opacity: 0.55; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.3, 1.5); }
 }
 .agent-dot.creating, .agent-dot.running { color: var(--blue); }
 .queue-dot.live { color: var(--amber); }
