@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo } from 'react'
 import type { FeedbackCounts } from '../shared/feedback.ts'
-import type { PullRequest } from '../shared/types.ts'
+import type { AgentRouting, PullRequest } from '../shared/types.ts'
+import { AgentProvider, type StartAgent } from './agent-launch.tsx'
 import { useReviewPage } from './diff/open.ts'
 import { DiffView } from './diff/view.tsx'
 import { FeedbackProvider } from './feedback.tsx'
@@ -15,6 +16,9 @@ export function ReviewPageProvider({
   viewer,
   onFeedback,
   onRefreshPr,
+  agentRouting,
+  t3Origin,
+  onStartAgent,
   children,
 }: {
   /** Both lists, so a pull request opens whichever page is showing. */
@@ -22,6 +26,10 @@ export function ReviewPageProvider({
   viewer: string | null
   onFeedback: (key: string, counts: FeedbackCounts) => void
   onRefreshPr: (key: string) => Promise<void>
+  /** For the agent buttons on review threads. */
+  agentRouting: AgentRouting | undefined
+  t3Origin: string | null
+  onStartAgent: StartAgent
   children: ReactNode
 }) {
   const prByKey = useMemo(() => new Map(prs.map((pr) => [pr.key, pr])), [prs])
@@ -35,21 +43,23 @@ export function ReviewPageProvider({
       {children}
       {pr ? (
         <FeedbackProvider viewer={viewer} onCounts={onFeedback}>
-          <DiffView
-            key={pr.key}
-            pr={pr}
-            outcome={review.outcome}
-            stack={review.stack}
-            below={review.below}
-            switched={review.switched}
-            loadDiff={review.loadDiff}
-            onOpen={review.step}
-            onClose={review.close}
-            onReviewed={async () => {
-              if (prByKey.has(pr.key)) await onRefreshPr(pr.key)
-              else review.reload()
-            }}
-          />
+          <AgentProvider start={onStartAgent} routing={agentRouting} t3Origin={t3Origin}>
+            <DiffView
+              key={pr.key}
+              pr={pr}
+              outcome={review.outcome}
+              stack={review.stack}
+              below={review.below}
+              switched={review.switched}
+              loadDiff={review.loadDiff}
+              onOpen={review.step}
+              onClose={review.close}
+              onReviewed={async () => {
+                if (prByKey.has(pr.key)) await onRefreshPr(pr.key)
+                else review.reload()
+              }}
+            />
+          </AgentProvider>
         </FeedbackProvider>
       ) : null}
     </OpenReviewContext.Provider>
