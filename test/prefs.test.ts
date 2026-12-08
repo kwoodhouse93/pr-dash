@@ -21,15 +21,15 @@ describe('dashboard preferences', () => {
     expect(loaded.views.review.flat).toEqual([])
   })
 
-  it('keeps the pull request link host, and defaults to GitHub', () => {
-    expect(loadPreferences().prLinks).toBe('github')
+  it('keeps the pull request link host, and defaults to the dashboard', () => {
+    expect(loadPreferences().prLinks).toBe('dash')
     const prefs = loadPreferences()
     prefs.prLinks = 'graphite'
     savePreferences(prefs)
     expect(loadPreferences().prLinks).toBe('graphite')
 
     localStorage.setItem('pr-dash.preferences.v1', JSON.stringify({ prLinks: 'elsewhere', page: 'mine' }))
-    expect(loadPreferences().prLinks).toBe('github')
+    expect(loadPreferences().prLinks).toBe('dash')
   })
 
   it('keeps the theme, and starts in the default for a name it does not know', () => {
