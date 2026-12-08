@@ -12,6 +12,7 @@ import { RepoIcon } from '../repo-mark.tsx'
 import { PrLink } from '../pr-links.tsx'
 import { Agents } from './agents-cell.tsx'
 import { Conflict, lowestBehindKey, UpToDate } from './branch.tsx'
+import { ApprovalNeeded } from '../approval-pill.tsx'
 import { Age, Authors, CopyNumber, OpenLinks, Size, When } from './cells.tsx'
 import { CiControl } from './ci.tsx'
 import {
@@ -196,6 +197,7 @@ function DataRow({
           <PrLink url={pr.url} title={pr.title} reviewKey={pr.key}>
             {pr.title}
           </PrLink>
+          <ApprovalNeeded prs={[pr]} />
         </div>
         <Subline menuScope={pr.id} issues={hideIssue ? [] : pr.linearIssues} />
       </td>
@@ -321,6 +323,7 @@ function SummaryRow({
           </PrLink>
           {branches > 1 ? <span className="pill">{branches} branches</span> : null}
           {summary.partial ? <span className="pill">partial</span> : null}
+          <ApprovalNeeded prs={visible} />
         </div>
         <Subline menuScope={block.id} issues={issues} />
       </td>

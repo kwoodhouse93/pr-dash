@@ -122,7 +122,7 @@ function loadListPreferences(raw: Partial<ListPreferences> | undefined): ListPre
 const PAGES = new Set<DashboardPage>(['mine', 'review', 'activity', 'agents', 'queue', 'settings'])
 const CI = new Set<CiLevel>(['red', 'yellow', 'green', 'pending', 'none'])
 const REVIEW = new Set<Filters['review']>(['unmet', 'met', 'human', 'changes', 'none'])
-const FILTER_PARAMS = ['q', 'repo', 'ci', 'review', 'approved', 'initiative', 'awaiting', 'requested', 'drafts']
+const FILTER_PARAMS = ['q', 'repo', 'ci', 'review', 'approved', 'initiative', 'awaiting', 'requested', 'approval', 'drafts']
 
 /** The address query for the open page and its filters. Anything at its default is left out. */
 export function locationSearch(prefs: Preferences): string {
@@ -139,6 +139,7 @@ export function locationSearch(prefs: Preferences): string {
     if (filters.initiativeId) params.set('initiative', filters.initiativeId)
     if (filters.awaitingOnly) params.set('awaiting', '1')
     if (filters.requestedOnly && prefs.page === 'review') params.set('requested', '1')
+    if (filters.approvalNeeded) params.set('approval', 'needed')
     if (filters.hideDrafts) params.set('drafts', 'hide')
   }
   const text = params.toString()
@@ -172,6 +173,7 @@ export function withLocation(prefs: Preferences, search: string): Preferences {
     initiativeId: params.get('initiative') || null,
     awaitingOnly: params.get('awaiting') === '1',
     requestedOnly: page === 'review' && params.get('requested') === '1',
+    approvalNeeded: params.get('approval') === 'needed',
     hideDrafts: params.get('drafts') === 'hide',
   }
   return { ...prefs, page, views: { ...prefs.views, [page]: { ...prefs.views[page], filters } } }

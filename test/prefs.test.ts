@@ -95,6 +95,7 @@ describe('dashboard preferences', () => {
       approvedByMe: 'all',
       awaitingOnly: true,
       requestedOnly: false,
+      approvalNeeded: false,
       initiativeId: null,
     })
     expect(opened.views.review.flat).toEqual(['band:loose'])
@@ -103,6 +104,10 @@ describe('dashboard preferences', () => {
     const requested = withLocation(saved, '?view=review&requested=1')
     expect(requested.views.review.filters.requestedOnly).toBe(true)
     expect(locationSearch(requested)).toBe('?view=review&requested=1')
+
+    const needed = withLocation(saved, '?view=mine&approval=needed')
+    expect(needed.views.mine.filters.approvalNeeded).toBe(true)
+    expect(locationSearch(needed)).toBe('?approval=needed')
     expect(withLocation(saved, '?requested=1').views.mine.filters.requestedOnly).toBe(false)
 
     expect(withLocation(saved, '?drafts=hide').page).toBe('mine')

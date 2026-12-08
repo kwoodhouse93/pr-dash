@@ -338,6 +338,8 @@ export type Filters = {
   awaitingOnly: boolean
   /** Only pull requests your review was asked for, or that you have reviewed. Only meaningful on the review tab. */
   requestedOnly: boolean
+  /** Only pull requests whose approval checks failed, so they still need a person's review. */
+  approvalNeeded: boolean
   initiativeId: string | null
 }
 
@@ -352,5 +354,6 @@ export const DEFAULT_FILTERS: Filters = {
   approvedByMe: 'all',
   awaitingOnly: false,
   requestedOnly: false,
+  approvalNeeded: false,
   initiativeId: null,
 }

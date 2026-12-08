@@ -2,12 +2,13 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { gateCheckNames, withApprovalChecks, withoutApprovalChecks } from '../src/shared/approval.ts'
+import { approvalNeedLabel, approvalsNeeded, gateCheckNames, withApprovalChecks, withoutApprovalChecks } from '../src/shared/approval.ts'
 import { reuseChecks } from '../src/shared/freshness.ts'
 import { canSquashMerge, unapprovedMergeBlock } from '../src/shared/merge.ts'
 import { interpretWait, type LivePull } from '../src/shared/queue.ts'
 import { reviewBypassBlock } from '../src/shared/rules.ts'
-import type { Check, PullRequest } from '../src/shared/types.ts'
+import { DEFAULT_FILTERS, type Check, type PullRequest } from '../src/shared/types.ts'
+import { prMatches } from '../src/shared/view.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -50,6 +51,19 @@ function stored(over: Partial<PullRequest> = {}): PullRequest {
 }
 
 describe('approval checks', () => {
+  it('says a person still has to review once an approval check fails, not while it runs or on a draft', () => {
+    const failed = withApprovalChecks(stored({ checks: [check('lint', 'SUCCESS'), check(REVIEW, 'FAILURE')] }), [REVIEW])
+    const running = withApprovalChecks(stored(), [REVIEW])
+    const passed = withApprovalChecks(stored({ checks: [check(REVIEW, 'SUCCESS')] }), [REVIEW])
+    const draft = withApprovalChecks(stored({ isDraft: true, checks: [check(REVIEW, 'FAILURE')] }), [REVIEW])
+    expect(approvalsNeeded(failed).map((item) => item.name)).toEqual([REVIEW])
+    expect([running, passed, draft].map((pr) => approvalsNeeded(pr).length)).toEqual([0, 0, 0])
+    expect(approvalNeedLabel(approvalsNeeded(failed))).toBe('Needs Engineering review')
+
+    const filters = { ...DEFAULT_FILTERS, approvalNeeded: true }
+    expect([failed, running, passed, draft].map((pr) => prMatches(pr, filters, new Map()))).toEqual([true, false, false, false])
+  })
+
   it('moves an approval check out of CI and into the review mark', () => {
     const pr = withApprovalChecks(stored(), [REVIEW])
     expect(pr.checks.map((item) => item.name)).toEqual(['lint', 'test'])

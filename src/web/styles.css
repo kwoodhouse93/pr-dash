@@ -1246,6 +1246,10 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
   color: var(--muted);
 }
 .pill.draft { color: var(--yellow); }
+/* A failed approval check: the row still needs a person, which is what a reviewer looks for first. */
+.pill.approval-needed { gap: 4px; color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 12%, transparent); white-space: nowrap; }
+.pill.approval-needed svg { width: 12px; height: 12px; }
+.chip.approval-needed:not([aria-pressed="true"]) { color: var(--amber); }
 .tag-btn { cursor: pointer; background: transparent; }
 td.num, td.size { font-variant-numeric: tabular-nums; font-family: "Source Code Pro", ui-monospace, monospace; font-weight: 300; font-size: 14px; }
 td.when { font-variant-numeric: tabular-nums; }
@@ -2763,6 +2767,9 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .dv-fact.ci-pending { color: var(--blue); }
 .dv-fact.review-approved { color: var(--green); }
 .dv-fact.review-changes { color: var(--red); }
+.dv-fact.approval-needed { color: var(--amber); }
+.dv-fact.approval-success { color: var(--green); }
+.dv-fact.approval-pending { color: var(--blue); }
 .dv-fact.size { gap: 4px; margin-left: auto; }
 .dv-fact.size .add { color: var(--green); }
 .dv-fact.size .del { color: var(--red); }
@@ -2793,6 +2800,7 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .seg-text.ready { color: var(--green); }
 .dv-stack .dv-hint { flex: none; display: flex; align-items: center; gap: 3px; }
 @media (max-width: 900px) { .dv-stack .dv-hint { display: none; } }
+.dv-title p .pill.approval-needed { font-size: 12px; padding: 0 7px; }
 .dv-title p {
   display: flex;
   flex-wrap: wrap;

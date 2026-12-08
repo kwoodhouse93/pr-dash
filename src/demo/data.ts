@@ -186,9 +186,7 @@ function pull(sketch: Sketch): PullRequest {
   const head = `${sketch.repo}-${sketch.number}-head`
   const list = [
     ...checks(sketch.ci, sketch.updated, sketch.number * 10),
-    ...(sketch.repo === APPROVAL_REPO
-      ? [check(REVIEW_CHECK, sketch.review === 'APPROVED' ? 'pass' : 'running', true, sketch.updated, sketch.number * 10)]
-      : []),
+    ...(sketch.repo === APPROVAL_REPO ? [check(REVIEW_CHECK, sketch.review === 'APPROVED' ? 'pass' : 'fail', true, sketch.updated, sketch.number * 10)] : []),
   ]
   return {
     id: `pull-${sketch.repo}-${sketch.number}`,

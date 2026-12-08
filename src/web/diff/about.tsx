@@ -33,6 +33,16 @@ export function About({ pr, description }: { pr: PullRequest; description: strin
           {pr.ci === 'none' ? 'No CI' : `CI ${ciLabel(pr.ci).toLowerCase()}`}
         </li>
         <li className={`dv-fact review-${review.kind}`}>{review.text}</li>
+        {(pr.approvalChecks ?? []).map((check) => {
+          const phase = checkPhase(check)
+          const needed = !pr.isDraft && (phase === 'fail' || phase === 'missing')
+          return (
+            <li key={check.name} className={`dv-fact approval-${needed ? 'needed' : phase}`}>
+              <Icon name={phase === 'success' ? 'tick' : 'person'} />
+              {needed ? `Needs ${check.name}` : `${check.name} ${PHASE_TEXT[phase].toLowerCase()}`}
+            </li>
+          )
+        })}
         {pr.conflict ? <li className="dv-fact conflict">Conflicts with {pr.baseRef}</li> : null}
         {pr.unresolvedCount > 0 ? (
           <li className="dv-fact threads">
