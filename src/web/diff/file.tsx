@@ -715,7 +715,7 @@ function NoteStack({ file, lines, notes, composer }: { file: DiffFile; lines: Di
             <span className="pill">Pending</span>
             <span className="faint">{anchorLabel(draft)}</span>
           </div>
-          <Markdown className="md" text={draft.body} />
+          <Markdown text={draft.body} />
           <div className="thread-actions">
             <button type="button" className="ghost" onClick={() => actions.onEdit(file.path, lines, draft)}>
               Edit

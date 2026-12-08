@@ -1,19 +1,63 @@
-import { Fragment, type ReactNode } from 'react'
+import { createContext, Fragment, type ReactNode, useContext } from 'react'
 import { parseMarkdown, type Block, type Inline } from '../shared/markdown.ts'
 import { hasShortcode, useEmoji, withEmoji } from './emoji.ts'
 
 const readiedDetails = new WeakSet<HTMLDetailsElement>()
 
+/** Whether HTML comments (`<!-- -->`) are shown, muted. GitHub hides them, and so does the dashboard unless asked. */
+export const MarkdownCommentsContext = createContext(false)
+
+/** GitHub-flavoured markdown, drawn the same way everywhere. `className` adds the surface's own spacing to `.md`. */
 export function Markdown({ text, className }: { text: string; className?: string }) {
   // Draws again once the emoji list has loaded, so `:tada:` shows as 🎉.
   useEmoji(hasShortcode(text))
-  const blocks = parseMarkdown(text)
+  const comments = useContext(MarkdownCommentsContext)
+  const blocks = visible(parseMarkdown(text), comments)
   if (blocks.length === 0) return null
-  return <div className={className}>{blocks.map((block, index) => renderBlock(block, index))}</div>
+  return <div className={className ? `md ${className}` : 'md'}>{blocks.map((block, index) => renderBlock(block, index))}</div>
+}
+
+function visible(blocks: Block[], comments: boolean): Block[] {
+  if (comments) return blocks
+  return blocks.flatMap((block): Block[] => {
+    switch (block.type) {
+      case 'comment':
+        return []
+      case 'paragraph': {
+        const children = withoutComments(block.children)
+        return children.some((node) => node.type !== 'break' && (node.type !== 'text' || node.text.trim())) ? [{ ...block, children }] : []
+      }
+      case 'heading':
+      case 'quote':
+        return [{ ...block, children: withoutComments(block.children) }]
+      case 'list':
+        return [{ ...block, items: block.items.map(withoutComments) }]
+      case 'table':
+        return [{ ...block, header: block.header.map(withoutComments), rows: block.rows.map((row) => row.map(withoutComments)) }]
+      case 'details':
+        return [{ ...block, summary: withoutComments(block.summary), children: visible(block.children, false) }]
+      default:
+        return [block]
+    }
+  })
+}
+
+function withoutComments(nodes: Inline[]): Inline[] {
+  return nodes.flatMap((node): Inline[] => {
+    if (node.type === 'comment') return []
+    if (node.type === 'strong' || node.type === 'em' || node.type === 'link') return [{ ...node, children: withoutComments(node.children) }]
+    return [node]
+  })
 }
 
 function renderBlock(block: Block, key: number): ReactNode {
   switch (block.type) {
+    case 'comment':
+      return (
+        <div key={key} className="md-comment">
+          {block.text}
+        </div>
+      )
     case 'heading': {
       const content = renderInlines(block.children)
       if (block.level === 1) return <h1 key={key}>{content}</h1>
@@ -86,6 +130,12 @@ function renderInlines(nodes: Inline[]): ReactNode[] {
         return <Fragment key={index}>{withEmoji(node.text)}</Fragment>
       case 'break':
         return <br key={index} />
+      case 'comment':
+        return (
+          <span key={index} className="md-comment">
+            {node.text}
+          </span>
+        )
       case 'code':
         return <code key={index}>{node.text}</code>
       case 'strong':

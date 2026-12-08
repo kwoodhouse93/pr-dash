@@ -1035,7 +1035,7 @@ function CommentView({
       </div>
       {text ? (
         <div className={long && !unfolded ? 'comment-body folded' : 'comment-body'}>
-          <Markdown className="md" text={text} />
+          <Markdown text={text} />
         </div>
       ) : null}
       {long ? (

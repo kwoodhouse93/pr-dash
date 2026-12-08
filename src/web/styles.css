@@ -1494,7 +1494,6 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
   overflow-wrap: anywhere;
 }
 .agent-reply > :first-child { margin-top: 0; }
-.cursor-result.agent-reply { font-size: 14px; }
 .agent-meta code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; }
 .agent-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
 .agent-links button { padding: 0; border: 0; background: transparent; }
@@ -1503,51 +1502,6 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 .agent-target select { width: 100%; }
 .ci-agent { margin: 10px 0 0; }
 .ci-agent p:last-child { margin-bottom: 0; }
-.cursor-result { color: var(--text); font-size: 13px; }
-.cursor-result :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 8px; }
-.cursor-result p { color: var(--text); }
-.cursor-result :is(h1, h2, h3) { margin: 10px 0 4px; font-size: 13px; font-weight: 650; color: var(--text); }
-.cursor-result h1 { font-size: 15px; }
-.cursor-result :is(ul, ol) { padding-left: 1.2em; }
-.cursor-result li + li { margin-top: 2px; }
-.cursor-result a { color: var(--blue); }
-.cursor-result code {
-  font-family: "Source Code Pro", ui-monospace, monospace;
-  font-size: 12px;
-  background: var(--bg);
-  border-radius: 4px;
-  padding: 0 4px;
-}
-.cursor-result pre {
-  background: var(--bg);
-  border-radius: 6px;
-  padding: 8px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.cursor-result pre code { background: none; padding: 0; }
-.cursor-result blockquote {
-  margin-left: 0;
-  padding-left: 8px;
-  border-left: 2px solid var(--line-strong);
-  color: var(--muted);
-}
-.cursor-result table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.cursor-result :is(th, td) {
-  border: 1px solid var(--line);
-  padding: 4px 6px;
-  text-align: left;
-  white-space: normal;
-  background: transparent;
-  letter-spacing: 0;
-  text-transform: none;
-  font-weight: 400;
-  color: var(--text);
-  position: static;
-}
-.cursor-result th { color: var(--muted); font-weight: 650; }
-.cursor-result hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
 .launch-error { color: var(--red) !important; margin-top: 8px !important; }
 
 .ci, .marks {
@@ -2027,19 +1981,29 @@ tbody tr:hover .review-grid td { background: none; }
   border-radius: 8px 8px 0 0;
 }
 .md-details-body { padding: 8px 10px 2px; }
-.drawer .md { font-size: 14px; }
-.drawer .md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 8px; }
-.drawer .md :is(h1, h2, h3) { margin: 10px 0 4px; font-size: 14px; font-weight: 650; }
-.drawer .md :is(ul, ol) { padding-left: 1.2em; }
-.drawer .md a { color: var(--blue); }
-.drawer .md code {
+/* Markdown, wherever it is drawn. Surfaces set only their own size and spacing. */
+.md { font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 8px; }
+.md :is(h1, h2, h3) { margin: 10px 0 4px; font-size: 14px; font-weight: 650; }
+.md h1 { font-size: 15px; }
+.md > :first-child { margin-top: 0; }
+.md :is(ul, ol) { padding-left: 1.2em; }
+.md li + li { margin-top: 2px; }
+.md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+.md a:hover { text-decoration-color: currentColor; }
+.md code {
   font-family: "Source Code Pro", ui-monospace, monospace;
   font-size: 12px;
   background: var(--bg);
   border-radius: 4px;
   padding: 0 4px;
 }
-.drawer .md pre {
+.md pre {
   background: var(--bg);
   border-radius: 6px;
   padding: 8px;
@@ -2047,15 +2011,15 @@ tbody tr:hover .review-grid td { background: none; }
   white-space: pre-wrap;
   word-break: break-word;
 }
-.drawer .md pre code { background: none; padding: 0; }
-.drawer .md blockquote {
+.md pre code { background: none; padding: 0; }
+.md blockquote {
   margin-left: 0;
   padding-left: 8px;
   border-left: 2px solid var(--line-strong);
   color: var(--muted);
 }
-.drawer .md table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.drawer .md :is(th, td) {
+.md table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.md :is(th, td) {
   position: static;
   border: 1px solid var(--line);
   padding: 4px 6px;
@@ -2067,6 +2031,12 @@ tbody tr:hover .review-grid td { background: none; }
   font-weight: 400;
   color: var(--text);
 }
+.md th { color: var(--muted); font-weight: 650; }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
+.md img { max-width: 100%; border-radius: 6px; }
+/* HTML comments, shown only when Settings asks for them. */
+.md-comment { color: var(--faint); font-size: 12px; font-family: "Source Code Pro", ui-monospace, monospace; white-space: pre-wrap; }
+div.md-comment { margin: 0 0 8px; }
 .reply-form { margin-top: 12px; }
 .reply-hint { margin: 6px 0 8px; font-size: 12px; }
 .reply-form.shut .thread-actions { margin-top: 8px; }
@@ -3087,7 +3057,6 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .dv-about-issues li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-about-text { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.55; }
 .dv-about-text .md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 12px; }
-.dv-about-text .md img { max-width: 100%; border-radius: 6px; }
 .dv-about-text .md :is(h1, h2, h3, h4) { margin: 20px 0 8px; font-size: 15px; }
 .dv-about-text .md > :first-child { margin-top: 0; }
 .dv-file {
@@ -3304,9 +3273,7 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .dv-note-stack { display: grid; gap: 8px; max-width: 760px; }
 .dv-note-stack .thread-card { margin: 0; background: var(--bg-raised); }
 .dv-note-stack .avatar { width: 20px; height: 20px; box-shadow: none; }
-.dv-note-stack .md { font-size: 14px; }
 .dv-note-stack .md :is(p, ul, ol, pre, blockquote) { margin: 0 0 6px; }
-.dv-note-stack .md code { font-size: 12px; }
 .dv-draft { border-color: var(--accent-edge); }
 .dv-draft .md { margin: 6px 0; }
 .dv-composer > p { margin: 0 0 6px; font-size: 12px; }
