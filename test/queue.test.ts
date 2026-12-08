@@ -645,6 +645,28 @@ describe('queue store', () => {
     expect(db.queue.snapshot().entries.map((item) => item.title)).toEqual(['Active', 'Upper', 'Lower', 'Elsewhere'])
     rmSync(dir, { recursive: true, force: true })
   })
+
+  it('lists the 40 latest finished entries, each with its own latest 200 log lines', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'pr-dash-queue-'))
+    const db = openDatabase(path.join(dir, 'dash.sqlite'))
+    const open = db.queue.enqueue(entry('Open', 100))
+    db.queue.log(open.id, 'info', 'Waiting')
+    for (let index = 0; index < 45; index += 1) {
+      const done = db.queue.enqueue(entry(`Done ${index}`, index + 1))
+      db.queue.log(done.id, 'info', `Merged ${index}`)
+      db.queue.markDone(done.id)
+    }
+    for (let line = 0; line < 205; line += 1) db.queue.log(open.id, 'info', `Line ${line}`)
+
+    const { entries, history } = db.queue.snapshot()
+    expect(entries.map((item) => item.title)).toEqual(['Open'])
+    expect(entries[0]!.logs).toHaveLength(200)
+    expect(entries[0]!.logs[0]!.message).toBe('Line 5')
+    expect(entries[0]!.logs.at(-1)!.message).toBe('Line 204')
+    expect(history).toHaveLength(40)
+    for (const item of history) expect(item.logs.at(-1)!.message).toBe(item.title.replace('Done', 'Merged'))
+    rmSync(dir, { recursive: true, force: true })
+  })
 })
 
 function entry(title: string, number: number) {

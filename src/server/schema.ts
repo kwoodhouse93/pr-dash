@@ -6,7 +6,7 @@ import type { PullRequest } from '../shared/types.ts'
  * One step for each change to the tables. A database records how many steps it has had and is given the rest,
  * in order, when it is opened. A change to a table is a new step at the end; a step that has shipped is never edited.
  */
-const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment, pathReviews, sessionOrganized, approvalChecks, botSettings]
+const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment, pathReviews, sessionOrganized, approvalChecks, botSettings, mergeLogsByEntry]
 
 export function migrate(db: DatabaseSync) {
   const { user_version: done } = db.prepare('PRAGMA user_version').get() as { user_version: number }
@@ -268,4 +268,9 @@ function approvalChecks(db: DatabaseSync) {
 /** Review bots turned on or off by hand in a repository. A bot with no row follows its default. */
 function botSettings(db: DatabaseSync) {
   db.exec('CREATE TABLE repo_bot_settings (repo TEXT NOT NULL, bot TEXT NOT NULL, enabled INTEGER NOT NULL, PRIMARY KEY (repo, bot))')
+}
+
+/** A queue entry's log lines are read by entry, every time the queue is polled. */
+function mergeLogsByEntry(db: DatabaseSync) {
+  db.exec('CREATE INDEX merge_logs_entry ON merge_logs (entry_id, id)')
 }
