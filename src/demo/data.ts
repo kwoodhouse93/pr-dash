@@ -329,8 +329,8 @@ function minePulls(): PullRequest[] {
           { name: 'linus', avatarUrl: null, team: false },
           { name: `${ORG}/payments`, avatarUrl: null, team: true },
         ],
-        threadCount: 4,
-        unresolvedCount: 3,
+        threadCount: 5,
+        unresolvedCount: 4,
         awaitingYouCount: 2,
         unreadCount: 1,
         awaitingThreadUrl: `https://github.com/${ORG}/web/pull/806#discussion_r1`,
@@ -891,6 +891,13 @@ export function queue(snap: Snapshot): QueueSnapshot {
 
 const CODERABBIT_ICONS = 'https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1'
 
+/** A finding laid out the way Codex writes them, with a markdown badge for its priority. */
+const CODEX_FINDING = `**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Keep the default card when removing another**
+
+Removing a card clears \`defaultCardId\` even when the removed card was not the default, so the next checkout has no card picked.
+
+Useful? React with 👍 / 👎.`
+
 /** A finding laid out the way CodeRabbit writes them, HTML and all. */
 const CODERABBIT_FINDING = `<!-- coderabbit-ai-generated:v1 -->
 
@@ -1023,6 +1030,29 @@ export function feedback(pr: PullRequest): FeedbackPayload {
                   createdAt: ago(25),
                   body: CODERABBIT_FINDING,
                   url: link('r4'),
+                  diffHunk: null,
+                },
+              ],
+            },
+            {
+              id: 'thread-codex',
+              isResolved: false,
+              isOutdated: false,
+              resolvedBy: null,
+              path: 'src/checkout/removeCard.ts',
+              line: 24,
+              startLine: null,
+              diffSide: 'RIGHT',
+              url: link('r5'),
+              diffHunk: null,
+              commentsTruncated: false,
+              comments: [
+                {
+                  id: 'comment-codex',
+                  author: { __typename: 'Bot', login: 'chatgpt-codex-connector', avatarUrl: null },
+                  createdAt: ago(24),
+                  body: CODEX_FINDING,
+                  url: link('r5'),
                   diffHunk: null,
                 },
               ],

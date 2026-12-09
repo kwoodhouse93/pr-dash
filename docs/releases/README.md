@@ -28,6 +28,7 @@ A running agent now shows its latest note on what it is doing, such as "Reading 
 - A code tour written by an agent on another machine now shows, instead of saying the agent finished without writing one.
 - An agent writing a code tour is called Code tour in the desktop sidebar, instead of Agent.
 - A code tour agent in T3 Code settles its thread once it has written the tour, so the thread no longer waits for you in T3 Code. This needs PR Dash connected to T3 Code under Settings > Agents.
+- Images written in markdown, such as the priority badges on Codex's review comments, now show as images instead of links.
 - Graphite's stack comment shows its logo at icon size, and its closing line is plain text instead of a heading.
 
 ## 8 December 2026
