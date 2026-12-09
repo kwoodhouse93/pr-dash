@@ -4,8 +4,20 @@ import type { LinearIssue, PullRequest } from '../shared/types.ts'
 
 export type AgentTask = { name: string; prompt: string }
 
+/**
+ * Asked of every agent, so PR Dash can show how a run is getting on. Some providers show PR Dash only what the
+ * agent says, not what it runs, so these notes are all there is to go on there.
+ */
+export const PROGRESS_NOTES =
+  'As you work, before each new step write one short sentence saying what you are about to look at or do, such as "Reading the diff" or "Checking how sessions are saved". PR Dash shows the newest one as your progress.'
+
 /** `upstack` is every pull request stacked above this one, each after the one it is based on. Only a conflict uses it. */
 export function agentTask(pr: PullRequest, request: AgentRequest, upstack: PullRequest[] = []): AgentTask {
+  const task = taskFor(pr, request, upstack)
+  return { ...task, prompt: `${task.prompt}\n\n${PROGRESS_NOTES}` }
+}
+
+function taskFor(pr: PullRequest, request: AgentRequest, upstack: PullRequest[]): AgentTask {
   switch (request.kind) {
     case 'conflict':
       return {

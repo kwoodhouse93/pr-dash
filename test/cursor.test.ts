@@ -169,6 +169,7 @@ describe('cursor sessions', () => {
           url: null,
           unreachableSince: null,
           organized: null,
+          activity: null,
           status: 'finished',
           result: 'Resolved',
           branch: 'feature',

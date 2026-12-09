@@ -213,6 +213,7 @@ app.post('/api/pulls/agents', async (c) => {
     environmentId: provider === 't3' ? (snap.agents?.environments?.[pr.repo] ?? null) : null,
     url: null,
     unreachableSince: null,
+    activity: { note: 'Reading the pull request and its diff.', doing: `Running \`gh pr diff ${pr.number}\`` },
     createdAt: now,
     updatedAt: now,
   }

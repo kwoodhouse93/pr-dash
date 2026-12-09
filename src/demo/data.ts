@@ -348,7 +348,20 @@ function minePulls(): PullRequest[] {
             },
             0.2,
           ),
-          session({ agentId: 'agent-ci-806', kind: 'ci', status: 'running', branch: 'ada/saved-cards', url: 'https://t3.example/threads/agent-ci-806' }, 0.4),
+          session(
+            {
+              agentId: 'agent-ci-806',
+              kind: 'ci',
+              status: 'running',
+              branch: 'ada/saved-cards',
+              url: 'https://t3.example/threads/agent-ci-806',
+              activity: {
+                note: 'The lint job fails on an unused import in the card form. Removing it, then running lint again.',
+                doing: 'Running `npm run lint`',
+              },
+            },
+            0.4,
+          ),
         ],
       },
     }),

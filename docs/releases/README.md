@@ -16,6 +16,12 @@ Comments from CodeRabbit and other review bots no longer show raw HTML such as `
 
 ![A CodeRabbit finding with its severity icon and a collapsed prompt](media/2026-12-09/coderabbit-comment.png)
 
+### See how a running agent is getting on
+
+A running agent now shows its latest note on what it is doing, such as "Reading the diff", in the agents list, on the pull request's agent rows and in the Tour tab while a tour is being written. Agents in T3 Code also show the step they are on, such as the command they are running or the file they are reading. Cursor and Orca agents show their notes only.
+
+![A running agent with its latest note and the command it is running](media/2026-12-09/agent-progress.png)
+
 ### Also
 
 - A finished agent, such as one writing a code tour, shows here within a few seconds of finishing, instead of up to a minute later.

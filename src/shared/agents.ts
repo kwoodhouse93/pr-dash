@@ -487,3 +487,17 @@ function clipText(value: unknown, limit: number): { text: string; clipped: boole
 export function forkAgentNote(number: number): string {
   return `#${number}'s branch is on a fork, so an agent cannot work on it from here.`
 }
+
+/** The first line of prose in some Markdown, without its markup. */
+export function firstLine(text: string): string {
+  for (const raw of text.split('\n')) {
+    const line = raw
+      .replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)+/, '')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/<[^>]+>/g, '')
+      .replace(/[*`]|~~/g, '')
+      .trim()
+    if (line && !/^[-=_]{3,}$/.test(line)) return line
+  }
+  return ''
+}

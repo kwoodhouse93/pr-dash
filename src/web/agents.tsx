@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { agentKindLabel, agentWork, isStartingSession, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
+import { agentKindLabel, agentWork, firstLine, isStartingSession, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
 import type { AgentSession, PullRequest } from '../shared/types.ts'
 import { useSessionLinks } from './agent-launch.tsx'
 import { api } from './api.ts'
@@ -39,23 +39,32 @@ export function statusDetail(session: AgentSession): string {
   }
 }
 
-/** The first line of prose in some Markdown, without its markup. */
-function firstLine(text: string): string {
-  for (const raw of text.split('\n')) {
-    const line = raw
-      .replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)+/, '')
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]+>/g, '')
-      .replace(/[*`]|~~/g, '')
-      .trim()
-    if (line && !/^[-=_]{3,}$/.test(line)) return line
-  }
-  return ''
+/** One line that says what a session is about: how it is getting on while it runs, its reply once it has one, then its prompt, then its status. */
+export function agentGist(session: AgentSession): string {
+  const progress = sessionActive(session.status) ? (session.activity?.note ?? null) : null
+  return progress || (session.result && firstLine(session.result)) || (session.prompt && firstLine(session.prompt)) || statusDetail(session)
 }
 
-/** One line that says what a session is about: its reply once it has one, then its prompt, then its status. */
-export function agentGist(session: AgentSession): string {
-  return (session.result && firstLine(session.result)) || (session.prompt && firstLine(session.prompt)) || statusDetail(session)
+/** How a running session is getting on: the agent's newest note, then what it is doing now. Nothing once it stops. */
+export function AgentProgress({ session }: { session: AgentSession }) {
+  const activity = session.activity
+  if (!activity || !sessionActive(session.status) || !(activity.note || activity.doing)) return null
+  return (
+    <div className="agent-progress" aria-live="polite">
+      {activity.note ? <p className="agent-note">{activity.note}</p> : null}
+      {activity.doing ? (
+        <p className="agent-doing">
+          <i aria-hidden="true" />
+          <span>{withCode(activity.doing)}</span>
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+/** Text with its backticked parts set as code, as in `Running \`npm test\``. */
+function withCode(text: string): ReactNode[] {
+  return text.split('`').map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part))
 }
 
 function startedWhen(iso: string): string {
@@ -359,6 +368,7 @@ function Section({
               </>
             ) : null}
           </p>
+          <AgentProgress session={session} />
           {session.unreachableSince ? (
             <p className="agent-meta agent-unreachable" title={formatExact(session.unreachableSince)}>
               {name} has not answered since {formatWhen(session.unreachableSince)}, so this status may be out of date.

@@ -1,10 +1,12 @@
 import { sessionNote } from '../shared/agents.ts'
 import { cursorLinks, cursorPushedBranch, cursorSessionStatus } from '../shared/cursor.ts'
 import type { AgentSession } from '../shared/types.ts'
+import { activityNote, withActivity } from './agent-activity.ts'
 import { AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
 import { requestSignal } from './request-signal.ts'
 
 const CURSOR_API = 'https://api.cursor.com/v1/agents'
+const CURSOR_CONVERSATION = 'https://api.cursor.com/v0/agents'
 
 type CursorErrorBody = { message?: string; error?: { message?: string } | string }
 
@@ -64,7 +66,7 @@ async function readCursorSession(apiKey: string, session: AgentSession): Promise
   const agent = await cursorGet<CursorAgentResponse>(apiKey, `${CURSOR_API}/${encodeURIComponent(session.agentId)}`)
   const runId = agent.latestRunId || session.runId
   const run = await cursorGet<CursorRunResponse>(apiKey, `${CURSOR_API}/${encodeURIComponent(session.agentId)}/runs/${encodeURIComponent(runId)}`)
-  return {
+  const next: AgentSession = {
     ...session,
     runId: run.id || runId,
     status: cursorSessionStatus(run.status),
@@ -72,6 +74,28 @@ async function readCursorSession(apiKey: string, session: AgentSession): Promise
     branch: cursorPushedBranch(run.git) ?? session.branch,
     updatedAt: new Date().toISOString(),
   }
+  if (next.status !== 'running' && next.status !== 'creating') return withActivity(next, null)
+  const note = await cursorNote(apiKey, session.agentId).catch(() => session.activity?.note ?? null)
+  return withActivity(next, { note, doing: null })
+}
+
+type CursorConversation = { messages?: { type?: string; text?: string }[] }
+
+/**
+ * The agent's newest note in this run. Version 1 of Cursor's API has no way to read what an agent said but a stream
+ * of everything it did, far too much to read every few seconds, so this asks version 0. It shows what the agent
+ * said, not what it ran, and holds every run, so only what came after the newest prompt counts.
+ */
+async function cursorNote(apiKey: string, agentId: string): Promise<string | null> {
+  const { messages = [] } = await cursorGet<CursorConversation>(apiKey, `${CURSOR_CONVERSATION}/${encodeURIComponent(agentId)}/conversation`)
+  for (const message of [...messages].reverse()) {
+    if (message.type === 'user_message') return null
+    if (message.type === 'assistant_message') {
+      const note = activityNote(message.text)
+      if (note) return note
+    }
+  }
+  return null
 }
 
 /** Cursor answered, and said no. */

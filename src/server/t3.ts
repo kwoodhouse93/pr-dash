@@ -4,8 +4,9 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { environmentName, sessionNote, type AgentHealth, type T3Environment } from '../shared/agents.ts'
+import { environmentName, sessionActive, sessionNote, type AgentHealth, type T3Environment } from '../shared/agents.ts'
 import type { AgentSession, AgentSessionStatus, SessionOrganized } from '../shared/types.ts'
+import { activityNote, t3Activity, withActivity, type T3ActivityItem } from './agent-activity.ts'
 import { AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
 import { T3_HOME, t3Origin } from './t3-home.ts'
 import { T3ToolError, t3ConnectedUntil, t3Tool } from './t3-mcp.ts'
@@ -116,7 +117,28 @@ async function readT3Session(session: AgentSession): Promise<AgentSession> {
   }
   const body = parseJson<T3Thread>(shown)
   if (!body?.thread) throw new Error('T3 Code returned an unreadable thread.')
-  return t3Session(session, body)
+  const next = t3Session(session, body)
+  // The command shows only what the agent said. Signed in, T3 Code also shows what it is doing.
+  return t3ConnectedUntil() ? readActivity(next, null) : next
+}
+
+/**
+ * The session with what its agent is doing now, from the newest items of its thread. Only a running thread is
+ * read, and a failed read leaves the session as it was: this is progress, not status.
+ */
+async function readActivity(session: AgentSession, environmentId: string | null): Promise<AgentSession> {
+  if (!sessionActive(session.status)) return session
+  try {
+    const shown = await t3Tool<{ items?: T3ActivityItem[] }>(
+      't3_thread_read',
+      { ...(environmentId ? { environmentId } : {}), threadId: session.agentId, view: 'activity', limit: 20, maxCharsPerItem: 400 },
+      20_000,
+    )
+    const activity = t3Activity(shown.items ?? [], session.runId)
+    return withActivity(session, { note: activity.note ?? session.activity?.note ?? null, doing: activity.doing })
+  } catch {
+    return session
+  }
 }
 
 /** The session, brought up to date from what T3 Code shows for its thread. */
@@ -132,7 +154,7 @@ export function t3Session(session: AgentSession, shown: T3Thread, now = new Date
       : status === 'creating' || status === 'running'
         ? session.result
         : (text ?? session.result)
-  return {
+  const next = {
     ...session,
     runId,
     status,
@@ -141,6 +163,8 @@ export function t3Session(session: AgentSession, shown: T3Thread, now = new Date
     organized: t3Organized(thread, now),
     updatedAt: now,
   }
+  // While it runs, its newest message is a note on how it is getting on.
+  return withActivity(next, { note: activityNote(reply?.text), doing: null })
 }
 
 /** How the thread is filed in T3 Code. Null from a T3 Code too old to say. */
@@ -417,7 +441,8 @@ async function readRemoteSession(session: AgentSession, environmentId: string): 
     if (!shown.thread) throw new Error('T3 Code returned an unreadable thread.')
     await readWholeReply(shown, environmentId, session.agentId)
     // The link follows what PR Dash has since learnt of where that machine's T3 Code answers.
-    return t3Session({ ...session, url: remoteThreadLink(environmentId, session.agentId, remoteOrigin(environmentId)) }, remoteThread(shown))
+    const next = t3Session({ ...session, url: remoteThreadLink(environmentId, session.agentId, remoteOrigin(environmentId)) }, remoteThread(shown))
+    return await readActivity(next, environmentId)
   } catch (error) {
     if (!(error instanceof T3ToolError)) throw error
     // The tool fails the same way for a thread that is gone and a machine that is off, so ask which.

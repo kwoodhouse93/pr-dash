@@ -231,8 +231,18 @@ export type AgentSession = {
   unreachableSince: string | null
   /** How the provider's own app has filed the session. Absent when it keeps no such thing, as Cursor does not. */
   organized?: SessionOrganized | null
+  /** How a running session is getting on, as far as its provider says. Cleared when it stops. */
+  activity?: AgentActivity | null
   createdAt: string
   updatedAt: string
+}
+
+/** What a running agent last said and did. Either may be missing: not every provider shows both. */
+export type AgentActivity = {
+  /** The agent's newest note on its progress, in its own words. */
+  note: string | null
+  /** What it is doing now, such as `Reading t3.ts`. Only providers that show their tool calls give one. */
+  doing: string | null
 }
 
 /** What the user did with a session in the provider's own app. Changing it is not news, so `updatedAt` stays. */

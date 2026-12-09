@@ -2,22 +2,25 @@ import { useState } from 'react'
 import { agentKindLabel, agentWork, leadingStatus, providerLabel, sessionActive, sessionStatusLabel } from '../../shared/agents.ts'
 import type { AgentSession, PullRequest } from '../../shared/types.ts'
 import { useSessionLinks } from '../agent-launch.tsx'
-import { AgentDrawer, AgentList } from '../agents.tsx'
+import { AgentDrawer, AgentList, AgentProgress } from '../agents.tsx'
 import { ClickCard, useMenuClose } from '../menus.tsx'
 import { useStackLock } from './context.tsx'
 
 export function RunningNote({ session, prefix = null }: { session: AgentSession; prefix?: string | null }) {
   const { webUrl } = useSessionLinks(session)
   return (
-    <p>
-      {prefix ? `${prefix} · ` : ''}
-      {sessionStatusLabel(session.status)}. {agentWork(session.kind, session.provider)}{' '}
-      {webUrl ? (
-        <a className="external" href={webUrl} target="_blank" rel="noreferrer">
-          Open session
-        </a>
-      ) : null}
-    </p>
+    <>
+      <p>
+        {prefix ? `${prefix} · ` : ''}
+        {sessionStatusLabel(session.status)}. {agentWork(session.kind, session.provider)}{' '}
+        {webUrl ? (
+          <a className="external" href={webUrl} target="_blank" rel="noreferrer">
+            Open session
+          </a>
+        ) : null}
+      </p>
+      <AgentProgress session={session} />
+    </>
   )
 }
 
