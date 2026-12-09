@@ -1499,6 +1499,14 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 }
 .agent-reply > :first-child { margin-top: 0; }
 .agent-meta code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; }
+.agent-progress { margin: 0 0 10px; padding-left: 10px; border-left: 2px solid var(--blue-dim); font-size: 13px; overflow-wrap: anywhere; }
+.agent-progress p { margin: 0; }
+.agent-note { color: var(--text); }
+.agent-doing { display: flex; align-items: baseline; gap: 6px; margin-top: 2px !important; color: var(--muted); }
+.agent-doing i { flex: none; width: 6px; height: 6px; border-radius: 99px; background: var(--blue); animation: agent-doing 1.2s ease-in-out infinite alternate; }
+.agent-doing code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; }
+@keyframes agent-doing { from { opacity: 0.35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .agent-doing i { animation: none; } }
 .agent-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
 .agent-links button { padding: 0; border: 0; background: transparent; }
 .agent-links button:hover { text-decoration: underline; }

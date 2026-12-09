@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { sessionActive, sessionNote, type AgentHealth } from '../shared/agents.ts'
 import type { AgentKind, AgentSession, AgentSessionStatus, PullRequest } from '../shared/types.ts'
+import { activityNote, withActivity } from './agent-activity.ts'
 import { AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
 import { worktreeNote } from './t3.ts'
 
@@ -328,12 +329,13 @@ export function orcaSession(session: AgentSession, read: OrcaRead, now: string):
   const status = orcaStatus(read.state)
   const reply = [...(read.entries ?? [])].reverse().find((entry) => entry.kind === 'message' && entry.role === 'assistant')
   const text = reply?.text?.trim() || null
-  return {
+  const next = {
     ...session,
     status,
     result: status === 'running' ? session.result : (text ?? session.result),
     updatedAt: now,
   }
+  return withActivity(next, { note: activityNote(text), doing: null })
 }
 
 function orcaStatus(state: string | undefined): AgentSessionStatus {

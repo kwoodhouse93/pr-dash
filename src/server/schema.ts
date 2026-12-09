@@ -17,6 +17,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   codeTours,
   orcaAgents,
   orcaMachines,
+  sessionActivity,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -309,4 +310,9 @@ function orcaMachines(db: DatabaseSync) {
     ALTER TABLE agent_settings ADD COLUMN orca_cleanup INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE repo_agents ADD COLUMN orca_environment TEXT;
   `)
+}
+
+/** What a running agent last said and did, cleared when it stops. */
+function sessionActivity(db: DatabaseSync) {
+  db.exec('ALTER TABLE agent_sessions ADD COLUMN activity TEXT')
 }

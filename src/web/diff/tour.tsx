@@ -3,7 +3,7 @@ import { anchorLabel, type DiffFile } from '../../shared/diff.ts'
 import type { CodeTour, PlacedStep, TourState, TourStop, TourView } from '../../shared/tour.ts'
 import type { AgentSession, PullRequest } from '../../shared/types.ts'
 import { useAgentLaunch, useAgentName } from '../agent-launch.tsx'
-import { SessionLinks, statusDetail } from '../agents.tsx'
+import { AgentProgress, SessionLinks, statusDetail } from '../agents.tsx'
 import { api } from '../api.ts'
 import { formatAgo, formatExact } from '../format.ts'
 import { Markdown } from '../markdown.tsx'
@@ -202,6 +202,7 @@ function Writing({ session }: { session: AgentSession }) {
   return (
     <div className="dv-tour-writing">
       <p>{statusDetail(session)}</p>
+      <AgentProgress session={session} />
       <p className="faint agent-links">
         Started {formatAgo(session.createdAt)}. <SessionLinks session={session} />
       </p>
