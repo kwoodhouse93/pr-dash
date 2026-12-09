@@ -353,10 +353,20 @@ async function startRemoteThread({ pr, request, task }: AgentStart, environmentI
   })
 }
 
+type RemoteItem = {
+  position?: number
+  itemId?: string
+  type?: string
+  runId?: string | null
+  text?: string | null
+  textTruncated?: boolean
+  nextTextOffset?: number | null
+}
+
 type RemoteThread = {
   thread?: { status?: string; latestRunId?: string | null; activeRunId?: string | null; pendingRequestCount?: number } & T3Filing
-  /** Newest first. */
-  items?: { type?: string; runId?: string | null; text?: string | null }[]
+  /** In no order to rely on: the messages view gives them oldest first. `position` orders them. */
+  items?: RemoteItem[]
 }
 
 /** What another environment shows for a thread, in the shape the `t3` command prints for one here. */
@@ -374,7 +384,7 @@ export function remoteThread(shown: RemoteThread): T3Thread {
       archived: thread.archived,
     },
     messages: [...(shown.items ?? [])]
-      .reverse()
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
       .filter((item) => item.type === 'assistant_message')
       .map((item) => ({ role: 'assistant', runId: item.runId ?? undefined, text: item.text ?? undefined })),
   }
@@ -382,10 +392,30 @@ export function remoteThread(shown: RemoteThread): T3Thread {
 
 const REMOTE_THREAD_GONE = /not found|no longer|does not exist|unknown thread/i
 
+/** The most the tool gives of one item's text in a read. */
+const MAX_CHARS = 20_000
+
+/** Fills in the rest of the newest reply when the read cut it short, as it does a long tour. */
+async function readWholeReply(shown: RemoteThread, environmentId: string, threadId: string): Promise<void> {
+  const reply = (shown.items ?? []).filter((item) => item.type === 'assistant_message').sort((a, b) => (b.position ?? 0) - (a.position ?? 0))[0]
+  if (!reply?.itemId) return
+  let text = reply.text ?? ''
+  let more = reply.textTruncated ? reply.nextTextOffset : null
+  for (let reads = 0; typeof more === 'number' && reads < 10; reads++) {
+    const next = await t3Tool<RemoteThread>('t3_thread_read', { environmentId, threadId, itemId: reply.itemId, textOffset: more, maxCharsPerItem: MAX_CHARS })
+    const part = next.items?.find((item) => item.itemId === reply.itemId)
+    if (!part?.text) break
+    text += part.text
+    more = part.textTruncated ? part.nextTextOffset : null
+  }
+  reply.text = text
+}
+
 async function readRemoteSession(session: AgentSession, environmentId: string): Promise<AgentSession> {
   try {
-    const shown = await t3Tool<RemoteThread>('t3_thread_read', { environmentId, threadId: session.agentId, limit: 6 })
+    const shown = await t3Tool<RemoteThread>('t3_thread_read', { environmentId, threadId: session.agentId, limit: 6, maxCharsPerItem: MAX_CHARS })
     if (!shown.thread) throw new Error('T3 Code returned an unreadable thread.')
+    await readWholeReply(shown, environmentId, session.agentId)
     // The link follows what PR Dash has since learnt of where that machine's T3 Code answers.
     return t3Session({ ...session, url: remoteThreadLink(environmentId, session.agentId, remoteOrigin(environmentId)) }, remoteThread(shown))
   } catch (error) {

@@ -401,11 +401,13 @@ describe('T3 Code threads on a linked environment', () => {
   it('reads a thread there as it reads one here, taking the latest reply of the latest run', () => {
     const shown = remoteThread({
       thread: { status: 'completed', latestRunId: 'run-2', activeRunId: null, pendingRequestCount: 0 },
-      // Newest first, as T3 Code's tool gives them.
+      // Oldest first, as T3 Code's messages view gives them. The position orders them.
       items: [
-        { type: 'assistant_message', runId: 'run-2', text: 'Pushed the fix.' },
-        { type: 'user_message', runId: 'run-2', text: 'Try again' },
-        { type: 'assistant_message', runId: 'run-1', text: 'Looking.' },
+        { position: 0, type: 'user_message', runId: 'run-1', text: 'Fix it' },
+        { position: 4, type: 'assistant_message', runId: 'run-1', text: 'Looking.' },
+        { position: 9, type: 'user_message', runId: 'run-2', text: 'Try again' },
+        { position: 12, type: 'assistant_message', runId: 'run-2', text: 'Checking one more file, then I will push.' },
+        { position: 15, type: 'assistant_message', runId: 'run-2', text: 'Pushed the fix.' },
       ],
     })
     const link = remoteThreadLink('env-1', 'mcp:launch:abc')
