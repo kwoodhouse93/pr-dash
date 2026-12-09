@@ -253,6 +253,15 @@ Still hidden`),
 
     it('leaves tags it does not know, and unsafe links, as text', () => {
       expect(parseMarkdown('Use Array<string> here')).toEqual([{ type: 'paragraph', children: [{ type: 'text', text: 'Use Array<string> here' }] }])
+      expect(parseMarkdown('<guideline_group> Applies to <x-note>this</x-note>')).toEqual([
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', text: ' Applies to ' },
+            { type: 'text', text: 'this' },
+          ],
+        },
+      ])
       expect(parseMarkdown('<a href="javascript:alert(1)">x</a> <img src="http://x/y.png" alt="Badge">')).toEqual([
         {
           type: 'paragraph',

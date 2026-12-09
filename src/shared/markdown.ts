@@ -612,11 +612,12 @@ const INLINE_TAGS = new Set([
 ])
 /** Tags with nothing inside that are left out, and block tags that reach a line of text, as in a table cell. */
 const DROPPED_TAGS = new Set(['source', 'wbr', 'div', 'p', 'dl', 'dd', 'dt', 'ol', 'ul', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'center', 'hr'])
-const HTML_TAG = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^<>]*?)?)\s*(\/?)>/
+const HTML_TAG = /^<(\/?)([a-zA-Z][\w-]*)((?:\s+[^<>]*?)?)\s*(\/?)>/
 
 /**
  * Reads the HTML tag at `index`, with what it wraps, as GitHub would draw it. Tags it does not know are left as text,
- * so `Array<string>` reads as written.
+ * so `Array<string>` reads as written, except made-up ones with `_` or `-` in the name, such as CodeRabbit's
+ * `<guideline_group>`, which GitHub drops and so does this.
  */
 function parseHtml(source: string, index: number): { nodes: Inline[]; next: number } | null {
   const tag = HTML_TAG.exec(source.slice(index))
@@ -629,6 +630,7 @@ function parseHtml(source: string, index: number): { nodes: Inline[]; next: numb
     return { nodes: image ? [image] : [], next: after }
   }
   if (DROPPED_TAGS.has(name)) return { nodes: [], next: after }
+  if (/[_-]/.test(name)) return { nodes: [], next: after }
   if (!INLINE_TAGS.has(name)) return null
   if (tag[1] === '/' || tag[4] === '/') return { nodes: [], next: after }
   const close = closingTag(source, after, name)
