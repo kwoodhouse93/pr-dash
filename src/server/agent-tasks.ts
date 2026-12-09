@@ -1,4 +1,5 @@
 import { failingChecks, threadPlace, type AgentRequest, type StackThreads, type ThreadFix } from '../shared/agents.ts'
+import { TOUR_FENCE } from '../shared/tour.ts'
 import type { LinearIssue, PullRequest } from '../shared/types.ts'
 
 export type AgentTask = { name: string; prompt: string }
@@ -67,7 +68,38 @@ export function agentTask(pr: PullRequest, request: AgentRequest, upstack: PullR
         prompt: stackThreadsPrompt(pr, stack),
       }
     }
+    case 'tour':
+      return { name: `Code tour of #${pr.number}`, prompt: tourPrompt(pr) }
   }
+}
+
+function tourPrompt(pr: PullRequest): string {
+  return [
+    `Write a code tour of pull request #${pr.number}, so a reviewer can read the change in the order that makes sense of it.`,
+    'Only read. Do not change files, commit, push, comment on the pull request or open one.',
+    '',
+    `Read the description and the whole diff first: \`gh pr view ${pr.number} --repo ${pr.repo}\` and \`gh pr diff ${pr.number} --repo ${pr.repo}\`.`,
+    `Note the head commit you read, from \`gh pr view ${pr.number} --repo ${pr.repo} --json headRefOid\`. Line numbers belong to it.`,
+    'Open the surrounding code wherever a change does not explain itself.',
+    '',
+    `Then end your final message with the tour: one fenced code block tagged \`${TOUR_FENCE}\`, holding only compact JSON (no indentation) of this shape.`,
+    '',
+    `\`\`\`${TOUR_FENCE}`,
+    '{',
+    '  "headSha": "<the head commit you read>",',
+    '  "summary": "<two or three sentences: what the change does and what a reviewer should take away, including anything they must not miss>",',
+    '  "files": [{ "path": "<changed file>", "what": "<one sentence: what this file does in the change>", "skim": false }],',
+    '  "steps": [{ "path": "<changed file>", "side": "RIGHT", "startLine": 12, "line": 16, "title": "<a few words>", "body": "<one to three sentences>" }]',
+    '}',
+    '```',
+    '',
+    'Files: list every changed file once, in reading order. Put the contract first (schema, types, interfaces), then the core logic, then the tests that pin it, then callers and wiring, then tooling, and generated files last. Set `skim` for a file a reviewer can skim: a lockfile, generated code, a rename, or a call site carried through with no logic change.',
+    'Steps: three to ten stops, in reading order, on the lines a reviewer must not skip: where behaviour changes, a new or changed contract, and the test that pins it.',
+    'Each step points at lines the diff shows. Use side RIGHT with new-file line numbers for added or unchanged lines, and side LEFT with old-file line numbers for removed lines. `line` is the last line, `startLine` the first or null for a single line, and both sit in the same hunk.',
+    'A step body gives the reason, a constraint, or a trap for the next reader. Never restate what the lines already say. Markdown is fine. Write plain English throughout.',
+    '',
+    ...about(pr),
+  ].join('\n')
 }
 
 const JUDGE_FINDING = [
@@ -224,7 +256,8 @@ function restack(pr: PullRequest, upstack: PullRequest[]): string[] {
   ]
 }
 
-function context(pr: PullRequest, upstack: PullRequest[] = []): string[] {
+/** The pull request and the issues it is linked to. */
+function about(pr: PullRequest): string[] {
   const issues = pr.linearIssues.map(issueLine)
   return [
     'Pull request:',
@@ -232,6 +265,13 @@ function context(pr: PullRequest, upstack: PullRequest[] = []): string[] {
     `- ${pr.url}`,
     `- Head branch ${pr.headRef}, base branch ${pr.baseRef}`,
     ...(issues.length ? ['', 'Linked issues:', ...issues] : []),
+  ]
+}
+
+/** The pull request, and where the agent pushes its work. */
+function context(pr: PullRequest, upstack: PullRequest[] = []): string[] {
+  return [
+    ...about(pr),
     '',
     upstack.length
       ? `Work on the existing head branches named above (${pr.headRef} first) and push only to them.`

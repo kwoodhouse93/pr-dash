@@ -2,6 +2,14 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 9 December 2026
+
+### Code tours on the review page
+
+The review page has a Tour tab (T). Make a tour there and an agent reads the pull request and writes a walk through it: a short summary, the files in the order that makes sense of the change, and steps that stop on the lines that matter. Each step shows as a card under its lines, with N and P moving between them and Comment on this starting a comment on those lines. While a tour exists the file list follows its order, with files to skim at the end. The agent only reads, the tour stays after you send the agent a follow-up, and a tour written before the branch moved says so.
+
+![The review page on a tour's first step, with the steps listed in the Tour tab](media/2026-12-09/code-tour.png)
+
 ## 8 December 2026
 
 ### Find on the review page

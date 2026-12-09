@@ -3117,6 +3117,62 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .dv-about-text .md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 12px; }
 .dv-about-text .md :is(h1, h2, h3, h4) { margin: 20px 0 8px; font-size: 15px; }
 .dv-about-text .md > :first-child { margin-top: 0; }
+
+/* The code tour: its tab, its order for the file list, and its steps in the diff. */
+.dv-tour-files { padding-top: 6px; }
+.dv-tour-skim { margin: 12px 8px 4px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.dv-tour { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 20px 40px; font-size: 14px; line-height: 1.5; }
+.dv-tour-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.dv-tour-empty p { margin: 0; }
+.dv-tour-summary :is(p, ul, ol) { margin: 0 0 10px; }
+.dv-tour-steps { display: grid; gap: 2px; margin: 8px 0 0; padding: 0; list-style: none; }
+.dv-tour-steps button {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.dv-tour-steps button:hover { background: var(--chip); }
+.dv-tour-steps button.current { background: color-mix(in oklab, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent); }
+.dv-tour-steps strong { display: block; font-size: 13px; font-weight: 600; }
+.dv-tour-step { min-width: 0; }
+.dv-tour-where { display: block; overflow: hidden; color: var(--faint); font-family: var(--dv-mono); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.dv-tour-number {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dv-tour-steps .current .dv-tour-number, .dv-step.current .dv-tour-number { border-color: var(--accent); background: var(--accent); color: var(--on-solid); }
+.dv-tour-missed { margin: 10px 0 0; font-size: 12px; }
+.dv-tour-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.dv-tour-writing p { margin: 0 0 4px; }
+.dv-file-what { margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.45; }
+.dv-file:has(.dv-file-what):not(:has(.dv-table, .dv-none)) .dv-file-head { border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; }
+.dv-file:not(:has(.dv-table, .dv-none)) .dv-file-what { border-bottom: 0; }
+.dv-step { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)); cursor: pointer; }
+.dv-step.current { border-color: var(--accent); }
+.dv-step-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.dv-step-head strong { flex: 1; min-width: 0; font-size: 13px; }
+.dv-step-head .faint { font-size: 12px; }
+.dv-step .md { margin: 4px 0 6px; font-size: 13px; }
+.dv-gut.toured { box-shadow: inset 3px 0 0 var(--accent); }
+.dv-gut.toured + .dv-code { box-shadow: inset 0 0 0 100vmax color-mix(in oklab, var(--accent) 8%, transparent); }
 .dv-file {
   margin: 0 0 12px;
   border: 1px solid var(--line);

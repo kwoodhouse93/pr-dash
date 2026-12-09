@@ -4,6 +4,7 @@ import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { QueueSnapshot } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
+import type { CodeTour } from '../shared/tour.ts'
 import type { PullState } from '../shared/diff.ts'
 import { SYNC_CANCELLED, type FeedbackLoad, type SyncStatus } from '../shared/sync.ts'
 import type { AgentProviderId, LinearAssignee, LinearStatus, PullRequest, RepoMark, Snapshot, ListName } from '../shared/types.ts'
@@ -126,6 +127,7 @@ export const api = {
   pull: (key: string) => request<{ pull: PullRequest; state: PullState }>(`/api/pull?key=${encodeURIComponent(key)}`),
   pullDiff: (key: string) => request<PullDiff>(`/api/diff?key=${encodeURIComponent(key)}`),
   fileText: (key: string, path: string, ref: string) => request<{ text: string }>(`/api/diff/file?${new URLSearchParams({ key, path, ref })}`),
+  tour: (key: string) => request<{ tour: CodeTour }>(`/api/tour?key=${encodeURIComponent(key)}`),
   stackBelow: (key: string) => request<{ below: StackNeighbour[] }>(`/api/stack/below?key=${encodeURIComponent(key)}`),
   submitReview: (review: ReviewRequest) => post<{ ok: true }>('/api/review', review),
   pullFeedback: (key: string) => request<FeedbackPayload>(`/api/feedback?key=${encodeURIComponent(key)}`),

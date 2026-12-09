@@ -20,6 +20,7 @@ import {
   snapshot,
   STATUSES,
   syncStatus,
+  tour,
   USERS,
   withApprovals,
   botLists,
@@ -316,6 +317,11 @@ app.get('/api/pull', (c) => {
 app.get('/api/diff', (c) => {
   const pr = pullAt(c.req.query('key'))
   return pr ? c.json(diff(pr)) : c.json({ error: 'That pull request is no longer on your lists.' }, 404)
+})
+app.get('/api/tour', (c) => {
+  const pr = pullAt(c.req.query('key'))
+  const written = pr && tour(pr)
+  return written ? c.json({ tour: written }) : c.json({ error: 'This pull request has no tour.' }, 404)
 })
 app.get('/api/diff/file', (c) => {
   const pr = pullAt(c.req.query('key'))

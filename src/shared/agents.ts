@@ -216,6 +216,8 @@ export type AgentRequest =
    * The browser sends none: the server reads the stack and its threads when the agent starts.
    */
   | { kind: 'stack-threads'; stack?: StackThreads[] }
+  /** A code tour: the agent reads the change and answers with steps through it. It changes nothing. */
+  | { kind: 'tour' }
 
 /** One pull request of a stack, bottom first, with its unresolved threads. */
 export type StackThreads = { pr: PullRequest; threads: ThreadFix[] }
@@ -233,6 +235,7 @@ const KIND_LABEL: Record<AgentKind, string> = {
   thread: 'Review thread',
   threads: 'Review threads',
   'stack-threads': 'Stack review threads',
+  tour: 'Code tour',
 }
 
 const KIND_WORK: Record<AgentKind, string> = {
@@ -242,6 +245,7 @@ const KIND_WORK: Record<AgentKind, string> = {
   thread: 'is fixing a review thread on this pull request.',
   threads: 'is working through the unresolved review threads on this pull request.',
   'stack-threads': 'is working through the unresolved review threads across this stack.',
+  tour: 'is writing a code tour of this pull request.',
 }
 
 export function isAgentKind(value: unknown): value is AgentKind {
@@ -295,6 +299,9 @@ export function agentBlocker(pr: PullRequest, request: AgentRequest): string | n
       if (request.stack && request.stack.length < 2) return 'That pull request is not part of a stack.'
       if (request.stack && !request.stack.some((item) => item.threads.length)) return 'That stack has no unresolved review threads.'
       if (activeSession(pr, 'stack-threads')) return 'An agent is already working through the threads on this stack.'
+      return null
+    case 'tour':
+      if (activeSession(pr, 'tour')) return 'An agent is already writing a tour of this pull request.'
       return null
   }
 }
@@ -401,7 +408,7 @@ export function threadPlace(thread: ThreadFix): string {
 export function parseAgentRequest(body: unknown): AgentRequest | null {
   if (!body || typeof body !== 'object') return null
   const { kind, prompt, thread } = body as { kind?: unknown; prompt?: unknown; thread?: unknown }
-  if (kind === 'conflict' || kind === 'ci' || kind === 'threads' || kind === 'stack-threads') return { kind }
+  if (kind === 'conflict' || kind === 'ci' || kind === 'threads' || kind === 'stack-threads' || kind === 'tour') return { kind }
   if (kind === 'prompt' && typeof prompt === 'string') return { kind, prompt }
   if (kind === 'thread') {
     const parsed = parseThreadFix(thread)
@@ -452,7 +459,7 @@ function parseThreadFix(value: unknown): ThreadFix | null {
   }
 }
 
-function clipLine(value: unknown): number | null | undefined {
+export function clipLine(value: unknown): number | null | undefined {
   if (value == null) return null
   if (typeof value === 'number' && Number.isInteger(value) && value > 0 && value < 1_000_000) return value
   return undefined

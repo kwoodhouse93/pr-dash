@@ -102,9 +102,16 @@ function sendOffToWindow(from: Box | null, label: string) {
   const timer = window.setTimeout(stop, 2000)
 }
 
+type LaunchOptions = {
+  /** Starts it with this provider rather than the repository's. */
+  provider?: AgentProviderId
+  /** Its result is shown on the page it was started from, so no tab is opened to follow it. */
+  stay?: boolean
+}
+
 type AgentLaunch = {
   /** Resolves true once the agent has started. For Cursor, that is once its tab is showing the session. */
-  launch: (pr: { key: string }, request: AgentRequest) => Promise<boolean>
+  launch: (pr: { key: string }, request: AgentRequest, options?: LaunchOptions) => Promise<boolean>
   pending: string | null
   error: string | null
 }
@@ -114,7 +121,8 @@ export function useAgentLaunch(): AgentLaunch {
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  async function launch(pr: { key: string; number?: number; fromFork?: boolean }, request: AgentRequest, override?: AgentProviderId): Promise<boolean> {
+  async function launch(pr: { key: string; number?: number; fromFork?: boolean }, request: AgentRequest, options: LaunchOptions = {}): Promise<boolean> {
+    const { provider: override, stay = false } = options
     const provider = override ?? providerFor(routing, pullKeyRepo(pr.key))
     const name = providerLabel(provider)
     if (pr.fromFork && pr.number != null) {
@@ -131,7 +139,7 @@ export function useAgentLaunch(): AgentLaunch {
     // this tab and opens the session in a second one.
     // A T3 Code thread has a page to open only when this browser is paired with T3 Code.
     // Otherwise it is followed from the Agents column.
-    const opensTab = provider === 'cursor' || t3Origin !== null
+    const opensTab = !stay && (provider === 'cursor' || t3Origin !== null)
     // The desktop app reads from the tab's address which pull request the agent is for, and lists the tab with its agents from the start.
     const desktop = (window as { prDashDesktop?: unknown }).prDashDesktop === true
     const from = pressBox()
@@ -152,7 +160,7 @@ export function useAgentLaunch(): AgentLaunch {
       const url = provider !== 't3' ? result.url : result.environmentId ? null : t3ThreadUrl(t3Origin, result.url)
       if (!opensTab || !url) {
         agent?.close()
-        toastSuccess(`Started in ${name}. Follow it in the Agents column.`)
+        toastSuccess(stay ? `Started in ${name}.` : `Started in ${name}. Follow it in the Agents column.`)
         return true
       }
       if (!agent) {
@@ -178,8 +186,10 @@ export function useAgentLaunch(): AgentLaunch {
       // Starting again is always offered, since a failure can be brief. Another provider is offered too when one is ready.
       toastError(message, {
         heading: `Could not start ${name}`,
-        onRetry: () => void launch(pr, request, override),
-        alsoOffer: other ? { label: `Use ${providerLabel(other)} instead`, onClick: () => void launch(pr, request, other) } : undefined,
+        onRetry: () => void launch(pr, request, options),
+        alsoOffer: other
+          ? { label: `Use ${providerLabel(other)} instead`, onClick: () => void launch(pr, request, { ...options, provider: other }) }
+          : undefined,
       })
       return false
     } finally {
