@@ -1,3 +1,4 @@
+import { Icon } from '../icons.tsx'
 import { type ReactNode, useEffect, useState } from 'react'
 import { anchorLabel, type DiffFile } from '../../shared/diff.ts'
 import type { CodeTour, PlacedStep, TourState, TourStop, TourView } from '../../shared/tour.ts'
@@ -83,9 +84,12 @@ export function TourPanel({
   view,
   current,
   onPick,
+  stackNeeding = [],
 }: {
   pr: PullRequest
   state: TourState
+  /** The other pull requests in the stack with no tour and none being written. */
+  stackNeeding?: PullRequest[]
   /** The tour laid over the diff, once both have loaded. */
   view: TourView | null
   current: string | null
@@ -111,7 +115,32 @@ export function TourPanel({
     return (
       <div className="dv-tour dv-tour-empty">
         <p>An agent reads the change and walks you through it in the order that makes sense of it, stopping on the lines that matter.</p>
-        {start(`Make a tour with ${name}`)}
+        <div className="dv-tour-start">
+          <button
+            type="button"
+            className="dv-tour-make"
+            disabled={starting}
+            aria-busy={starting}
+            onClick={() => void launch(pr, { kind: 'tour' }, { stay: true })}
+          >
+            <Icon name="spark" />
+            {starting ? `Starting ${name}…` : `Make a tour with ${name}`}
+          </button>
+          {stackNeeding.length > 0 ? (
+            <button
+              type="button"
+              className="text-btn dv-tour-stack"
+              disabled={starting}
+              title={`Also tours ${stackNeeding.map((other) => `#${other.number}`).join(', ')}, one agent each`}
+              onClick={async () => {
+                // One agent for each pull request, started in turn.
+                for (const other of [pr, ...stackNeeding]) await launch(other, { kind: 'tour' }, { stay: true })
+              }}
+            >
+              or the whole stack · {stackNeeding.length + 1}
+            </button>
+          ) : null}
+        </div>
         <p className="faint">It only reads. Nothing is committed or pushed.</p>
         {failure}
       </div>
