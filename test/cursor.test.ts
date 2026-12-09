@@ -326,6 +326,7 @@ describe('agent shortcuts', () => {
 
     expect(sessionNote({ kind: 'threads', threads: [thread(), second] })).toBe('2 unresolved threads')
     expect(sessionNote({ kind: 'threads' })).toBe('Unresolved threads')
+    expect(sessionNote({ kind: 'tour' })).toBe('Code tour')
   })
 
   it('asks one agent to work through the threads across a stack, judged against the whole of it', () => {
