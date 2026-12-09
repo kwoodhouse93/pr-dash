@@ -187,6 +187,55 @@ describe('refreshing sessions', () => {
     expect(saved).toHaveLength(0)
   })
 
+  describe('a code tour that finishes', () => {
+    const tour = 'Here it is.\n\n```pr-dash-tour\n{"summary":"Adds a check.","files":[],"steps":[]}\n```'
+    const running = session({ kind: 'tour', status: 'running' })
+
+    function settling(result: string | null, settle: AgentProvider['settle']) {
+      const asked: string[] = []
+      const t3: AgentProvider = {
+        ...provider('t3', async (current) => ({ ...current, status: 'finished', result })),
+        settle: async (current) => {
+          asked.push(current.agentId)
+          await settle?.(current)
+        },
+      }
+      return { asked, providers: { t3, cursor: t3, orca: t3 } }
+    }
+
+    it('settles its thread once the tour is written', async () => {
+      const saved: AgentSession[] = []
+      const { asked, providers } = settling(tour, async () => undefined)
+      await refreshSessions(providers, [{ prKey: 'acme/app#1', session: running }], (_key, next) => saved.push(next))
+      expect(asked).toEqual(['mcp:thread-1'])
+      expect(saved[0]).toMatchObject({ status: 'finished', organized: { settled: true, snoozed: false, archived: false } })
+    })
+
+    it('leaves its thread alone when it wrote no tour, or ended before this read', async () => {
+      const none = settling('I could not read the diff.', async () => undefined)
+      await refreshSessions(none.providers, [{ prKey: 'acme/app#1', session: running }], () => undefined)
+      expect(none.asked).toHaveLength(0)
+
+      const ended = settling(tour, async () => undefined)
+      await refreshSessions(
+        ended.providers,
+        [{ prKey: 'acme/app#1', session: session({ kind: 'tour', status: 'finished', updatedAt: new Date().toISOString() }) }],
+        () => undefined,
+      )
+      expect(ended.asked).toHaveLength(0)
+    })
+
+    it('is still saved when its thread cannot be settled', async () => {
+      const saved: AgentSession[] = []
+      const { providers } = settling(tour, async () => {
+        throw new AgentUnavailable('unconfigured', 'not signed in')
+      })
+      await refreshSessions(providers, [{ prKey: 'acme/app#1', session: running }], (_key, next) => saved.push(next))
+      expect(saved[0]).toMatchObject({ status: 'finished' })
+      expect(saved[0]?.organized?.settled).not.toBe(true)
+    })
+  })
+
   describe('a session that ended', () => {
     const at = Date.parse('2026-11-21T10:00:00Z')
     const ended = session({ status: 'finished', result: 'Done.' })

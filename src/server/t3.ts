@@ -37,6 +37,16 @@ export const t3Provider: AgentProvider = {
   health: t3Health,
   start: startT3Thread,
   read: readT3Session,
+  settle: settleT3Thread,
+}
+
+/** Settles the thread in T3 Code. Only the signed-in tools can, so without a sign-in this throws. */
+async function settleT3Thread(session: AgentSession): Promise<void> {
+  await t3Tool(
+    't3_thread_organize',
+    { ...(session.environmentId ? { environmentId: session.environmentId } : {}), threadId: session.agentId, action: 'settle' },
+    20_000,
+  )
 }
 
 async function t3Health(): Promise<AgentHealth> {
