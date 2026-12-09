@@ -327,6 +327,8 @@ export function sessionNote(request: AgentRequest): string | null {
     const count = request.stack.reduce((sum, item) => sum + item.threads.length, 0)
     return `${count} unresolved thread${count === 1 ? '' : 's'} across ${request.stack.length} pull requests`
   }
+  // A desktop app built before a kind existed names the agent by this, not by the kind.
+  if (request.kind === 'tour') return 'Code tour'
   if (request.kind !== 'thread') return null
   const extra = request.prompt?.trim()
   const place = threadPlace(request.thread)
