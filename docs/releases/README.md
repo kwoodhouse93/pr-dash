@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 9 December 2026
 
+### Tours for a whole stack
+
+When a pull request in a stack has no tour, its Tour tab also offers the whole stack. That starts one agent for this pull request and one for each other pull request in the stack that has no tour, and skips any that already have one. Make a tour is now a quieter button, so Finish review stays the main one on the page.
+
+![The Tour tab with Make a tour and the whole stack beside it](media/2026-12-09/stack-tours.png)
+
 ### Code tours on the review page
 
 The review page has a Tour tab (T). Make a tour there and an agent reads the pull request and writes a walk through it: a short summary, the files in the order that makes sense of the change, and steps that stop on the lines that matter. Each step shows as a card under its lines, with N and P moving between them and Comment on this starting a comment on those lines. While a tour exists the file list follows its order, with files to skim at the end. The agent only reads, the tour stays after you send the agent a follow-up, and a tour written before the branch moved says so.

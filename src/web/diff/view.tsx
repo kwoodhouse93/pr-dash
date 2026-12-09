@@ -985,7 +985,14 @@ export function DiffView({
               <About pr={pr} description={diff?.description ?? null} />
             </div>
             <div className="dv-tab-panel" role="tabpanel" id="dv-panel-tour" aria-labelledby="dv-tab-tour" hidden={tab !== 'tour'}>
-              <TourPanel pr={pr} state={tourNow} view={tour} current={stepId} onPick={showStep} />
+              <TourPanel
+                pr={pr}
+                state={tourNow}
+                view={tour}
+                current={stepId}
+                onPick={showStep}
+                stackNeeding={stack.filter((other) => other.key !== pr.key && tourState(other.agentSessions ?? [], other.tour ?? null).kind === 'none')}
+              />
             </div>
             <div className="dv-tab-panel" role="tabpanel" id="dv-panel-comments" aria-labelledby="dv-tab-comments" hidden={tab !== 'comments'}>
               <FeedbackList mode={own ? 'mine' : 'review'} focus="all" targets={targets} source={{ payload: feedback, apply: applyFeedback }} locate={locate} />
