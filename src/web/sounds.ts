@@ -14,17 +14,21 @@ const RULES: [selector: string, sound: Sound][] = [
   ['.primary', 'halo-space'],
   // Moving between views: the page tabs, the queue, settings and shortcuts, and what a drawer shows.
   ['.refresh-tool', 'halo-hard'],
-  ['.tab, .tally, .tool-btn, .feedback-filters button, .feedback-hit, .agent-all, .pop-back', 'halo-shift'],
+  [
+    '.tab, .tally, .tool-btn, .feedback-filters button, .feedback-hit, .agent-all, .pop-back, ' + '.dv-tabs [role="tab"], .dv-panel-toggle, .dv-stack-pr',
+    'halo-shift',
+  ],
   // Switching something on or off, choosing from a list, and opening or closing a section.
   [
     '.chip, .chip-x, .sort, .segmented button, .mark-swatch, .mark-icon, .option, [role="menuitemradio"], ' +
-      '.thread-toggle, .queue-row-main, .queue-log-toggle, .agent-row',
+      '.thread-toggle, .queue-row-main, .queue-log-toggle, .agent-row, ' +
+      '.dv-icon-btn, .dv-find-case, .dv-tree-file, .dv-tour-steps button, .dv-expand-button, .dv-plus',
     'halo-soft',
   ],
   // Everything else that does something: mark ready, resolve a thread, rebase, rerun checks, cancel, copy.
-  ['.ghost, .danger, .menu-item, .queue-ic, .num-copy, .icon-btn', 'halo-hard'],
-  // Whatever else opens a popup or a panel. A section's own toggle is sounded by fold.
-  ['[aria-expanded]:not(.section-toggle)', 'halo-soft'],
+  ['.ghost, .danger, .menu-item, .queue-ic, .num-copy, .icon-btn, .dv-find-btn', 'halo-hard'],
+  // Whatever else opens a popup or a panel. A section's or a diff file's own toggle is sounded by fold.
+  ['[aria-expanded]:not(.section-toggle, .dv-caret)', 'halo-soft'],
 ]
 
 const VOLUME = 0.35
@@ -91,7 +95,7 @@ export function fold(opening: boolean) {
 
 /** Whether what was pressed is the cross that closes a popup, a drawer or a dialog. */
 function closes(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('button.popover-close:not(:disabled)'))
+  return target instanceof Element && Boolean(target.closest('button:is(.popover-close, .dv-panel-close, .dv-find-close):not(:disabled)'))
 }
 
 /**

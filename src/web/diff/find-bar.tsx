@@ -88,7 +88,7 @@ export function FindBar({
       >
         <Icon name="down" />
       </button>
-      <button type="button" className="dv-find-btn" aria-label="Close find" title="Close (Esc)" onClick={onClose}>
+      <button type="button" className="dv-find-btn dv-find-close" aria-label="Close find" title="Close (Esc)" onClick={onClose}>
         <Icon name="x" />
       </button>
     </div>
