@@ -30,6 +30,7 @@ A running agent now shows its latest note on what it is doing, such as "Reading 
 - A code tour agent in T3 Code settles its thread once it has written the tour, so the thread no longer waits for you in T3 Code. This needs PR Dash connected to T3 Code under Settings > Agents.
 - Images written in markdown, such as the priority badges on Codex's review comments, now show as images instead of links.
 - Graphite's stack comment shows its logo at icon size, and its closing line is plain text instead of a heading.
+- With button sounds on, the review page's tabs, toolbar buttons, file tree, find bar, tour steps and stack strip now make a sound like the rest of the dashboard, and opening or closing a file sounds wherever its header is clicked.
 
 ## 8 December 2026
 

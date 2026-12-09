@@ -18,6 +18,18 @@ describe('soundFor', () => {
     expect(soundFor(control('<button class="tool-btn refresh-tool">Refresh</button>'))).toBe('halo-hard')
   })
 
+  it('sounds the controls of the diff view', () => {
+    expect(soundFor(control('<div class="dv-tabs"><button role="tab" data-hit>Tour</button></div>'))).toBe('halo-shift')
+    expect(soundFor(control('<button class="dv-icon-btn dv-panel-toggle">Comments</button>'))).toBe('halo-shift')
+    expect(soundFor(control('<button class="dv-stack-pr">#12</button>'))).toBe('halo-shift')
+    expect(soundFor(control('<button class="dv-icon-btn" aria-pressed="true">Tree</button>'))).toBe('halo-soft')
+    expect(soundFor(control('<button class="dv-tree-file">a.ts</button>'))).toBe('halo-soft')
+    expect(soundFor(control('<ol class="dv-tour-steps"><li><button data-hit>Step</button></li></ol>'))).toBe('halo-soft')
+    expect(soundFor(control('<button class="dv-find-btn">Next</button>'))).toBe('halo-hard')
+    expect(soundFor(control('<button class="dv-find-btn dv-find-case">Aa</button>'))).toBe('halo-soft')
+    expect(soundFor(control('<button class="dv-caret" aria-expanded="true">Fold</button>'))).toBeNull()
+  })
+
   it('sounds a button that opens a popup, whatever it looks like', () => {
     expect(soundFor(control('<button class="ci-pill" aria-expanded="false">Checks</button>'))).toBe('halo-soft')
     expect(soundFor(control('<button class="section-toggle" aria-expanded="true">Fold</button>'))).toBeNull()

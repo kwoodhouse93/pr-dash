@@ -31,7 +31,7 @@ import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
 import { useClosing } from '../motion.tsx'
 import { prHref, type ReviewFocus, usePrLinkHost } from '../pr-links.tsx'
-import { dismiss } from '../sounds.ts'
+import { dismiss, fold } from '../sounds.ts'
 import { toastSuccess, toastUnsent } from '../toasts.tsx'
 import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FILE_LINES, patchLines } from './file.tsx'
 import { cardElement, clearMatches, type FindMatch, type FindResult, findMatches, findPattern, matchElements, paintMatches } from './find.ts'
@@ -521,6 +521,7 @@ export function DiffView({
         if (document.querySelector('.popover')) return
         if (finding && (event.target === findInput.current || !typedText(event.target).trim())) {
           event.stopPropagation()
+          dismiss()
           closeFind()
           return
         }
@@ -683,13 +684,15 @@ export function DiffView({
     },
     onReply: async (threadId, body) => applyFeedback(await api.replyToThread(pr.key, threadId, body)),
     onResolve: async (threadId, resolved) => applyFeedback(await api.setThreadResolved(pr.key, threadId, resolved)),
-    onToggle: (path) =>
+    onToggle: (path) => {
+      fold(!open.has(path))
       setOpen((current) => {
         const next = new Set(current)
         if (next.has(path)) next.delete(path)
         else next.add(path)
         return next
-      }),
+      })
+    },
     onViewed: setViewed,
     fileText: (path) => {
       if (!diff) return Promise.reject(new Error('The changes have not loaded yet'))
@@ -796,7 +799,7 @@ export function DiffView({
           </a>
           <button
             type="button"
-            className="dv-icon-btn"
+            className="dv-icon-btn dv-panel-toggle"
             aria-pressed={prefs.talk && !talkLeaving && tab === 'about'}
             aria-label={prefs.talk && tab === 'about' ? 'Hide the description' : 'Show the description'}
             title={`${prefs.talk && tab === 'about' ? 'Hide' : 'Show'} the description (I)`}
@@ -806,7 +809,7 @@ export function DiffView({
           </button>
           <button
             type="button"
-            className="dv-icon-btn"
+            className="dv-icon-btn dv-panel-toggle"
             aria-pressed={prefs.talk && !talkLeaving && tab === 'tour'}
             aria-label={prefs.talk && tab === 'tour' ? 'Hide the tour' : 'Show the tour'}
             title={`${prefs.talk && tab === 'tour' ? 'Hide' : 'Show'} the tour (T)`}
@@ -816,7 +819,7 @@ export function DiffView({
           </button>
           <button
             type="button"
-            className="dv-icon-btn dv-comments-toggle"
+            className="dv-icon-btn dv-panel-toggle dv-comments-toggle"
             aria-pressed={prefs.talk && !talkLeaving && tab === 'comments'}
             aria-label={prefs.talk && tab === 'comments' ? 'Hide comments' : 'Show comments'}
             title={`${prefs.talk && tab === 'comments' ? 'Hide' : 'Show'} comments (C)`}
@@ -972,7 +975,7 @@ export function DiffView({
                   </button>
                 ))}
               </div>
-              <button type="button" className="dv-icon-btn" aria-label="Hide the side panel" title="Hide the side panel" onClick={hidePanel}>
+              <button type="button" className="dv-icon-btn dv-panel-close" aria-label="Hide the side panel" title="Hide the side panel" onClick={hidePanel}>
                 <Icon name="x" />
               </button>
             </header>
