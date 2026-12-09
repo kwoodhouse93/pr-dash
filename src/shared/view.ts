@@ -1,5 +1,5 @@
 import type { Filters, Initiative, ListName, PullRequest, Sort } from './types.ts'
-import { approvedByLogin } from './approval.ts'
+import { approvalsNeeded, approvedByLogin } from './approval.ts'
 import { layoutRails, type Rail } from './rails.ts'
 import { buildStacks, downstackKeys, leadKey, summarize, type Parents, type Stack, type StackSummary } from './stacks.ts'
 
@@ -71,6 +71,7 @@ export function prMatches(
   if (filters.ci !== 'all' && pr.ci !== filters.ci) return false
   if (filters.awaitingOnly && !needsAttention(pr, attention)) return false
   if (filters.requestedOnly && attention === 'reviewer' && !reviewRequested(pr)) return false
+  if (filters.approvalNeeded && approvalsNeeded(pr).length === 0) return false
   if (filters.initiativeId === 'none' && pr.initiativeIds.length > 0) return false
   if (filters.initiativeId && filters.initiativeId !== 'none' && !pr.initiativeIds.includes(filters.initiativeId)) {
     return false

@@ -93,6 +93,24 @@ export function splitApprovalChecks(checks: Check[], names: readonly string[]): 
   return { checks: checks.filter((check) => !marked.has(check.name)), approval: checks.filter((check) => marked.has(check.name)) }
 }
 
+/**
+ * Approval checks that failed or never reported, so a person still has to review. Not on a draft, which nobody is asked to review yet.
+ * A check still running is left out: it has not said yet.
+ */
+export function approvalsNeeded(pr: Pick<PullRequest, 'approvalChecks' | 'isDraft'>): Check[] {
+  if (pr.isDraft) return []
+  return (pr.approvalChecks ?? []).filter((check) => {
+    const phase = checkPhase(check)
+    return phase === 'fail' || phase === 'missing'
+  })
+}
+
+/** What a pull request still needs, named after its approval checks: "Needs Engineering review". */
+export function approvalNeedLabel(checks: Pick<Check, 'name'>[]): string {
+  const names = [...new Set(checks.map((check) => check.name))]
+  return names.length === 1 ? `Needs ${names[0]}` : 'Needs an approval check'
+}
+
 /** Approval checks that have not passed yet. */
 export function approvalsWaiting(checks: Check[] | undefined): Check[] {
   return (checks ?? []).filter((check) => checkPhase(check) !== 'success')

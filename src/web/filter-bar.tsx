@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { approvalNeedLabel } from '../shared/approval.ts'
 import type { Filters, Initiative, ListName, PullRequest } from '../shared/types.ts'
 import { attentionOf, prMatches } from '../shared/view.ts'
 import { ClickCard, PopBody, PopHead, useMenuClose } from './menus.tsx'
@@ -58,6 +59,7 @@ export function activeFilterLabels(filters: Filters, page: ListName, initiatives
     labels.push(`initiative: ${name ?? 'one that no longer exists'}`)
   }
   if (filters.requestedOnly && page === 'review') labels.push('Requested')
+  if (filters.approvalNeeded) labels.push('Needs approval check')
   if (filters.awaitingOnly) labels.push(awaitingLabel(page))
   if (filters.hideDrafts) labels.push('Hide drafts')
   return labels
@@ -128,6 +130,10 @@ export function FilterBar({
       ] as Option<string | null>[],
       awaiting: count({ awaitingOnly: true }),
       requested: count({ requestedOnly: true }),
+      approvalNeeded: count({ approvalNeeded: true }),
+      // Named after the checks the listed pull requests have, so it reads "Needs Engineering review".
+      approvalLabel: approvalNeedLabel(prs.flatMap((pr) => pr.approvalChecks ?? [])),
+      approvalMarked: prs.some((pr) => pr.approvalChecks?.length),
     }
   }, [prs, repos, initiatives, filters, page, viewer])
 
@@ -191,6 +197,18 @@ export function FilterBar({
           >
             Requested
             <span className="chip-count">{options.requested}</span>
+          </button>
+        ) : null}
+        {options.approvalMarked || filters.approvalNeeded ? (
+          <button
+            type="button"
+            className="chip approval-needed"
+            aria-pressed={filters.approvalNeeded}
+            title="Only pull requests whose approval check failed, so a person still has to review them"
+            onClick={() => onPatch({ approvalNeeded: !filters.approvalNeeded })}
+          >
+            {options.approvalLabel}
+            <span className="chip-count">{options.approvalNeeded}</span>
           </button>
         ) : null}
         <button type="button" className="chip" aria-pressed={filters.awaitingOnly} onClick={() => onPatch({ awaitingOnly: !filters.awaitingOnly })}>

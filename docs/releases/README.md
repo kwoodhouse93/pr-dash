@@ -56,6 +56,24 @@ The review page now opens from every pull request link, not only the list: the m
 
 ![The review page for a merged pull request, opened from the merge queue's history](media/2026-12-08/review-merged.png)
 
+### GitHub link on the review page
+
+The GitHub button at the top of the review page opens the pull request on GitHub in a new tab. It goes to GitHub even when links are set to open in Graphite, and the title still follows that setting.
+
+![The top of the review page, with the GitHub button beside the description and comments buttons](media/2026-12-08/review-github-link.png)
+
+### Needs Engineering review
+
+A pull request whose approval check failed, such as Engineering review, now says so in amber beside its title, on both lists and on a folded stack. A pull request still needs a person's review while its check has failed. The same mark shows at the top of the review page, and its About tab gives the check's state. Needs Engineering review in the filter bar lists only those pull requests, with a count. The chip is named after your approval check and shows once a repository has one, set in Settings > Workspace > Approval checks.
+
+![The Review list filtered to Needs Engineering review](media/2026-12-08/needs-engineering-review.png)
+
+### Reviewers and checks on the review page
+
+The review page's About tab now lists the reviewers, as GitHub's sidebar does: who approved or asked for changes and when, who is still asked to review, people and teams alike, and how each AI reviewer did. Under them, Checks shows any failed or running check with a link to its run, and folds the passed ones under a count.
+
+![The About tab with its Reviewers and Checks sections](media/2026-12-08/review-page-about.png)
+
 ### Threads open where they are
 
 In the feedback drawer, a thread's file and line opens the review page scrolled to that thread in the diff, and Show in review on a comment opens the review page's comments with that comment showing. A thread on lines the diff no longer has, such as an outdated one, is shown in the comments instead. ⌘-click still opens them on GitHub.

@@ -26,6 +26,7 @@ import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { displayBody, FeedbackList, feedbackTarget, type ThreadLocator, useFeedbackCounts, useViewer } from '../feedback.tsx'
 import { formatCount } from '../format.ts'
+import { ApprovalNeeded } from '../approval-pill.tsx'
 import { Icon } from '../icons.tsx'
 import { CloseButton } from '../menus.tsx'
 import { useClosing } from '../motion.tsx'
@@ -740,6 +741,7 @@ export function DiffView({
             <span className="dv-branch">{pr.headRef}</span>
             <span aria-hidden="true">→</span>
             <span className="dv-branch">{pr.baseRef}</span>
+            <ApprovalNeeded prs={[pr]} />
             {diff && totals ? (
               <span>
                 {formatCount(diff.files.length)}
@@ -789,6 +791,9 @@ export function DiffView({
               Unified
             </button>
           </div>
+          <a className="dv-icon-btn" href={pr.url} target="_blank" rel="noreferrer" aria-label="Open on GitHub" title="Open on GitHub">
+            <Icon name="github" />
+          </a>
           <button
             type="button"
             className="dv-icon-btn"

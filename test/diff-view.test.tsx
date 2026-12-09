@@ -113,6 +113,13 @@ describe('review page', () => {
     expect(document.querySelector('[aria-label="logo.png"]')?.textContent).toContain('binary or the diff is too large')
   })
 
+  it('links to the pull request on GitHub', async () => {
+    await render('ada')
+    const link = document.querySelector<HTMLAnchorElement>('a[aria-label="Open on GitHub"]')
+    expect(link?.getAttribute('href')).toBe(pullRequest(7).url)
+    expect(link?.target).toBe('_blank')
+  })
+
   it('opens a pull request you have not reviewed on its description, and one you have on its comments', async () => {
     await render('ada')
     const about = document.querySelector('#dv-panel-about') as HTMLElement

@@ -186,9 +186,7 @@ function pull(sketch: Sketch): PullRequest {
   const head = `${sketch.repo}-${sketch.number}-head`
   const list = [
     ...checks(sketch.ci, sketch.updated, sketch.number * 10),
-    ...(sketch.repo === APPROVAL_REPO
-      ? [check(REVIEW_CHECK, sketch.review === 'APPROVED' ? 'pass' : 'running', true, sketch.updated, sketch.number * 10)]
-      : []),
+    ...(sketch.repo === APPROVAL_REPO ? [check(REVIEW_CHECK, sketch.review === 'APPROVED' ? 'pass' : 'fail', true, sketch.updated, sketch.number * 10)] : []),
   ]
   return {
     id: `pull-${sketch.repo}-${sketch.number}`,
@@ -296,7 +294,7 @@ function minePulls(): PullRequest[] {
       ci: 'running',
       review: null,
       issues: [ISSUES.guest],
-      over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 2 },
+      over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 2, requestedReviewers: [{ name: 'grace', avatarUrl: null, team: false }] },
     }),
     pull({
       repo: 'web',
@@ -327,6 +325,10 @@ function minePulls(): PullRequest[] {
       issues: [ISSUES.cards],
       over: {
         initiativeIds: [LAUNCH],
+        requestedReviewers: [
+          { name: 'linus', avatarUrl: null, team: false },
+          { name: `${ORG}/payments`, avatarUrl: null, team: true },
+        ],
         threadCount: 3,
         unresolvedCount: 2,
         awaitingYouCount: 2,

@@ -40,6 +40,13 @@ export type Reviewer = {
   teams?: number[]
 }
 
+/** A person or team asked to review. A team's name is its org/slug. */
+export type RequestedReviewer = {
+  name: string
+  avatarUrl: string | null
+  team: boolean
+}
+
 /** A review that a ruleset requires from a team, for the paths a pull request changes. */
 export type TeamReview = {
   teamId: number
@@ -155,6 +162,8 @@ export type PullRequest = {
   humanApproval: boolean
   changesRequested: boolean
   reviewers: Reviewer[]
+  /** People and teams asked to review who have not answered yet. Missing on snapshots saved before this was read. */
+  requestedReviewers?: RequestedReviewer[]
   /** The team reviews its changed paths require. Absent when none do, and on snapshots saved before this was read. */
   teamReviews?: TeamReview[]
   /** When the signed-in viewer last submitted a review of any kind: an approval, a request for changes or comments. Missing on snapshots saved before this was read. */
@@ -339,6 +348,8 @@ export type Filters = {
   awaitingOnly: boolean
   /** Only pull requests your review was asked for, or that you have reviewed. Only meaningful on the review tab. */
   requestedOnly: boolean
+  /** Only pull requests whose approval checks failed, so they still need a person's review. */
+  approvalNeeded: boolean
   initiativeId: string | null
 }
 
@@ -353,5 +364,6 @@ export const DEFAULT_FILTERS: Filters = {
   approvedByMe: 'all',
   awaitingOnly: false,
   requestedOnly: false,
+  approvalNeeded: false,
   initiativeId: null,
 }

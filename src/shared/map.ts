@@ -4,7 +4,7 @@ import { applyRequired, checkPhase, ciLevel, selectChecks } from './ci.ts'
 import { summarizeNotes, summarizeThreads, threadPermalink, type LocalResolutions, type Note, type Thread } from './feedback.ts'
 import { parseLinear } from './linear.ts'
 import { type PathReview, teamReviewsFor } from './rules.ts'
-import type { Check, Mergeable, PullRequest } from './types.ts'
+import type { Check, Mergeable, PullRequest, RequestedReviewer } from './types.ts'
 
 export type GitHubComment = {
   id?: string
@@ -67,7 +67,7 @@ export type GitHubPull = {
   latestComments?: { nodes: Array<GitHubComment | null> | null }
   reviewRequests?: {
     nodes: Array<{
-      requestedReviewer: { __typename: string; login?: string | null; combinedSlug?: string | null } | null
+      requestedReviewer: { __typename: string; login?: string | null; avatarUrl?: string | null; combinedSlug?: string | null } | null
     } | null> | null
   }
 }
@@ -319,6 +319,7 @@ export function mapPullRequest(
     humanApproval: reviews.humanApproval,
     changesRequested: reviews.changesRequested,
     reviewers: reviews.reviewers,
+    requestedReviewers: requestedReviewers(node),
     ...(teamReviews.length > 0 ? { teamReviews } : {}),
     viewerReviewedAt: lastReviewBy((node.reviews.nodes ?? []).filter(present), extras.viewer),
     conflict: node.mergeable === 'CONFLICTING' || node.mergeStateStatus === 'DIRTY',
@@ -449,6 +450,15 @@ function conversationNotes(node: { latestComments?: GitHubPull['latestComments']
     return [{ id: review.id ?? null, author: review.author, createdAt: review.submittedAt ?? '', body: review.body ?? '', kind: 'review' as const }]
   })
   return [...comments, ...reviews]
+}
+
+function requestedReviewers(node: GitHubPull): RequestedReviewer[] {
+  return (node.reviewRequests?.nodes ?? []).flatMap((request): RequestedReviewer[] => {
+    const reviewer = request?.requestedReviewer
+    if (reviewer?.__typename === 'User' && reviewer.login) return [{ name: reviewer.login, avatarUrl: reviewer.avatarUrl ?? null, team: false }]
+    if (reviewer?.__typename === 'Team' && reviewer.combinedSlug) return [{ name: reviewer.combinedSlug, avatarUrl: null, team: true }]
+    return []
+  })
 }
 
 function reviewPending(node: GitHubPull, viewer: string, teams: Set<string>): boolean {

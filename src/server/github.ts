@@ -32,7 +32,7 @@ function pullFields(threadComments: boolean): string {
     nodes {
       requestedReviewer {
         __typename
-        ... on User { login }
+        ... on User { login avatarUrl }
         ... on Team { combinedSlug }
       }
     }
