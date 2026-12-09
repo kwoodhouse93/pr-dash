@@ -637,7 +637,6 @@ export function ThreadCard({
           ))}
         </div>
         <ReplyForm
-          hint="Markdown is supported."
           shut={compact}
           pending={pending === 'reply'}
           disabled={pending !== null}
@@ -900,7 +899,7 @@ function NoteCard({
           </span>
         ) : null}
         {note.url ? (
-          <PrLink className={inReview ? undefined : 'external'} url={note.url} anchor={anchor} focus={{ kind: 'note', id: note.id }} onOpen={leave}>
+          <PrLink className={inReview ? 'note-away' : 'note-away external'} url={note.url} anchor={anchor} focus={{ kind: 'note', id: note.id }} onOpen={leave}>
             {inReview ? 'Show in review' : `View on ${hostName}`}
           </PrLink>
         ) : null}
@@ -965,7 +964,7 @@ export function ReplyForm({
   onSubmit,
   extra,
 }: {
-  hint: string
+  hint?: string
   /** Starts as one line, and opens out once it is clicked into. */
   shut?: boolean
   pending: boolean
@@ -1003,7 +1002,7 @@ export function ReplyForm({
         onFocus={() => setWide(true)}
         onChange={setText}
       />
-      {wide ? <p className="faint reply-hint">{hint}</p> : null}
+      {wide && hint ? <p className="faint reply-hint">{hint}</p> : null}
       {error ? <p className="launch-error">{error}</p> : null}
       <div className="thread-actions">
         <button type="submit" className="primary" disabled={disabled || text.trim().length === 0}>
