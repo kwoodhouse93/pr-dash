@@ -329,8 +329,8 @@ function minePulls(): PullRequest[] {
           { name: 'linus', avatarUrl: null, team: false },
           { name: `${ORG}/payments`, avatarUrl: null, team: true },
         ],
-        threadCount: 3,
-        unresolvedCount: 2,
+        threadCount: 4,
+        unresolvedCount: 3,
         awaitingYouCount: 2,
         unreadCount: 1,
         awaitingThreadUrl: `https://github.com/${ORG}/web/pull/806#discussion_r1`,
@@ -876,6 +876,34 @@ export function queue(snap: Snapshot): QueueSnapshot {
   }
 }
 
+const CODERABBIT_ICONS = 'https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1'
+
+/** A finding laid out the way CodeRabbit writes them, HTML and all. */
+const CODERABBIT_FINDING = `<!-- coderabbit-ai-generated:v1 -->
+
+**<picture><img src="${CODERABBIT_ICONS}/major-16.svg" width="16" height="16" align="absmiddle" alt=""></picture> Major** · **Functional Correctness** · **Quick win**
+
+**A card removed during checkout can still be charged.**
+
+\`removeCard\` deletes the card from the vault but leaves it selected on the payment step. If the shopper pays straight after, the payment uses a card that no longer exists &amp; fails with a vault error.
+
+Clear the selection when the selected card is removed, and _keep the confirmation_ before the delete.
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="${CODERABBIT_ICONS}/bot-dark.svg"><img src="${CODERABBIT_ICONS}/bot.svg" width="16" height="16" align="absmiddle" alt=""></picture> Prompt to fix issue</summary>
+<dl>
+<dd>
+
+\`\`\`
+In @src/checkout/removeCard.ts at line 17, clear the selected card when it is the one removed.
+\`\`\`
+
+</dd>
+</dl>
+</details>
+
+<!-- This is an auto-generated comment by CodeRabbit -->`
+
 /** The review of the saved cards pull request: two threads that want an answer, one settled, and a closing note. */
 export function feedback(pr: PullRequest): FeedbackPayload {
   const person = (login: string) => ({ __typename: 'User', login, avatarUrl: null })
@@ -959,6 +987,29 @@ export function feedback(pr: PullRequest): FeedbackPayload {
                   createdAt: ago(7),
                   body: 'Yes, as long as the button is the thing with focus.',
                   url: link('r2'),
+                  diffHunk: null,
+                },
+              ],
+            },
+            {
+              id: 'thread-bot',
+              isResolved: false,
+              isOutdated: false,
+              resolvedBy: null,
+              path: 'src/checkout/removeCard.ts',
+              line: 17,
+              startLine: null,
+              diffSide: 'RIGHT',
+              url: link('r4'),
+              diffHunk: null,
+              commentsTruncated: false,
+              comments: [
+                {
+                  id: 'comment-bot',
+                  author: { __typename: 'Bot', login: 'coderabbitai', avatarUrl: null },
+                  createdAt: ago(25),
+                  body: CODERABBIT_FINDING,
+                  url: link('r4'),
                   diffHunk: null,
                 },
               ],

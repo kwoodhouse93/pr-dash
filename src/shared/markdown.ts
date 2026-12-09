@@ -4,14 +4,22 @@ export type Inline =
   | { type: 'strong'; children: Inline[] }
   | { type: 'em'; children: Inline[] }
   | { type: 'link'; href: string; children: Inline[] }
+  /** An HTML `<img>`. `darkSrc` comes from a `<picture>` that offers one for dark themes. */
+  | { type: 'image'; src: string; darkSrc?: string; alt: string; width?: number; height?: number }
+  | { type: 'tag'; tag: 'sub' | 'sup' | 'kbd' | 'del'; children: Inline[] }
+  /** The box at the start of a task list item, `- [ ]` or `- [x]`. */
+  | { type: 'check'; checked: boolean }
   | { type: 'break' }
   | { type: 'comment'; text: string }
+
+export type Alert = 'note' | 'tip' | 'important' | 'warning' | 'caution'
 
 export type Block =
   | { type: 'heading'; level: 1 | 2 | 3; children: Inline[] }
   | { type: 'paragraph'; children: Inline[] }
-  | { type: 'list'; ordered: boolean; items: Inline[][] }
-  | { type: 'quote'; children: Inline[] }
+  | { type: 'list'; ordered: boolean; start?: number; items: Inline[][] }
+  /** `alert` is set for GitHub's `> [!NOTE]` and its kin. */
+  | { type: 'quote'; alert?: Alert; children: Block[] }
   | { type: 'code'; text: string }
   | { type: 'table'; header: Inline[][]; rows: Inline[][][] }
   | { type: 'rule' }
@@ -29,12 +37,12 @@ export function parseMarkdown(source: string): Block[] {
 
 function parseMarkdownAt(source: string, depth: number): Block[] {
   const normalized = source.replace(/\r\n?/g, '\n')
-  if (depth > 8) return parseBlocks(stripLooseDetailsTags(normalized), [])
+  if (depth > 8) return parseBlocks(liftHtmlBlocks(stripLooseDetailsTags(normalized)), [], depth)
   const { text, slots } = liftDetails(normalized, depth)
-  return parseBlocks(text, slots)
+  return parseBlocks(liftHtmlBlocks(text), slots, depth)
 }
 
-function parseBlocks(source: string, slots: Block[]): Block[] {
+function parseBlocks(source: string, slots: Block[], depth: number): Block[] {
   const lines = source.split('\n')
   const blocks: Block[] = []
   let index = 0
@@ -112,9 +120,9 @@ function parseBlocks(source: string, slots: Block[]): Block[] {
           text += ` ${(lines[index] ?? '').trim()}`
           index += 1
         }
-        items.push(parseInlines(text))
+        items.push(taskItem(text))
       }
-      blocks.push({ type: 'list', ordered, items })
+      blocks.push(ordered && item.start !== 1 ? { type: 'list', ordered, start: item.start, items } : { type: 'list', ordered, items })
       continue
     }
     if (line.startsWith('>')) {
@@ -123,7 +131,10 @@ function parseBlocks(source: string, slots: Block[]): Block[] {
         parts.push((lines[index] ?? '').replace(/^>\s?/, ''))
         index += 1
       }
-      blocks.push({ type: 'quote', children: parseInlines(parts.join(' ')) })
+      const alert = /^\[!(note|tip|important|warning|caution)\]\s*$/i.exec(parts[0]?.trim() ?? '')
+      if (alert) parts.shift()
+      const children = parseMarkdownAt(parts.join('\n'), depth + 1)
+      blocks.push(alert ? { type: 'quote', alert: alert[1]!.toLowerCase() as Alert, children } : { type: 'quote', children })
       continue
     }
     const parts: string[] = []
@@ -167,9 +178,16 @@ function liftDetails(source: string, depth: number): { text: string; slots: Bloc
       continue
     }
     if (COMMENT_OPEN.test(line)) {
-      const { next } = takeComment(lines, index)
-      out.push(...lines.slice(index, next))
-      index = next
+      const { text, next, after } = takeComment(lines, index)
+      if (after) {
+        // Text after the comment closes, such as CodeRabbit's `<!-- … --><details>`, is read as a line of its own.
+        out.push(...lines.slice(index, next - 1), text.split('\n').at(-1) ?? '')
+        index = next - 1
+        lines[index] = after
+      } else {
+        out.push(...lines.slice(index, next))
+        index = next
+      }
       continue
     }
     if (DETAILS_OPEN.test(line)) {
@@ -180,7 +198,7 @@ function liftDetails(source: string, depth: number): { text: string; slots: Bloc
         slots.push({
           type: 'details',
           open: taken.open,
-          summary: parseInlines(plainSummary(summary)),
+          summary: summaryInlines(summary),
           children: parseMarkdownAt(body.trim(), depth + 1),
         })
         out.push(`\uE000details:${slots.length - 1}`)
@@ -270,12 +288,120 @@ function splitSummary(inner: string): { summary: string; body: string } {
   return { summary: match[1] ?? '', body }
 }
 
-function plainSummary(summary: string): string {
-  const text = summary
-    .replace(/<[^>\n]+>/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return text || 'Details'
+function summaryInlines(summary: string): Inline[] {
+  const inlines = parseInlines(summary.replace(/\s+/g, ' ').trim())
+  return hasContent(inlines) ? inlines : [{ type: 'text', text: 'Details' }]
+}
+
+function hasContent(nodes: Inline[]): boolean {
+  return nodes.some((node) => {
+    if (node.type === 'text') return node.text.trim() !== ''
+    if (node.type === 'break' || node.type === 'comment') return false
+    if ('children' in node) return hasContent(node.children)
+    return true
+  })
+}
+
+const BLOCK_TAG = /^<(\/?)(div|p|dl|dd|dt|ol|ul|li|h[1-6]|center)(?:\s[^<>]*)?>/i
+
+/**
+ * Turns the HTML that lays out blocks, such as CodeRabbit's `<dl><dd><ol><li><div>`, into the markdown it stands for:
+ * a list item for each `<li>`, a heading for `<h3>`, and a paragraph for each `<div>` or `<p>`. Lines without such tags,
+ * fenced code and HTML comments are left as they are.
+ */
+function liftHtmlBlocks(source: string): string {
+  const lines = source.split('\n')
+  const out: string[] = []
+  const lists: { ordered: boolean; count: number }[] = []
+  let prefix = ''
+  let current = ''
+  const flush = () => {
+    if (!current.trim()) return
+    out.push(prefix + current.trim())
+    prefix = ''
+    current = ''
+  }
+  const gap = () => {
+    flush()
+    if (out.length && out.at(-1) !== '') out.push('')
+  }
+  let index = 0
+  while (index < lines.length) {
+    const line = lines[index] ?? ''
+    if (line.startsWith('```')) {
+      const end = lines.findIndex((next, at) => at > index && next.startsWith('```'))
+      const stop = end < 0 ? lines.length : end + 1
+      out.push(...lines.slice(index, stop))
+      index = stop
+      continue
+    }
+    if (COMMENT_OPEN.test(line)) {
+      const { next } = takeComment(lines, index)
+      out.push(...lines.slice(index, next))
+      index = next
+      continue
+    }
+    index += 1
+    if (line.trimStart().startsWith('|') || !/<\/?(?:div|p|dl|dd|dt|ol|ul|li|h[1-6]|center)\b/i.test(line)) {
+      if (/^\s*<br\s*\/?>\s*$/i.test(line)) out.push('')
+      else if (prefix && line.trim()) {
+        out.push(prefix + line.trim())
+        prefix = ''
+      } else out.push(line)
+      continue
+    }
+    let at = 0
+    while (at < line.length) {
+      const skip = inlineSpanEnd(line, at)
+      if (skip > at) {
+        current += line.slice(at, skip)
+        at = skip
+        continue
+      }
+      const tag = BLOCK_TAG.exec(line.slice(at))
+      if (!tag) {
+        current += line[at]
+        at += 1
+        continue
+      }
+      at += tag[0].length
+      const closing = tag[1] === '/'
+      const name = (tag[2] ?? '').toLowerCase()
+      if (name === 'ol' || name === 'ul') {
+        gap()
+        if (closing) lists.pop()
+        else lists.push({ ordered: name === 'ol', count: 0 })
+      } else if (name === 'li') {
+        flush()
+        if (!closing) {
+          const list = lists.at(-1)
+          if (list) list.count += 1
+          prefix = list?.ordered ? `${list.count}. ` : '- '
+        }
+      } else if (/^h[1-6]$/.test(name)) {
+        gap()
+        if (!closing) prefix = `${'#'.repeat(Math.min(Number(name[1]), 3))} `
+      } else {
+        gap()
+      }
+    }
+    flush()
+  }
+  return out.join('\n')
+}
+
+/** Where a code span or HTML comment that starts at `at` ends, so tags inside it are left alone; `at` if none does. */
+function inlineSpanEnd(line: string, at: number): number {
+  if (line.startsWith('<!--', at)) {
+    const end = line.indexOf('-->', at + 4)
+    return end < 0 ? line.length : end + 3
+  }
+  if (line[at] === '`') {
+    const run = /^`+/.exec(line.slice(at))?.[0] ?? '`'
+    const end = line.indexOf(run, at + run.length)
+    return end < 0 ? at + run.length : end + run.length
+  }
+  return at
 }
 
 function stripLooseDetailsTags(value: string): string {
@@ -286,12 +412,18 @@ function isRule(line: string): boolean {
   return /^([-*_])\1{2,}$/.test(line.trim())
 }
 
-function listItem(line: string): { ordered: boolean; text: string } | null {
+function listItem(line: string): { ordered: boolean; start: number; text: string } | null {
   const bullet = /^[-*+]\s+(.+)$/.exec(line)
-  if (bullet) return { ordered: false, text: bullet[1] ?? '' }
-  const numbered = /^\d+[.)]\s+(.+)$/.exec(line)
-  if (numbered) return { ordered: true, text: numbered[1] ?? '' }
+  if (bullet) return { ordered: false, start: 1, text: bullet[1] ?? '' }
+  const numbered = /^(\d{1,9})[.)]\s+(.+)$/.exec(line)
+  if (numbered) return { ordered: true, start: Number(numbered[1]), text: numbered[2] ?? '' }
   return null
+}
+
+function taskItem(text: string): Inline[] {
+  const task = /^\[([ xX])\]\s+/.exec(text)
+  if (!task) return parseInlines(text)
+  return [{ type: 'check', checked: task[1] !== ' ' }, ...parseInlines(text.slice(task[0].length))]
 }
 
 function isListContinuation(line: string): boolean {
@@ -340,7 +472,7 @@ export function parseInlines(source: string): Inline[] {
   let index = 0
   const flush = () => {
     if (!text) return
-    out.push({ type: 'text', text })
+    out.push({ type: 'text', text: decodeEntities(text) })
     text = ''
   }
   while (index < source.length) {
@@ -359,6 +491,22 @@ export function parseInlines(source: string): Inline[] {
         continue
       }
     }
+    if (source[index] === '<') {
+      const autolink = /^<(https?:\/\/[^\s<>]+)>/.exec(source.slice(index))
+      if (autolink && safeHref(autolink[1] ?? '')) {
+        flush()
+        out.push({ type: 'link', href: autolink[1]!, children: [{ type: 'text', text: autolink[1]! }] })
+        index += autolink[0].length
+        continue
+      }
+      const html = parseHtml(source, index)
+      if (html) {
+        flush()
+        out.push(...html.nodes)
+        index = html.next
+        continue
+      }
+    }
     if (source[index] === '`') {
       const end = source.indexOf('`', index + 1)
       if (end > index + 1) {
@@ -368,9 +516,9 @@ export function parseInlines(source: string): Inline[] {
         continue
       }
     }
-    if (source.startsWith('**', index) || source.startsWith('__', index)) {
+    if (source.startsWith('**', index) || (source.startsWith('__', index) && opensUnderscore(source, index, 2))) {
       const marker = source.slice(index, index + 2)
-      const end = source.indexOf(marker, index + 2)
+      const end = marker === '__' ? closingUnderscore(source, index + 2, 2) : source.indexOf(marker, index + 2)
       if (end > index + 2) {
         flush()
         out.push({ type: 'strong', children: parseInlines(source.slice(index + 2, end)) })
@@ -381,6 +529,15 @@ export function parseInlines(source: string): Inline[] {
     if (source[index] === '*' && source[index + 1] !== '*' && canEmphasize(source, index)) {
       const end = source.indexOf('*', index + 1)
       if (end > index + 1 && source[end - 1] !== ' ') {
+        flush()
+        out.push({ type: 'em', children: parseInlines(source.slice(index + 1, end)) })
+        index = end + 1
+        continue
+      }
+    }
+    if (source[index] === '_' && source[index + 1] !== '_' && opensUnderscore(source, index, 1)) {
+      const end = closingUnderscore(source, index + 1, 1)
+      if (end > index + 1) {
         flush()
         out.push({ type: 'em', children: parseInlines(source.slice(index + 1, end)) })
         index = end + 1
@@ -413,6 +570,186 @@ export function parseInlines(source: string): Inline[] {
   return out
 }
 
+/** As in GitHub's markdown, `_` only emphasises at the edge of a word, so `snake_case_name` stays as it is. */
+function opensUnderscore(source: string, index: number, size: number): boolean {
+  const next = source[index + size]
+  if (!next || /\s/.test(next)) return false
+  return index === 0 || !/[\p{L}\p{N}_]/u.test(source[index - 1] ?? '')
+}
+
+function closingUnderscore(source: string, from: number, size: number): number {
+  const marker = '_'.repeat(size)
+  for (let end = source.indexOf(marker, from); end >= 0; end = source.indexOf(marker, end + 1)) {
+    if (end === from) continue
+    const after = source[end + size]
+    if (/\s/.test(source[end - 1] ?? '') || (after && /[\p{L}\p{N}_]/u.test(after))) continue
+    return end
+  }
+  return -1
+}
+
+const INLINE_TAGS = new Set([
+  'a',
+  'code',
+  'tt',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'sub',
+  'sup',
+  'kbd',
+  'del',
+  's',
+  'strike',
+  'span',
+  'small',
+  'u',
+  'ins',
+  'mark',
+  'font',
+  'picture',
+])
+/** Tags with nothing inside that are left out, and block tags that reach a line of text, as in a table cell. */
+const DROPPED_TAGS = new Set(['source', 'wbr', 'div', 'p', 'dl', 'dd', 'dt', 'ol', 'ul', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'center', 'hr'])
+const HTML_TAG = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^<>]*?)?)\s*(\/?)>/
+
+/**
+ * Reads the HTML tag at `index`, with what it wraps, as GitHub would draw it. Tags it does not know are left as text,
+ * so `Array<string>` reads as written.
+ */
+function parseHtml(source: string, index: number): { nodes: Inline[]; next: number } | null {
+  const tag = HTML_TAG.exec(source.slice(index))
+  if (!tag) return null
+  const name = (tag[2] ?? '').toLowerCase()
+  const after = index + tag[0].length
+  if (name === 'br') return { nodes: [{ type: 'break' }], next: after }
+  if (name === 'img') {
+    const image = imageFrom(attributes(tag[3] ?? ''))
+    return { nodes: image ? [image] : [], next: after }
+  }
+  if (DROPPED_TAGS.has(name)) return { nodes: [], next: after }
+  if (!INLINE_TAGS.has(name)) return null
+  if (tag[1] === '/' || tag[4] === '/') return { nodes: [], next: after }
+  const close = closingTag(source, after, name)
+  if (!close) return { nodes: [], next: after }
+  const inner = source.slice(after, close.start)
+  const next = close.end
+  switch (name) {
+    case 'a': {
+      const href = decodeEntities(attributes(tag[3] ?? '').href ?? '')
+      const children = parseInlines(inner)
+      return { nodes: href && safeHref(href) ? [{ type: 'link', href, children }] : children, next }
+    }
+    case 'code':
+    case 'tt':
+      return { nodes: [{ type: 'code', text: decodeEntities(inner.replace(/<[^<>]+>/g, '')) }], next }
+    case 'strong':
+    case 'b':
+      return { nodes: [{ type: 'strong', children: parseInlines(inner) }], next }
+    case 'em':
+    case 'i':
+      return { nodes: [{ type: 'em', children: parseInlines(inner) }], next }
+    case 'sub':
+    case 'sup':
+    case 'kbd':
+      return { nodes: [{ type: 'tag', tag: name, children: parseInlines(inner) }], next }
+    case 'del':
+    case 's':
+    case 'strike':
+      return { nodes: [{ type: 'tag', tag: 'del', children: parseInlines(inner) }], next }
+    case 'picture':
+      return { nodes: pictureImage(inner), next }
+    default:
+      return { nodes: parseInlines(inner), next }
+  }
+}
+
+function closingTag(source: string, from: number, name: string): { start: number; end: number } | null {
+  const pattern = new RegExp(`<(/?)${name}(?:\\s[^<>]*)?>`, 'gi')
+  pattern.lastIndex = from
+  let depth = 1
+  for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
+    depth += match[1] ? -1 : 1
+    if (depth === 0) return { start: match.index, end: match.index + match[0].length }
+  }
+  return null
+}
+
+function attributes(source: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const match of source.matchAll(/([a-zA-Z][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
+    out[(match[1] ?? '').toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? ''
+  }
+  return out
+}
+
+function imageFrom(attrs: Record<string, string>, darkSrc?: string): Inline | null {
+  const src = decodeEntities(attrs.src ?? '')
+  const alt = decodeEntities(attrs.alt ?? '')
+  if (!isImageSource(src)) return alt ? { type: 'text', text: alt } : null
+  const size = (value: string | undefined) => (value && /^\d+$/.test(value) ? Number(value) : undefined)
+  const width = size(attrs.width)
+  const height = size(attrs.height)
+  return {
+    type: 'image',
+    src,
+    ...(darkSrc && isImageSource(darkSrc) ? { darkSrc } : {}),
+    alt,
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+  }
+}
+
+/** A `<picture>` is drawn as its `<img>`, with the source it offers for a dark colour scheme, if any. */
+function pictureImage(inner: string): Inline[] {
+  let darkSrc: string | undefined
+  let image: Record<string, string> | null = null
+  for (const match of inner.matchAll(/<(source|img)\b([^<>]*)>/gi)) {
+    const attrs = attributes(match[2] ?? '')
+    if ((match[1] ?? '').toLowerCase() === 'img') image ??= attrs
+    else if (/prefers-color-scheme:\s*dark/i.test(attrs.media ?? '')) darkSrc ??= decodeEntities((attrs.srcset ?? '').trim().split(/\s+/)[0] ?? '')
+  }
+  const node = image ? imageFrom(image, darkSrc) : null
+  return node ? [node] : []
+}
+
+function isImageSource(src: string): boolean {
+  try {
+    return new URL(src).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: '\u00a0',
+  middot: '·',
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+  rarr: '→',
+  larr: '←',
+  times: '×',
+  copy: '©',
+}
+
+function decodeEntities(text: string): string {
+  if (!text.includes('&')) return text
+  return text.replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]+);/gi, (whole, name: string) => {
+    if (name[0] === '#') {
+      const code = name[1] === 'x' || name[1] === 'X' ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1))
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+    }
+    return ENTITIES[name.toLowerCase()] ?? whole
+  })
+}
+
 function canEmphasize(source: string, index: number): boolean {
   const next = source[index + 1]
   if (!next || next === ' ' || next === '*') return false
@@ -425,7 +762,8 @@ function parseLink(source: string, index: number): { link: Inline; next: number 
   if (labelEnd < 0 || source[labelEnd + 1] !== '(') return null
   const hrefEnd = source.indexOf(')', labelEnd + 2)
   if (hrefEnd < 0) return null
-  const href = source.slice(labelEnd + 2, hrefEnd).trim()
+  const raw = source.slice(labelEnd + 2, hrefEnd).trim()
+  const href = raw.startsWith('<') && raw.endsWith('>') ? raw.slice(1, -1) : raw
   if (!safeHref(href)) return null
   return {
     link: { type: 'link', href, children: parseInlines(source.slice(index + 1, labelEnd)) },
