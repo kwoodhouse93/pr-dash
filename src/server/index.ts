@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
+import { startAgentWatch } from './agent-watch.ts'
+import { agentProviders } from './agents.ts'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
 import { openDatabase } from './db.ts'
@@ -25,6 +27,7 @@ if (existsSync(path.join(webRoot, 'index.html'))) {
 
 startMergeWorker(db)
 startBackgroundSync(db)
+startAgentWatch(db, agentProviders)
 
 serve({ fetch: app.fetch, port, hostname }, () => {
   console.log(`pr-dash API on http://${hostname}:${port}`)
