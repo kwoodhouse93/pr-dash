@@ -10,6 +10,12 @@ The review page has a Tour tab (T). Make a tour there and an agent reads the pul
 
 ![The review page on a tour's first step, with the steps listed in the Tour tab](media/2026-12-09/code-tour.png)
 
+### Review bot comments look as they do on GitHub
+
+Comments from CodeRabbit and other review bots no longer show raw HTML such as `<picture>` or `<dl>`. Their icons, links, code, lists and collapsed sections are drawn as on GitHub, with the dark or light icon to match the theme. Comments from anyone can also use `_italic_`, `- [ ]` task boxes and `> [!NOTE]` callouts.
+
+![A CodeRabbit finding with its severity icon and a collapsed prompt](media/2026-12-09/coderabbit-comment.png)
+
 ### Also
 
 - A finished agent, such as one writing a code tour, shows here within a few seconds of finishing, instead of up to a minute later.

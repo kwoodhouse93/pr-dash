@@ -56,4 +56,18 @@ describe('markdown rendering', () => {
     act(() => root!.render(<Markdown text="<!-- template -->" />))
     expect(document.querySelector('.md')).toBeNull()
   })
+
+  it('draws both sources of a picture, a task box and an alert title', () => {
+    root = createRoot(document.body.appendChild(document.createElement('div')))
+    const picture =
+      '<picture><source media="(prefers-color-scheme: dark)" srcset="https://x.dev/dark.svg"><img src="https://x.dev/light.svg" width="16" height="16" alt=""></picture> Major'
+    act(() => root!.render(<Markdown text={`${picture}\n\n- [x] Fixed\n\n> [!WARNING]\n> Careful`} />))
+    expect([...document.querySelectorAll('img.md-img')].map((node) => [node.className, node.getAttribute('src'), node.getAttribute('width')])).toEqual([
+      ['md-img md-img-dark', 'https://x.dev/dark.svg', '16'],
+      ['md-img md-img-light', 'https://x.dev/light.svg', '16'],
+    ])
+    expect(document.querySelector<HTMLInputElement>('li input.md-check')?.checked).toBe(true)
+    expect(document.querySelector('blockquote.md-alert-warning .md-alert-title')?.textContent).toBe('Warning')
+    expect(document.body.textContent).not.toContain('<')
+  })
 })

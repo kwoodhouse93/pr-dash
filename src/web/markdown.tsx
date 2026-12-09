@@ -1,5 +1,5 @@
 import { createContext, Fragment, type ReactNode, useContext } from 'react'
-import { parseMarkdown, type Block, type Inline } from '../shared/markdown.ts'
+import { type Alert, parseMarkdown, type Block, type Inline } from '../shared/markdown.ts'
 import { hasShortcode, useEmoji, withEmoji } from './emoji.ts'
 
 const readiedDetails = new WeakSet<HTMLDetailsElement>()
@@ -28,8 +28,9 @@ function visible(blocks: Block[], comments: boolean): Block[] {
         return children.some((node) => node.type !== 'break' && (node.type !== 'text' || node.text.trim())) ? [{ ...block, children }] : []
       }
       case 'heading':
-      case 'quote':
         return [{ ...block, children: withoutComments(block.children) }]
+      case 'quote':
+        return [{ ...block, children: visible(block.children, false) }]
       case 'list':
         return [{ ...block, items: block.items.map(withoutComments) }]
       case 'table':
@@ -45,7 +46,7 @@ function visible(blocks: Block[], comments: boolean): Block[] {
 function withoutComments(nodes: Inline[]): Inline[] {
   return nodes.flatMap((node): Inline[] => {
     if (node.type === 'comment') return []
-    if (node.type === 'strong' || node.type === 'em' || node.type === 'link') return [{ ...node, children: withoutComments(node.children) }]
+    if ('children' in node) return [{ ...node, children: withoutComments(node.children) }]
     return [node]
   })
 }
@@ -68,10 +69,20 @@ function renderBlock(block: Block, key: number): ReactNode {
       return <p key={key}>{renderInlines(block.children)}</p>
     case 'list': {
       const items = block.items.map((item, index) => <li key={index}>{renderInlines(item)}</li>)
-      return block.ordered ? <ol key={key}>{items}</ol> : <ul key={key}>{items}</ul>
+      if (!block.ordered) return <ul key={key}>{items}</ul>
+      return (
+        <ol key={key} start={block.start}>
+          {items}
+        </ol>
+      )
     }
     case 'quote':
-      return <blockquote key={key}>{renderInlines(block.children)}</blockquote>
+      return (
+        <blockquote key={key} className={block.alert ? `md-alert md-alert-${block.alert}` : undefined}>
+          {block.alert ? <p className="md-alert-title">{ALERT_TITLES[block.alert]}</p> : null}
+          {block.children.map((child, index) => renderBlock(child, index))}
+        </blockquote>
+      )
     case 'code':
       return (
         <pre key={key}>
@@ -105,6 +116,8 @@ function renderBlock(block: Block, key: number): ReactNode {
       return <DetailsBlock key={key} block={block} />
   }
 }
+
+const ALERT_TITLES: Record<Alert, string> = { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' }
 
 function DetailsBlock({ block }: { block: Extract<Block, { type: 'details' }> }) {
   return (
@@ -142,6 +155,14 @@ function renderInlines(nodes: Inline[]): ReactNode[] {
         return <strong key={index}>{renderInlines(node.children)}</strong>
       case 'em':
         return <em key={index}>{renderInlines(node.children)}</em>
+      case 'image':
+        return <Image key={index} node={node} />
+      case 'tag': {
+        const Tag = node.tag
+        return <Tag key={index}>{renderInlines(node.children)}</Tag>
+      }
+      case 'check':
+        return <input key={index} className="md-check" type="checkbox" checked={node.checked} disabled readOnly />
       case 'link':
         return (
           <a key={index} className="external" href={node.href} target="_blank" rel="noreferrer">
@@ -150,4 +171,16 @@ function renderInlines(nodes: Inline[]): ReactNode[] {
         )
     }
   })
+}
+
+/** An image from a comment. One with a dark variant draws both, and the theme's stylesheet shows the one that fits. */
+function Image({ node }: { node: Extract<Inline, { type: 'image' }> }) {
+  const shared = { width: node.width, height: node.height, loading: 'lazy', referrerPolicy: 'no-referrer' } as const
+  if (!node.darkSrc) return <img className="md-img" src={node.src} alt={node.alt} {...shared} />
+  return (
+    <>
+      <img className="md-img md-img-dark" src={node.darkSrc} alt={node.alt} {...shared} />
+      <img className="md-img md-img-light" src={node.src} alt={node.alt} {...shared} />
+    </>
+  )
 }

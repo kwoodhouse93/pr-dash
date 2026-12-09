@@ -207,4 +207,182 @@ Still hidden`),
       { type: 'paragraph', children: [{ type: 'text', text: 'Text' }] },
     ])
   })
+
+  describe('HTML and GitHub extras in review bots comments', () => {
+    const ICON = 'https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1'
+
+    it('draws a <picture> as its image, keeping the dark source', () => {
+      const [block] = parseMarkdown(
+        `**<picture><source media="(prefers-color-scheme: dark)" srcset="${ICON}/bot-dark.svg"><img src="${ICON}/bot.svg" width="16" height="16" align="absmiddle" alt=""></picture> Major** · **Heavy lift**`,
+      )
+      expect(block).toEqual({
+        type: 'paragraph',
+        children: [
+          {
+            type: 'strong',
+            children: [
+              { type: 'image', src: `${ICON}/bot.svg`, darkSrc: `${ICON}/bot-dark.svg`, alt: '', width: 16, height: 16 },
+              { type: 'text', text: ' Major' },
+            ],
+          },
+          { type: 'text', text: ' · ' },
+          { type: 'strong', children: [{ type: 'text', text: 'Heavy lift' }] },
+        ],
+      })
+    })
+
+    it('reads inline tags and entities', () => {
+      const [block] = parseMarkdown(
+        `<a href="https://github.com/a/b/pull/1#r1">Fix &apos;it&apos;</a> (<a href="https://github.com/a/b/blob/c/x.go#L7"><code>x.go:7</code></a>) <sub><i>AI</i></sub> &amp; <b>b</b><br>next`,
+      )
+      expect(block).toEqual({
+        type: 'paragraph',
+        children: [
+          { type: 'link', href: 'https://github.com/a/b/pull/1#r1', children: [{ type: 'text', text: "Fix 'it'" }] },
+          { type: 'text', text: ' (' },
+          { type: 'link', href: 'https://github.com/a/b/blob/c/x.go#L7', children: [{ type: 'code', text: 'x.go:7' }] },
+          { type: 'text', text: ') ' },
+          { type: 'tag', tag: 'sub', children: [{ type: 'em', children: [{ type: 'text', text: 'AI' }] }] },
+          { type: 'text', text: ' & ' },
+          { type: 'strong', children: [{ type: 'text', text: 'b' }] },
+          { type: 'break' },
+          { type: 'text', text: 'next' },
+        ],
+      })
+    })
+
+    it('leaves tags it does not know, and unsafe links, as text', () => {
+      expect(parseMarkdown('Use Array<string> here')).toEqual([{ type: 'paragraph', children: [{ type: 'text', text: 'Use Array<string> here' }] }])
+      expect(parseMarkdown('<guideline_group> Applies to <x-note>this</x-note>')).toEqual([
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', text: ' Applies to ' },
+            { type: 'text', text: 'this' },
+          ],
+        },
+      ])
+      expect(parseMarkdown('<a href="javascript:alert(1)">x</a> <img src="http://x/y.png" alt="Badge">')).toEqual([
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', text: 'x' },
+            { type: 'text', text: ' ' },
+            { type: 'text', text: 'Badge' },
+          ],
+        },
+      ])
+    })
+
+    it('turns an HTML list of findings into a list with a paragraph for each <div>', () => {
+      const blocks = parseMarkdown(`<dl><dd>
+<ol>
+<li><a href="https://example.com/1">First</a></li>
+<li><div><strong>Second</strong></div>
+<div>Why it <code>matters</code>.</div>
+</li>
+</ol>
+</dd></dl>`)
+      expect(blocks).toEqual([
+        { type: 'list', ordered: true, items: [[{ type: 'link', href: 'https://example.com/1', children: [{ type: 'text', text: 'First' }] }]] },
+        { type: 'list', ordered: true, start: 2, items: [[{ type: 'strong', children: [{ type: 'text', text: 'Second' }] }]] },
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', text: 'Why it ' },
+            { type: 'code', text: 'matters' },
+            { type: 'text', text: '.' },
+          ],
+        },
+      ])
+    })
+
+    it('keeps a summary’s badge and drops the <dl> around a body', () => {
+      const [block] = parseMarkdown(`<details>
+<summary><sub><picture><img width="72" height="16" alt="Major" src="${ICON}/major.svg" /></picture></sub> 1</summary>
+<dl>
+<dd>
+<br>
+
+Body
+</dd>
+</dl>
+</details>`)
+      expect(block).toEqual({
+        type: 'details',
+        open: false,
+        summary: [
+          { type: 'tag', tag: 'sub', children: [{ type: 'image', src: `${ICON}/major.svg`, alt: 'Major', width: 72, height: 16 }] },
+          { type: 'text', text: ' 1' },
+        ],
+        children: [{ type: 'paragraph', children: [{ type: 'text', text: 'Body' }] }],
+      })
+    })
+
+    it('lifts a <details> that follows a comment on the same line', () => {
+      const blocks = parseMarkdown(
+        '<details>\n<summary>Learnings</summary>\n\nx\n</details><!-- research --><details>\n<summary>Notion</summary>\n\nFound\n</details>',
+      )
+      expect(blocks.map((block) => block.type)).toEqual(['details', 'comment', 'details'])
+      expect(blocks.at(-1)).toEqual({
+        type: 'details',
+        open: false,
+        summary: [{ type: 'text', text: 'Notion' }],
+        children: [{ type: 'paragraph', children: [{ type: 'text', text: 'Found' }] }],
+      })
+    })
+
+    it('emphasises _text_ only at the edges of words', () => {
+      expect(parseMarkdown('_Source: Learnings_ and snake_case_name and __init__')).toEqual([
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'em', children: [{ type: 'text', text: 'Source: Learnings' }] },
+            { type: 'text', text: ' and snake_case_name and ' },
+            { type: 'strong', children: [{ type: 'text', text: 'init' }] },
+          ],
+        },
+      ])
+      expect(parseMarkdown('a_b_ and foo__bar__')).toEqual([{ type: 'paragraph', children: [{ type: 'text', text: 'a_b_ and foo__bar__' }] }])
+    })
+
+    it('reads task boxes and links written as <url>', () => {
+      expect(parseMarkdown('- [ ] Ask CodeRabbit\n- [x] Done\n- **Repo**: [a/b](<https://github.com/a/b>) <https://x.dev>')).toEqual([
+        {
+          type: 'list',
+          ordered: false,
+          items: [
+            [
+              { type: 'check', checked: false },
+              { type: 'text', text: 'Ask CodeRabbit' },
+            ],
+            [
+              { type: 'check', checked: true },
+              { type: 'text', text: 'Done' },
+            ],
+            [
+              { type: 'strong', children: [{ type: 'text', text: 'Repo' }] },
+              { type: 'text', text: ': ' },
+              { type: 'link', href: 'https://github.com/a/b', children: [{ type: 'text', text: 'a/b' }] },
+              { type: 'text', text: ' ' },
+              { type: 'link', href: 'https://x.dev', children: [{ type: 'text', text: 'https://x.dev' }] },
+            ],
+          ],
+        },
+      ])
+    })
+
+    it('reads a GitHub alert as a quote of blocks', () => {
+      expect(parseMarkdown('> [!IMPORTANT]\n> ## Review skipped\n> \n> Nothing to review.')).toEqual([
+        {
+          type: 'quote',
+          alert: 'important',
+          children: [
+            { type: 'heading', level: 2, children: [{ type: 'text', text: 'Review skipped' }] },
+            { type: 'paragraph', children: [{ type: 'text', text: 'Nothing to review.' }] },
+          ],
+        },
+      ])
+    })
+  })
 })

@@ -1032,8 +1032,9 @@ function CommentView({
   body: string
   bot?: boolean
 }) {
-  const text = body.trim() ? displayBody(body) : ''
-  const long = text.split('\n').length > LONG_LINES || text.length > LONG_CHARS
+  const text = body.trim() ? body.replace(HTML_COMMENT, '') : ''
+  const plain = displayBody(text)
+  const long = plain.split('\n').length > LONG_LINES || plain.length > LONG_CHARS
   const [unfolded, setUnfolded] = useState(false)
   return (
     <div className="thread-comment">
@@ -1085,18 +1086,21 @@ function hunkKind(line: string): string {
   return 'ctx'
 }
 
+const HTML_COMMENT = /<!--[\s\S]*?-->/g
 const HTML_TAG =
-  /<\/?(?:sub|sup|div|span|br|p|img|a|b|i|em|strong|ul|ol|li|table|thead|tbody|tr|td|th|h[1-6]|code|pre|blockquote|hr|kbd|mark|small|center)(?:\s[^>\n]*)?>/gi
+  /<\/?(?:sub|sup|div|span|br|p|img|picture|source|a|b|i|em|strong|ul|ol|li|dl|dd|dt|details|summary|table|thead|tbody|tr|td|th|h[1-6]|code|pre|blockquote|hr|kbd|mark|small|center)(?:\s[^>\n]*)?\/?>/gi
 
+/** A comment's text without its HTML, for searching it and measuring how long it is. */
 export function displayBody(body: string): string {
   return body
-    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(HTML_COMMENT, '')
     .replace(HTML_TAG, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
+    .replace(/&(?:apos|#39);/g, "'")
 }
 
 function locationLabel(thread: FeedbackThread): string {
