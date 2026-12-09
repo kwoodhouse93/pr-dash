@@ -1,4 +1,5 @@
 import { sessionActive, type AgentHealth, type AgentRequest } from '../shared/agents.ts'
+import { readTour } from '../shared/tour.ts'
 import type { AgentProviderId, AgentSession, PullRequest } from '../shared/types.ts'
 import type { AgentTask } from './agent-tasks.ts'
 
@@ -28,6 +29,8 @@ export type AgentProvider = {
   start(input: AgentStart): Promise<AgentSession>
   /** The session as the provider has it now. Throws `AgentUnavailable` when the provider is not answering. */
   read(session: AgentSession): Promise<AgentSession>
+  /** Files the session's thread away as done in the provider's own app, for those that have such a thing. */
+  settle?(session: AgentSession): Promise<void>
 }
 
 /** The provider could not be used at all, as opposed to refusing or failing this one request. */
@@ -95,7 +98,8 @@ export async function refreshSessions(
           if (!sameOrganized(session.organized, next.organized)) save(prKey, { ...session, organized: next.organized ?? null })
           return
         }
-        save(prKey, { ...next, unreachableSince: null })
+        const done = !ended && tourWritten(next) ? await settled(providers[session.provider], next) : next
+        save(prKey, { ...done, unreachableSince: null })
       } catch (error) {
         // What an ended session last said still stands when its provider is out of reach.
         if (!ended && error instanceof AgentUnavailable && !session.unreachableSince) {
@@ -105,6 +109,22 @@ export async function refreshSessions(
       }
     }),
   )
+}
+
+/** A code tour that has just been written. Its thread has nothing more to do, so it need not wait in the provider's app. */
+function tourWritten(session: AgentSession): boolean {
+  return session.kind === 'tour' && session.status === 'finished' && readTour(session.result) !== null
+}
+
+/** The session with its thread settled, or as it was when the provider cannot settle it. */
+async function settled(provider: AgentProvider, session: AgentSession): Promise<AgentSession> {
+  if (!provider.settle) return session
+  try {
+    await provider.settle(session)
+  } catch {
+    return session
+  }
+  return { ...session, organized: { snoozed: false, archived: false, ...session.organized, settled: true } }
 }
 
 function same(before: AgentSession, after: AgentSession): boolean {
