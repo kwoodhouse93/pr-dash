@@ -21,6 +21,7 @@ Comments from CodeRabbit and other review bots no longer show raw HTML such as `
 - A finished agent, such as one writing a code tour, shows here within a few seconds of finishing, instead of up to a minute later.
 - A code tour written by an agent on another machine now shows, instead of saying the agent finished without writing one.
 - An agent writing a code tour is called Code tour in the desktop sidebar, instead of Agent.
+- Graphite's stack comment shows its logo at icon size, and its closing line is plain text instead of a heading.
 
 ## 8 December 2026
 
