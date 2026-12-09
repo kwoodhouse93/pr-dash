@@ -832,6 +832,7 @@ export function DiffView({
             <button
               type="button"
               className="primary dv-review-toggle"
+              data-sound="halo-soft"
               aria-expanded={reviewing}
               disabled={!diff}
               title={`${own ? 'Finish comments' : 'Finish review'} (R)`}
