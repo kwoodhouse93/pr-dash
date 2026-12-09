@@ -2,12 +2,12 @@ import { carryThreadFeedback, type LocalResolutions } from '../shared/feedback.t
 import { mergeLinkedIssues } from '../shared/linear.ts'
 import { applyThreadDetails, mapPullRequest } from '../shared/map.ts'
 import { refreshSteps, stepIndex, type RefreshStep } from '../shared/progress.ts'
-import { pullKeyRepo, replaceRepoPulls } from '../shared/repos.ts'
+import { replaceRepoPulls } from '../shared/repos.ts'
 import { landedMergeVisible, type RemotePullState } from '../shared/queue.ts'
 import type { PullRequest, Snapshot, ListName } from '../shared/types.ts'
 import { GRAPHQL_PAUSE_BELOW } from '../shared/budget.ts'
 import { rulesFresh } from '../shared/rules.ts'
-import { refreshSessions } from './agent-provider.ts'
+import { checkAgents } from './agent-watch.ts'
 import { agentProviders, cleanUpOrcaWorktrees } from './agents.ts'
 import type { DashboardDb } from './db.ts'
 import { pullGone } from './errors.ts'
@@ -345,12 +345,7 @@ async function run(db: DashboardDb, requested: ListName, full: boolean, signal: 
     if (signal.aborted) throw new SyncCancelled()
     await resolveDepartures(db, token)
     note('Checking agents')
-    const selected = new Set(db.watchedRepos())
-    const sessions = db.agentSessions().filter(({ prKey }) => {
-      const repo = pullKeyRepo(prKey)
-      return repo != null && selected.has(repo)
-    })
-    await refreshSessions(agentProviders, sessions, (prKey, session) => db.saveAgentSession(prKey, session))
+    await checkAgents(db, agentProviders)
     await cleanUpOrcaWorktrees(db)
     return db.snapshot()
   } catch (error) {

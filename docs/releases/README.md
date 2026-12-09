@@ -10,6 +10,10 @@ The review page has a Tour tab (T). Make a tour there and an agent reads the pul
 
 ![The review page on a tour's first step, with the steps listed in the Tour tab](media/2026-12-09/code-tour.png)
 
+### Also
+
+- A finished agent, such as one writing a code tour, shows here within a few seconds of finishing, instead of up to a minute later.
+
 ## 8 December 2026
 
 ### Agents in Orca
