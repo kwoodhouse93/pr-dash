@@ -12,6 +12,26 @@ The review page has a Tour tab (T). Make a tour there and an agent reads the pul
 
 ## 8 December 2026
 
+### Agents in Orca
+
+Orca is now a third place to run agents, next to Cursor and T3 Code. Choose it under Settings > Agents, for every repository or for one, and pick which of Orca's agents starts, such as Claude or Codex. The repository has to be a project in Orca.
+
+When your Orca is paired with a server, such as a devbox, Start agents on chooses whether agents run on this machine or on that server, again for every repository or for one. The repository has to be a project in the Orca that runs it.
+
+![Orca in Settings > Agents, with one repository running Codex on a paired server](media/2026-12-08/orca-settings.png)
+
+When you already have an Orca worktree on the pull request's branch, the agent starts there, beside your own work. Otherwise it gets a new worktree made from the branch and linked to the pull request. Orca shows a new worktree's card as in progress, then in review with the agent's answer once it finishes.
+
+Once a pull request merges, the worktrees made for its agents are removed from Orca, along with their branches when Git can tell they merged. Your own worktrees are never removed, and nor is one with changes in it. Turn this off under Orca in Settings > Agents.
+
+The Agents list follows an Orca run as it works and shows its last reply. Open in Orca shows the run's worktree in the Orca app.
+
+![A finished Orca run with Open in Orca](media/2026-12-08/orca-agent.png)
+
+When an Orca agent asks a question, answer it from the Agents list. The reply goes to the agent through Orca.
+
+![An Orca agent asking a question, with a reply written under it](media/2026-12-08/orca-reply.png)
+
 ### Find on the review page
 
 ⌘F on the review page opens a find box in its header, in the browser and the desktop app. It searches the code, the file paths and the comments under the lines, including files that are folded or not yet opened, and opens the file a match is in. Enter and ⇧Enter, or ⌘G and ⇧⌘G, move between matches, Aa matches case, and Esc closes it.

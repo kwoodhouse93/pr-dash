@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { agentKindLabel, agentWork, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
+import { agentKindLabel, agentWork, isStartingSession, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
 import type { AgentSession, PullRequest } from '../shared/types.ts'
 import { useSessionLinks } from './agent-launch.tsx'
+import { api } from './api.ts'
+import { ReplyForm } from './feedback.tsx'
 import { formatExact, formatWhen } from './format.ts'
 import { Markdown } from './markdown.tsx'
 import { PrLink } from './pr-links.tsx'
@@ -22,7 +24,9 @@ export function statusDetail(session: AgentSession): string {
     case 'running':
       return agentWork(session.kind, session.provider)
     case 'waiting':
-      return `${name} is waiting for an answer. Open the session to reply.`
+      return session.provider === 'orca'
+        ? 'Orca is waiting for an answer. Reply here, or open it in Orca.'
+        : `${name} is waiting for an answer. Open the session to reply.`
     case 'finished':
       return `${name} finished this run.`
     case 'failed':
@@ -30,6 +34,7 @@ export function statusDetail(session: AgentSession): string {
     case 'cancelled':
       return `This ${name} run was cancelled.`
     case 'expired':
+      if (session.provider === 'orca') return 'Its worktree is no longer in Orca.'
       return session.provider === 'cursor' ? 'This Cursor run expired.' : `This thread is no longer in ${name}.`
   }
 }
@@ -266,6 +271,44 @@ export function AgentsPage({ items }: { items: AgentItem[] }) {
   )
 }
 
+/** Answers an Orca agent that is waiting. Orca delivers it as mail: whole to a chat, and as a note to read it to a terminal agent. */
+function OrcaReply({ agentId }: { agentId: string }) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function send(body: string): Promise<false | undefined> {
+    setPending(true)
+    setError(null)
+    try {
+      await api.replyToOrca(agentId, body)
+      toastSuccess('Sent your reply to Orca')
+      return undefined
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not send the reply')
+      return false
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <ReplyForm
+      hint="Sent to the agent through Orca. It goes on from there, and this run updates when it next reports."
+      shut
+      pending={pending}
+      disabled={pending}
+      error={error}
+      onSubmit={send}
+    />
+  )
+}
+
+async function openInOrca(agentId: string) {
+  try {
+    await api.openInOrca(agentId)
+  } catch (caught) {
+    toastError(caught instanceof Error ? caught.message : 'Could not open it in Orca', { heading: 'Could not open Orca' })
+  }
+}
+
 async function copyReply(text: string) {
   try {
     await navigator.clipboard.writeText(text)
@@ -322,6 +365,7 @@ function Section({
             </p>
           ) : null}
           {session.result ? <Markdown className="agent-reply" text={session.result} /> : null}
+          {session.provider === 'orca' && session.status === 'waiting' && !isStartingSession(session) ? <OrcaReply agentId={session.agentId} /> : null}
           <div className="agent-links">
             <SessionLinks session={session} />
             {session.result ? (
@@ -352,6 +396,11 @@ export function SessionLinks({ session }: { session: AgentSession }) {
         <a className="external" href={links.webUrl} target="_blank" rel="noreferrer">
           {links.appUrl ? 'Open here' : `Open in ${name}`}
         </a>
+      ) : null}
+      {session.provider === 'orca' && session.status !== 'expired' && !isStartingSession(session) ? (
+        <button type="button" onClick={() => void openInOrca(session.agentId)}>
+          Open in Orca
+        </button>
       ) : null}
     </>
   )

@@ -96,10 +96,23 @@ export const api = {
   pairT3Remote: (environmentId: string, ssh: string) => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', { environmentId, ssh }),
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),
   disconnectT3: () => post<Snapshot>('/api/agents/t3/disconnect', {}),
+  openInOrca: (agentId: string) => post<{ opened: boolean }>('/api/agents/orca/open', { agentId }),
+  replyToOrca: (agentId: string, text: string) => post<{ sent: boolean }>('/api/agents/orca/reply', { agentId, text }),
+  setDefaultOrcaAgent: (defaultOrcaAgent: string | null) => post<Snapshot>('/api/agents', { defaultOrcaAgent }),
+  setDefaultOrcaEnvironment: (defaultOrcaEnvironment: string | null) => post<Snapshot>('/api/agents', { defaultOrcaEnvironment }),
+  setOrcaCleanup: (orcaCleanup: boolean) => post<Snapshot>('/api/agents', { orcaCleanup }),
   setDefaultAgent: (defaultProvider: AgentProviderId) => post<Snapshot>('/api/agents', { defaultProvider }),
   setDefaultEnvironment: (defaultEnvironmentId: string | null) => post<Snapshot>('/api/agents', { defaultEnvironmentId }),
-  setRepoAgent: (repo: string, agent: { provider: AgentProviderId | null; checkout: string | null; environmentId?: string | null }) =>
-    post<Snapshot>('/api/agents/repo', { repo, ...agent }),
+  setRepoAgent: (
+    repo: string,
+    agent: {
+      provider: AgentProviderId | null
+      checkout: string | null
+      environmentId?: string | null
+      orcaAgent?: string | null
+      orcaEnvironment?: string | null
+    },
+  ) => post<Snapshot>('/api/agents/repo', { repo, ...agent }),
   rebase: (key: string) => post<Snapshot>('/api/rebase', { key }),
   activity: () => request<Activity>('/api/activity'),
   mergeQueue: () => readTagged<QueueSnapshot>('mergeQueue', '/api/merge-queue'),

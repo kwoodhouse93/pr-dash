@@ -26,9 +26,21 @@ type Row = {
   environmentId: string | null
   /** A folder set by hand for T3 Code to work in on this machine. */
   checkout: string | null
+  /** Which of Orca's agents runs here. Null follows the default. */
+  orcaAgent: string | null
+  /** Which machine's Orca runs here: a paired server, `LOCAL_ENVIRONMENT`, or null to follow the default. */
+  orcaEnvironment: string | null
   check: AgentChecks['repos'][string] | null
 }
-type RepoAgentChange = { provider: AgentProviderId | null; checkout: string | null; environmentId?: string | null }
+type RepoAgentChange = {
+  provider: AgentProviderId | null
+  checkout: string | null
+  environmentId?: string | null
+  orcaAgent?: string | null
+  orcaEnvironment?: string | null
+}
+type OrcaChoice = AgentChecks['orca']['agents'][number]
+type OrcaServer = AgentChecks['orca']['environments'][number]
 /** T3 Code's environments and PR Dash's sign-in to it, with where threads start by default. */
 type T3Setup = AgentChecks['t3'] & { defaultEnvironmentId: string | null }
 
@@ -62,7 +74,15 @@ function rowsOf(repos: string[], routing: AgentRouting, checks: AgentChecks | nu
     const said = checks?.repos[repo]
     // An answer about another environment or folder says nothing about this one.
     const check = said && said.checkout === checkout && said.environmentId === environmentFor(fallback, environmentId) ? said : null
-    return { repo, provider: routing.repos[repo] ?? null, environmentId, checkout, check }
+    return {
+      repo,
+      provider: routing.repos[repo] ?? null,
+      environmentId,
+      checkout,
+      orcaAgent: routing.orcaAgents?.[repo] ?? null,
+      orcaEnvironment: routing.orcaEnvironments?.[repo] ?? null,
+      check,
+    }
   })
 }
 
@@ -168,6 +188,9 @@ export function AgentSettingsPanel({
 
   const rows = rowsOf(repos, routing, checks)
   const usesT3 = (row: Row) => (row.provider ?? routing.defaultProvider) === 't3'
+  const usesOrca = (row: Row) => (row.provider ?? routing.defaultProvider) === 'orca'
+  const orcaAgents = checks?.orca.agents ?? []
+  const orcaDefault = routing.defaultOrcaAgent ?? null
   const running = checks?.t3Origin ?? null
   const pairing = pairingOf(checks, t3Origin)
   const flagged = pairingFlagged(pairing, pairPrompt)
@@ -179,6 +202,11 @@ export function AgentSettingsPanel({
   const unlisted = checks?.t3.environmentsProblem ?? null
   // Before T3 Code has said what it is linked to, an environment already chosen somewhere shows there are some.
   const choosing = environments.length > 0 || ((checks === null || unlisted !== null) && (fallback !== null || rows.some((row) => row.environmentId !== null)))
+  const orcaServers = checks?.orca.environments ?? []
+  const orcaMachine = routing.defaultOrcaEnvironment ?? null
+  // Like T3 Code's environments: before Orca has answered, a server already chosen somewhere shows there are some.
+  const orcaChoosing = orcaServers.length > 0 || (checks === null && (orcaMachine !== null || Object.keys(routing.orcaEnvironments ?? {}).length > 0))
+  const columns = choosing || orcaChoosing
 
   return (
     <section className="panel agent-settings">
@@ -240,6 +268,47 @@ export function AgentSettingsPanel({
                 onCheck={() => void check()}
               />
             ) : null}
+            {id === 'orca' ? (
+              <div className="agent-provider-line">
+                <span>Start with</span>
+                <OrcaAgentSelect
+                  label="Which agent Orca starts"
+                  value={orcaDefault}
+                  agents={orcaAgents}
+                  unknown={checks === null}
+                  empty={orcaDefaultLabel(orcaAgents)}
+                  disabled={busy}
+                  onChange={(agent) => void save(() => api.setDefaultOrcaAgent(agent))}
+                />
+              </div>
+            ) : null}
+            {id === 'orca' && (orcaChoosing || orcaMachine) ? (
+              <div className="agent-provider-line">
+                <span>Start agents on</span>
+                <OrcaMachineSelect
+                  label="Where Orca agents start"
+                  value={orcaMachine}
+                  servers={orcaServers}
+                  unknown={checks === null}
+                  empty="This machine"
+                  disabled={busy}
+                  onChange={(server) => void save(() => api.setDefaultOrcaEnvironment(server))}
+                />
+              </div>
+            ) : null}
+            {id === 'orca' ? (
+              <div className="agent-provider-line">
+                <span>Remove the worktrees it made once a pull request merges</span>
+                <div className="segmented" role="group" aria-label="Remove Orca worktrees once a pull request merges">
+                  <button type="button" aria-pressed={routing.orcaCleanup !== false} disabled={busy} onClick={() => void save(() => api.setOrcaCleanup(true))}>
+                    On
+                  </button>
+                  <button type="button" aria-pressed={routing.orcaCleanup === false} disabled={busy} onClick={() => void save(() => api.setOrcaCleanup(false))}>
+                    Off
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         )
       })}
@@ -250,20 +319,22 @@ export function AgentSettingsPanel({
             <h3>Repositories</h3>
             <span className="panel-note">Override defaults per repo</span>
           </div>
-          <div className="agent-cols" aria-hidden="true" data-environments={choosing ? '' : undefined}>
+          <div className="agent-cols" aria-hidden="true" data-environments={columns ? '' : undefined}>
             <span>Repository</span>
             <span>Agent</span>
-            {choosing ? <span>Runs on</span> : null}
-            <span>T3 Code folder</span>
+            {columns ? <span>Runs on</span> : null}
+            <span>Folder or agent</span>
           </div>
-          <ul className="agent-repos" aria-label="Agent provider for each repository" data-environments={choosing ? '' : undefined}>
+          <ul className="agent-repos" aria-label="Agent provider for each repository" data-environments={columns ? '' : undefined}>
             {rows.map((row) => (
               <RepoRow
                 key={row.repo}
                 row={row}
                 needsCheckout={usesT3(row)}
+                orca={usesOrca(row) ? { agents: orcaAgents, fallback: orcaDefault, servers: orcaChoosing ? orcaServers : null, machine: orcaMachine } : null}
                 environments={environments}
                 choosing={choosing}
+                columns={columns}
                 unknown={checks === null}
                 unlisted={unlisted !== null}
                 fallback={fallback}
@@ -655,8 +726,10 @@ function T3Pairing({
 function RepoRow({
   row,
   needsCheckout,
+  orca,
   environments,
   choosing,
+  columns,
   unknown,
   unlisted,
   fallback,
@@ -666,10 +739,17 @@ function RepoRow({
   row: Row
   /** This repository's agents start in T3 Code, which needs a folder to work in. */
   needsCheckout: boolean
+  /**
+   * This repository's agents start in Orca, with the agents it can start and the one it starts by default, and the
+   * servers it is paired with, null when there are none to choose, and the one it runs on by default. Null otherwise.
+   */
+  orca: { agents: OrcaChoice[]; fallback: string | null; servers: OrcaServer[] | null; machine: string | null } | null
   /** The environments T3 Code is linked to. With none, every thread starts on this machine and there is nothing to choose. */
   environments: T3Environment[]
   /** Whether each repository says where its threads start. */
   choosing: boolean
+  /** Whether the rows have a column for where they run, for T3 Code or for Orca. */
+  columns: boolean
   /** T3 Code has not said yet what it is linked to. */
   unknown: boolean
   /** T3 Code could not say what it is linked to, so an environment that is not listed may still be linked. */
@@ -724,6 +804,7 @@ function RepoRow({
           </option>
         ))}
       </select>
+      {needsCheckout && columns && !choosing ? <span /> : null}
       {needsCheckout && choosing ? (
         <select
           className="select"
@@ -743,6 +824,34 @@ function RepoRow({
             <option value={row.environmentId}>{unknown ? 'Checking…' : unlisted ? 'Chosen before' : 'No longer linked'}</option>
           ) : null}
         </select>
+      ) : null}
+      {orca ? (
+        <>
+          {orca.servers ? (
+            <OrcaMachineSelect
+              label={`Where Orca agents start for ${row.repo}`}
+              value={row.orcaEnvironment}
+              servers={orca.servers}
+              unknown={unknown}
+              empty="Default"
+              local
+              disabled={busy}
+              onChange={(orcaEnvironment) => void onSave({ provider: row.provider, checkout: row.checkout, orcaEnvironment })}
+            />
+          ) : columns ? (
+            <span />
+          ) : null}
+          <OrcaAgentSelect
+            label={`Which agent Orca starts for ${row.repo}`}
+            value={row.orcaAgent}
+            agents={orca.agents}
+            unknown={unknown}
+            empty={`Default (${orcaName(orca.agents, orca.fallback) ?? orcaDefaultLabel(orca.agents)})`}
+            disabled={busy}
+            onChange={(orcaAgent) => void onSave({ provider: row.provider, checkout: row.checkout, orcaAgent })}
+          />
+          <span className="agent-folder-actions" />
+        </>
       ) : null}
       {!needsCheckout ? null : environmentId ? (
         // Another environment works in its own project for the repository. There is no folder to set from here.
@@ -829,5 +938,87 @@ function RepoRow({
       )}
       {needsCheckout && row.check?.checkoutProblem && !editing ? <p className="agent-problem">{row.check.checkoutProblem}</p> : null}
     </li>
+  )
+}
+
+function orcaName(agents: OrcaChoice[], id: string | null): string | null {
+  return id ? (agents.find((agent) => agent.id === id)?.name ?? id) : null
+}
+
+/** What following Orca's own default starts, named when Orca has said which agent that is. */
+function orcaDefaultLabel(agents: OrcaChoice[]): string {
+  const own = agents.find((agent) => agent.default)
+  return own ? `Orca's default (${own.name})` : "Orca's default"
+}
+
+function OrcaAgentSelect({
+  label,
+  value,
+  agents,
+  unknown,
+  empty,
+  disabled,
+  onChange,
+}: {
+  label: string
+  /** The agent chosen here, or null to follow `empty`. */
+  value: string | null
+  agents: OrcaChoice[]
+  /** Orca has not said yet which agents it has. */
+  unknown: boolean
+  /** What no choice here means. */
+  empty: string
+  disabled: boolean
+  onChange: (agent: string | null) => void
+}) {
+  return (
+    <select className="select" aria-label={label} value={value ?? ''} disabled={disabled} onChange={(event) => onChange(event.target.value || null)}>
+      <option value="">{empty}</option>
+      {agents.map((agent) => (
+        <option key={agent.id} value={agent.id}>
+          {agent.name}
+        </option>
+      ))}
+      {value && !agents.some((agent) => agent.id === value) ? <option value={value}>{unknown ? value : `${value} (not installed)`}</option> : null}
+    </select>
+  )
+}
+
+function OrcaMachineSelect({
+  label,
+  value,
+  servers,
+  unknown,
+  empty,
+  local = false,
+  disabled,
+  onChange,
+}: {
+  label: string
+  /** The server chosen here, `LOCAL_ENVIRONMENT`, or null to follow `empty`. */
+  value: string | null
+  servers: OrcaServer[]
+  /** Orca has not said yet which servers it is paired with. */
+  unknown: boolean
+  /** What no choice here means. */
+  empty: string
+  /** Offers this machine as a choice of its own, apart from `empty`. */
+  local?: boolean
+  disabled: boolean
+  onChange: (server: string | null) => void
+}) {
+  return (
+    <select className="select" aria-label={label} value={value ?? ''} disabled={disabled} onChange={(event) => onChange(event.target.value || null)}>
+      <option value="">{empty}</option>
+      {local ? <option value={LOCAL_ENVIRONMENT}>This machine</option> : null}
+      {servers.map((server) => (
+        <option key={server.id} value={server.id}>
+          {server.reachable ? server.name : `${server.name} (not answering)`}
+        </option>
+      ))}
+      {value && value !== LOCAL_ENVIRONMENT && !servers.some((server) => server.id === value) ? (
+        <option value={value}>{unknown ? 'Checking…' : 'No longer paired'}</option>
+      ) : null}
+    </select>
   )
 }

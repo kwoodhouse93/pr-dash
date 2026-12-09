@@ -6,7 +6,7 @@ import { type Context, Hono } from 'hono'
 import { parseAgentRequest, sessionNote } from '../shared/agents.ts'
 import type { MergeEntry } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
-import type { AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
+import type { AgentProviderId, AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
 import {
   mergedPulls,
   activity,
@@ -146,28 +146,48 @@ app.post('/api/assignments', async (c) => {
 })
 
 app.post('/api/agents', async (c) => {
-  const { defaultProvider, defaultEnvironmentId } = await body<{ defaultProvider: 'cursor' | 't3'; defaultEnvironmentId: string | null }>(c)
+  const { defaultProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await body<{
+    defaultProvider: AgentProviderId
+    defaultEnvironmentId: string | null
+    defaultOrcaAgent: string | null
+    defaultOrcaEnvironment: string | null
+    orcaCleanup: boolean
+  }>(c)
   if (!snap.agents) return c.json(snap)
-  if (defaultEnvironmentId !== undefined) snap.agents.defaultEnvironmentId = defaultEnvironmentId
+  if (orcaCleanup !== undefined) snap.agents.orcaCleanup = orcaCleanup
+  else if (defaultOrcaEnvironment !== undefined) snap.agents.defaultOrcaEnvironment = defaultOrcaEnvironment
+  else if (defaultOrcaAgent !== undefined) snap.agents.defaultOrcaAgent = defaultOrcaAgent
+  else if (defaultEnvironmentId !== undefined) snap.agents.defaultEnvironmentId = defaultEnvironmentId
   else if (defaultProvider) snap.agents.defaultProvider = defaultProvider
   return c.json(snap)
 })
 
 app.post('/api/agents/repo', async (c) => {
-  const { repo, provider, environmentId } = await body<{ repo: string; provider: 'cursor' | 't3' | null; environmentId: string | null }>(c)
+  const { repo, provider, environmentId, orcaAgent, orcaEnvironment } = await body<{
+    repo: string
+    provider: AgentProviderId | null
+    environmentId: string | null
+    orcaAgent: string | null
+    orcaEnvironment: string | null
+  }>(c)
   if (!snap.agents || !repo) return c.json(snap)
   const without = <T>(map: Record<string, T> | undefined) => Object.fromEntries(Object.entries(map ?? {}).filter(([name]) => name !== repo))
   snap.agents.repos = provider ? { ...snap.agents.repos, [repo]: provider } : without(snap.agents.repos)
   if (environmentId !== undefined)
     snap.agents.environments = environmentId ? { ...snap.agents.environments, [repo]: environmentId } : without(snap.agents.environments)
+  if (orcaAgent !== undefined) snap.agents.orcaAgents = orcaAgent ? { ...snap.agents.orcaAgents, [repo]: orcaAgent } : without(snap.agents.orcaAgents)
+  if (orcaEnvironment !== undefined)
+    snap.agents.orcaEnvironments = orcaEnvironment ? { ...snap.agents.orcaEnvironments, [repo]: orcaEnvironment } : without(snap.agents.orcaEnvironments)
   return c.json(snap)
 })
 
 app.post('/api/agents/t3/disconnect', sameSnapshot)
+app.post('/api/agents/orca/open', (c) => c.json({ opened: true }))
+app.post('/api/agents/orca/reply', (c) => c.json({ sent: true }))
 
 // An agent is listed as started and stays running, since there is nothing behind it to finish.
 app.post('/api/pulls/agents', async (c) => {
-  const sent = await body<{ key: string; provider: 'cursor' | 't3' }>(c)
+  const sent = await body<{ key: string; provider: AgentProviderId }>(c)
   const request = parseAgentRequest(sent)
   const pr = pullAt(sent.key)
   if (!pr || !request) return c.json({ error: 'A pull request and an agent kind are required.' }, 400)

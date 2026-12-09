@@ -5,6 +5,7 @@ import type { AgentKind, AgentProviderId, AgentRouting, AgentSession, AgentSessi
 export const AGENT_PROVIDERS: { id: AgentProviderId; label: string }[] = [
   { id: 'cursor', label: 'Cursor' },
   { id: 't3', label: 'T3 Code' },
+  { id: 'orca', label: 'Orca' },
 ]
 
 export const DEFAULT_ROUTING: AgentRouting = { defaultProvider: 'cursor', repos: {} }
@@ -90,6 +91,12 @@ export type AgentChecks = {
     environments: T3Environment[]
     /** Why T3 Code could not say what it is linked to, or null. While set, `environments` is empty and says nothing about the links. */
     environmentsProblem: string | null
+  }
+  orca: {
+    /** The agents Orca can start on this machine. Empty when Orca did not answer. */
+    agents: { id: string; name: string; default: boolean }[]
+    /** The Orca servers this machine's Orca is paired with, and whether each answers. */
+    environments: { id: string; name: string; reachable: boolean; detail: string | null }[]
   }
   /** What T3 Code said about each repository, for the environment and folder it had then. */
   repos: Record<
@@ -184,6 +191,8 @@ export function sessionLinks(
     const links = cursorLinks(session.agentId)
     return { webUrl: session.url ?? links.webUrl, appUrl: links.desktopUrl }
   }
+  // Orca has no address for a run. It is opened by asking the server to show its worktree.
+  if (session.provider === 'orca') return { webUrl: null, appUrl: null }
   // A thread on another environment has no page in the T3 Code on this machine.
   const local = session.environmentId ? null : t3ThreadUrl(t3Origin, session.url)
   return local ? { webUrl: local, appUrl: session.url } : { webUrl: session.url, appUrl: null }

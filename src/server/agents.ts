@@ -1,11 +1,12 @@
 import { AGENT_PROVIDERS, environmentFor, forkAgentNote, providerFor, type AgentRequest, type AgentChecks, type T3Environment } from '../shared/agents.ts'
 import { buildStacks, downstackKeys, restackChain, type Stack, stackOf } from '../shared/stacks.ts'
 import type { AgentProviderId, AgentSession, PullRequest } from '../shared/types.ts'
-import { AgentUnavailable, type AgentProvider } from './agent-provider.ts'
+import { AgentUnavailable, type AgentProvider, type AgentTarget } from './agent-provider.ts'
 import { agentTask } from './agent-tasks.ts'
 import { cursorProvider } from './cursor.ts'
-import type { DashboardDb } from './db.ts'
+import type { DashboardDb, RepoAgent } from './db.ts'
 import { Refused } from './errors.ts'
+import { installedOrcaAgents, orcaEnvironments, orcaProvider, removable, removeOrcaWorktree } from './orca.ts'
 import { t3Origin } from './t3-home.ts'
 import { t3ConnectedUntil } from './t3-mcp.ts'
 import { checkoutProblem, shortFolder, t3Environments, t3Provider, t3ProjectsByRepo, t3RemoteProjects, type T3Project } from './t3.ts'
@@ -13,6 +14,7 @@ import { checkoutProblem, shortFolder, t3Environments, t3Provider, t3ProjectsByR
 export const agentProviders: Record<AgentProviderId, AgentProvider> = {
   cursor: cursorProvider,
   t3: t3Provider,
+  orca: orcaProvider,
 }
 
 /** The chosen provider could not be used. `fallback` is another that is ready now. */
@@ -48,13 +50,22 @@ export async function launchAgent(db: DashboardDb, pr: PullRequest, request: Age
       pr,
       request,
       task: agentTask(pr, request, request.kind === 'conflict' ? upstackOf(db, pr) : []),
-      target: { environmentId, checkout },
+      target: { environmentId, checkout, ...(id === 'orca' ? orcaTarget(db, repo) : { orcaAgent: null, orcaEnvironment: null }) },
     })
     db.saveAgentSession(pr.key, session)
     return session
   } catch (error) {
     if (!(error instanceof AgentUnavailable)) throw error
     throw new AgentLaunchUnavailable(error.message, id, await readyOtherThan(id))
+  }
+}
+
+/** Which of Orca's agents a repository's run starts, and on which machine. */
+function orcaTarget(db: DashboardDb, repo: RepoAgent | undefined): Pick<AgentTarget, 'orcaAgent' | 'orcaEnvironment'> {
+  const routing = db.agentRouting()
+  return {
+    orcaAgent: repo?.orcaAgent ?? routing.defaultOrcaAgent ?? null,
+    orcaEnvironment: environmentFor(routing.defaultOrcaEnvironment ?? null, repo?.orcaEnvironment ?? null),
   }
 }
 
@@ -114,7 +125,7 @@ export async function agentChecks(db: DashboardDb): Promise<AgentChecks> {
         }),
     )
   }
-  const [providers, repos] = await Promise.all([
+  const [providers, repos, orcaAgents, orcaServers] = await Promise.all([
     Promise.all(
       AGENT_PROVIDERS.map(async ({ id }) => ({
         id,
@@ -145,6 +156,31 @@ export async function agentChecks(db: DashboardDb): Promise<AgentChecks> {
         return [repo, check] as const
       }),
     ),
+    installedOrcaAgents().catch(() => []),
+    orcaEnvironments().catch(() => []),
   ])
-  return { t3Origin: t3Origin(), providers, t3: { connectedUntil, environments, environmentsProblem: links.problem }, repos: Object.fromEntries(repos) }
+  return {
+    t3Origin: t3Origin(),
+    providers,
+    t3: { connectedUntil, environments, environmentsProblem: links.problem },
+    orca: { agents: orcaAgents, environments: orcaServers },
+    repos: Object.fromEntries(repos),
+  }
+}
+
+/** How long after a pull request merges its worktrees are still looked for. One that will not go is then left be. */
+const CLEANUP_MS = 3 * 24 * 60 * 60 * 1000
+
+/**
+ * Removes the Orca worktrees PR Dash made for merged pull requests, once their runs have ended. The user's own
+ * worktrees are never touched, and nothing is forced. A removed run reads as no longer in Orca.
+ */
+export async function cleanUpOrcaWorktrees(db: DashboardDb, now = Date.now()): Promise<void> {
+  if (db.agentRouting().orcaCleanup === false) return
+  const merged = new Set(db.mergedSince(new Date(now - CLEANUP_MS).toISOString()))
+  if (merged.size === 0) return
+  const due = db.agentSessions().filter(({ prKey, session }) => merged.has(prKey) && removable(session))
+  for (const { prKey, session } of due) {
+    if (await removeOrcaWorktree(session)) db.saveAgentSession(prKey, { ...session, status: 'expired' })
+  }
 }

@@ -434,6 +434,31 @@ function minePulls(): PullRequest[] {
             },
             47,
           ),
+          session(
+            {
+              provider: 'orca',
+              agentId: 'repo-infra::/Users/ada/orca/workspaces/infra/pr-77-ci',
+              kind: 'ci',
+              status: 'finished',
+              result: 'The image build failed on a stale lockfile. Regenerated it on Node 22 and pushed one commit.',
+              branch: null,
+              url: null,
+            },
+            20,
+          ),
+          session(
+            {
+              provider: 'orca',
+              agentId: 'repo-infra::/Users/ada/orca/workspaces/infra/ada-ci-node-22#run-mxf0a1',
+              kind: 'prompt',
+              status: 'waiting',
+              prompt: 'Drop the Node 20 images from the release matrix.',
+              result: 'The release matrix still builds `node20-slim` for the legacy worker. Should I drop that image too, or keep it until the worker moves?',
+              branch: null,
+              url: null,
+            },
+            0.6,
+          ),
         ],
       },
     }),
@@ -611,7 +636,12 @@ export function snapshot(): Snapshot {
     approvalChecks,
     agents: {
       defaultProvider: 't3',
-      repos: { [`${ORG}/infra`]: 'cursor' },
+      repos: { [`${ORG}/infra`]: 'cursor', [`${ORG}/billing`]: 'orca' },
+      orcaAgents: { [`${ORG}/billing`]: 'codex' },
+      defaultOrcaAgent: null,
+      orcaEnvironments: { [`${ORG}/billing`]: 'orca-devbox' },
+      defaultOrcaEnvironment: null,
+      orcaCleanup: true,
       checkouts: {},
       environments: { [`${ORG}/api`]: 'env-studio' },
       defaultEnvironmentId: null,
@@ -661,7 +691,16 @@ export function agentChecks(snap: Snapshot): AgentChecks {
     providers: [
       { id: 't3', health: { state: 'ready', detail: null } },
       { id: 'cursor', health: { state: 'ready', detail: null } },
+      { id: 'orca', health: { state: 'ready', detail: 'Orca 1.4.282' } },
     ],
+    orca: {
+      agents: [
+        { id: 'claude', name: 'Claude', default: true },
+        { id: 'codex', name: 'Codex', default: false },
+        { id: 'opencode', name: 'OpenCode', default: false },
+      ],
+      environments: [{ id: 'orca-devbox', name: 'Devbox', reachable: true, detail: null }],
+    },
     t3: {
       connectedUntil: new Date(started + 24 * 20 * HOUR).toISOString(),
       environments: [{ id: 'env-studio', label: 'studio', host: 'studio.example.net', reachable: true, detail: null, ssh: 'ada@studio' }],

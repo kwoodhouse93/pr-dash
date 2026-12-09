@@ -1,10 +1,11 @@
-import { agentBlocker, isAgentProvider, LOCAL_ENVIRONMENT, parseAgentRequest, T3_CONNECTED_PATH } from '../../shared/agents.ts'
+import { agentBlocker, isAgentProvider, LOCAL_ENVIRONMENT, parseAgentRequest, PROMPT_LIMIT, T3_CONNECTED_PATH } from '../../shared/agents.ts'
 import { threadFix } from '../../shared/feedback.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { agentChecks, launchAgent, wholeStackOf } from '../agents.ts'
 import { messageOf, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
 import { fetchPullFeedback } from '../github-feedback.ts'
+import { installedOrcaAgents, openOrcaWorktree, orcaEnvironments, replyToOrcaAgent } from '../orca.ts'
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes } from './http.ts'
@@ -38,8 +39,21 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
   app.get('/api/agents/checks', async (c) => c.json(await agentChecks(db)))
 
   app.post('/api/agents', async (c) => {
-    const { defaultProvider, defaultEnvironmentId } = await read<{ defaultProvider: unknown; defaultEnvironmentId: unknown }>(c)
-    if (defaultEnvironmentId !== undefined) {
+    const { defaultProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await read<{
+      defaultProvider: unknown
+      defaultEnvironmentId: unknown
+      defaultOrcaAgent: unknown
+      defaultOrcaEnvironment: unknown
+      orcaCleanup: unknown
+    }>(c)
+    if (orcaCleanup !== undefined) {
+      if (typeof orcaCleanup !== 'boolean') throw new Refused('Say whether to remove the worktrees.')
+      db.setOrcaCleanup(orcaCleanup)
+    } else if (defaultOrcaEnvironment !== undefined) {
+      db.setDefaultOrcaEnvironment(defaultOrcaEnvironment === null ? null : await pairedOrcaServer(defaultOrcaEnvironment))
+    } else if (defaultOrcaAgent !== undefined) {
+      db.setDefaultOrcaAgent(defaultOrcaAgent === null ? null : await installedOrcaAgent(defaultOrcaAgent))
+    } else if (defaultEnvironmentId !== undefined) {
       db.setDefaultEnvironment(defaultEnvironmentId === null ? null : await linkedEnvironment(defaultEnvironmentId))
     } else {
       if (!isAgentProvider(defaultProvider)) throw new Refused('Pick an agent provider from the list.')
@@ -80,18 +94,46 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
     }
   })
 
+  app.post('/api/agents/orca/open', async (c) => {
+    // This shows the worktree in the Orca app on the server's machine, so it is only offered when that is this one.
+    if (!loopbackOnly) throw new Refused('Opening in Orca is only offered when the dashboard runs on this machine.', 403)
+    const { agentId } = await read<{ agentId: unknown }>(c)
+    const session = db.agentSessions().find((item) => item.session.provider === 'orca' && item.session.agentId === agentId)?.session
+    if (!session) throw new Refused('That is not an Orca agent of yours.', 404)
+    await openOrcaWorktree(session)
+    return c.json({ opened: true })
+  })
+
+  app.post('/api/agents/orca/reply', async (c) => {
+    if (!loopbackOnly) throw new Refused('Replying through Orca is only offered when the dashboard runs on this machine.', 403)
+    const { agentId, text } = await read<{ agentId: unknown; text: unknown }>(c)
+    const session = db.agentSessions().find((item) => item.session.provider === 'orca' && item.session.agentId === agentId)?.session
+    if (!session) throw new Refused('That is not an Orca agent of yours.', 404)
+    const body = typeof text === 'string' ? text.trim() : ''
+    if (!body) throw new Refused('Write a reply first.')
+    if (body.length > PROMPT_LIMIT) throw new Refused(`Keep the reply under ${PROMPT_LIMIT} characters.`)
+    await replyToOrcaAgent(session, body)
+    return c.json({ sent: true })
+  })
+
   app.post('/api/agents/repo', async (c) => {
-    const body = await read<{ repo: string; provider: unknown; checkout: unknown; environmentId: unknown }>(c)
+    const body = await read<{ repo: string; provider: unknown; checkout: unknown; environmentId: unknown; orcaAgent: unknown; orcaEnvironment: unknown }>(c)
     const repo = repoNamed(body.repo)
     if (!db.watchedRepos().includes(repo)) throw new Refused(`${repo} is not one of your repositories.`, 404)
     if (body.provider != null && !isAgentProvider(body.provider)) throw new Refused('Pick an agent provider from the list.')
     if (body.checkout != null && typeof body.checkout !== 'string') throw new Refused('Give the folder as text.')
     const checkout = body.checkout?.trim().slice(0, 1000) || null
     // Left out, the environment stays as it was. Null follows the default.
-    const kept = db.repoAgents().get(repo)?.environmentId ?? null
+    const kept = db.repoAgents().get(repo)
     const asked = body.environmentId
-    const environmentId = asked === undefined ? kept : asked === null || asked === LOCAL_ENVIRONMENT ? asked : await linkedEnvironment(asked)
-    db.setRepoAgent(repo, { provider: body.provider ?? null, environmentId, checkout })
+    const environmentId =
+      asked === undefined ? (kept?.environmentId ?? null) : asked === null || asked === LOCAL_ENVIRONMENT ? asked : await linkedEnvironment(asked)
+    // Left out, the Orca agent and machine stay as they were too. Null follows the default.
+    const orcaAgent = body.orcaAgent === undefined ? (kept?.orcaAgent ?? null) : body.orcaAgent === null ? null : await installedOrcaAgent(body.orcaAgent)
+    const machine = body.orcaEnvironment
+    const orcaEnvironment =
+      machine === undefined ? (kept?.orcaEnvironment ?? null) : machine === null || machine === LOCAL_ENVIRONMENT ? machine : await pairedOrcaServer(machine)
+    db.setRepoAgent(repo, { provider: body.provider ?? null, environmentId, checkout, orcaAgent, orcaEnvironment })
     return c.json(db.snapshot())
   })
 }
@@ -108,4 +150,20 @@ async function linkedEnvironment(id: unknown): Promise<string> {
 function connectedPage(heading: string, detail: string): string {
   const text = (value: string) => value.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)
   return `<!doctype html><meta charset="utf-8"><title>${text(heading)}</title><body style="font: 16px system-ui; margin: 15vh auto; max-width: 32em; padding: 0 16px"><h1 style="font-size: 20px">${text(heading)}</h1><p>${text(detail)}</p>`
+}
+
+/** The agent, once Orca says it is installed here. */
+async function installedOrcaAgent(id: unknown): Promise<string> {
+  if (typeof id !== 'string' || !(await installedOrcaAgents()).some((agent) => agent.id === id)) {
+    throw new Refused('Pick an agent Orca has installed.')
+  }
+  return id
+}
+
+/** The id, once this machine's Orca says it is paired with that server. It need not answer now. */
+async function pairedOrcaServer(id: unknown): Promise<string> {
+  if (typeof id !== 'string' || !(await orcaEnvironments()).some((environment) => environment.id === id)) {
+    throw new Refused('Pick a server Orca is paired with.')
+  }
+  return id
 }

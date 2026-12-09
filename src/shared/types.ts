@@ -202,7 +202,7 @@ export type AgentSessionStatus = 'creating' | 'running' | 'waiting' | 'finished'
 export type AgentKind = 'conflict' | 'ci' | 'prompt' | 'thread' | 'threads' | 'stack-threads' | 'tour'
 
 /** Where an agent runs. Each has a provider on the server. */
-export type AgentProviderId = 'cursor' | 't3'
+export type AgentProviderId = 'cursor' | 't3' | 'orca'
 
 export type AgentSession = {
   provider: AgentProviderId
@@ -246,6 +246,16 @@ export type AgentRouting = {
   environments?: Record<string, string>
   /** Where T3 Code threads start unless a repository says otherwise. Null is this machine. */
   defaultEnvironmentId?: string | null
+  /** Which of Orca's agents runs for each repository that says. */
+  orcaAgents?: Record<string, string>
+  /** Which of Orca's agents runs unless a repository says otherwise. Null is Orca's own default. */
+  defaultOrcaAgent?: string | null
+  /** Which machine's Orca runs each repository's agents, for those that say: a paired server, or `LOCAL_ENVIRONMENT`. */
+  orcaEnvironments?: Record<string, string>
+  /** The paired Orca server that runs agents unless a repository says otherwise. Null is this machine. */
+  defaultOrcaEnvironment?: string | null
+  /** Whether the Orca worktrees made for a pull request's agents are removed once it merges. */
+  orcaCleanup?: boolean
 }
 
 export type RepoMark = { icon: string; color: string }

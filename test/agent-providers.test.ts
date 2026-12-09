@@ -45,23 +45,41 @@ describe('agent routing', () => {
 
   it('stores the default, each repository choice, and drops a repository with nothing set', () => {
     const db = openDatabase(path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-agents-')), 'db.sqlite'))
-    expect(db.agentRouting()).toEqual({ defaultProvider: 'cursor', repos: {}, checkouts: {}, environments: {}, defaultEnvironmentId: null })
+    expect(db.agentRouting()).toEqual({
+      defaultProvider: 'cursor',
+      repos: {},
+      checkouts: {},
+      environments: {},
+      defaultEnvironmentId: null,
+      orcaAgents: {},
+      defaultOrcaAgent: null,
+      orcaEnvironments: {},
+      defaultOrcaEnvironment: null,
+      orcaCleanup: true,
+    })
     db.setDefaultProvider('t3')
-    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: '~/code/app' })
-    db.setRepoAgent('acme/web', { provider: 'cursor', environmentId: 'env-1', checkout: null })
+    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: '~/code/app', orcaAgent: null, orcaEnvironment: null })
+    db.setRepoAgent('acme/web', { provider: 'cursor', environmentId: 'env-1', checkout: null, orcaAgent: null, orcaEnvironment: null })
+    db.setRepoAgent('acme/api', { provider: 'orca', environmentId: null, checkout: null, orcaAgent: 'codex', orcaEnvironment: null })
     db.setDefaultEnvironment('env-2')
+    db.setDefaultOrcaAgent('claude')
     // Everything chosen goes with the routing, so Settings can show it without asking the providers.
     const routing = {
       defaultProvider: 't3',
-      repos: { 'acme/web': 'cursor' },
+      repos: { 'acme/web': 'cursor', 'acme/api': 'orca' },
       checkouts: { 'acme/app': '~/code/app' },
       environments: { 'acme/web': 'env-1' },
       defaultEnvironmentId: 'env-2',
+      orcaAgents: { 'acme/api': 'codex' },
+      defaultOrcaAgent: 'claude',
+      orcaEnvironments: {},
+      defaultOrcaEnvironment: null,
+      orcaCleanup: true,
     }
     expect(db.agentRouting()).toEqual(routing)
     expect(db.snapshot().agents).toEqual(routing)
-    expect(db.repoAgents().get('acme/app')).toEqual({ provider: null, environmentId: null, checkout: '~/code/app' })
-    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: null })
+    expect(db.repoAgents().get('acme/app')).toEqual({ provider: null, environmentId: null, checkout: '~/code/app', orcaAgent: null, orcaEnvironment: null })
+    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: null, orcaAgent: null, orcaEnvironment: null })
     expect(db.repoAgents().has('acme/app')).toBe(false)
   })
 
@@ -136,7 +154,9 @@ describe('refreshing sessions', () => {
     const down = provider('t3', async () => {
       throw new AgentUnavailable('unreachable', 'T3 Code is not running on this machine.')
     })
-    await refreshSessions({ t3: down, cursor: down }, [{ prKey: 'acme/app#1', session: session({ status: 'running' }) }], (_key, next) => saved.push(next))
+    await refreshSessions({ t3: down, cursor: down, orca: down }, [{ prKey: 'acme/app#1', session: session({ status: 'running' }) }], (_key, next) =>
+      saved.push(next),
+    )
     expect(saved).toHaveLength(1)
     expect(saved[0]).toMatchObject({ status: 'running', updatedAt: '2026-11-20T10:00:00Z' })
     expect(saved[0]?.unreachableSince).toBeTruthy()
@@ -150,9 +170,9 @@ describe('refreshing sessions', () => {
     })
     const up = provider('t3', async (current) => ({ ...current, status: 'finished' }))
     const item = { prKey: 'acme/app#1', session: session({ status: 'running', unreachableSince: since }) }
-    await refreshSessions({ t3: down, cursor: down }, [item], (_key, next) => saved.push(next))
+    await refreshSessions({ t3: down, cursor: down, orca: down }, [item], (_key, next) => saved.push(next))
     expect(saved).toHaveLength(0)
-    await refreshSessions({ t3: up, cursor: up }, [item], (_key, next) => saved.push(next))
+    await refreshSessions({ t3: up, cursor: up, orca: up }, [item], (_key, next) => saved.push(next))
     expect(saved[0]).toMatchObject({ status: 'finished', unreachableSince: null })
   })
 
@@ -161,7 +181,9 @@ describe('refreshing sessions', () => {
     const broken = provider('t3', async () => {
       throw new Error('unreadable')
     })
-    await refreshSessions({ t3: broken, cursor: broken }, [{ prKey: 'acme/app#2', session: session({ status: 'running' }) }], (_key, next) => saved.push(next))
+    await refreshSessions({ t3: broken, cursor: broken, orca: broken }, [{ prKey: 'acme/app#2', session: session({ status: 'running' }) }], (_key, next) =>
+      saved.push(next),
+    )
     expect(saved).toHaveLength(0)
   })
 
@@ -172,7 +194,12 @@ describe('refreshing sessions', () => {
     it('is picked up again when its thread is continued', async () => {
       const saved: AgentSession[] = []
       const continued = provider('t3', async (current) => ({ ...current, status: 'running', runId: 'run-2', updatedAt: '2026-11-21T10:00:00Z' }))
-      await refreshSessions({ t3: continued, cursor: continued }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
+      await refreshSessions(
+        { t3: continued, cursor: continued, orca: continued },
+        [{ prKey: 'acme/app#1', session: ended }],
+        (_key, next) => saved.push(next),
+        at,
+      )
       expect(saved).toHaveLength(1)
       expect(saved[0]).toMatchObject({ status: 'running', runId: 'run-2', result: 'Done.' })
     })
@@ -180,7 +207,7 @@ describe('refreshing sessions', () => {
     it('is not saved when nothing changed, so it keeps the time it last changed', async () => {
       const saved: AgentSession[] = []
       const still = provider('t3', async (current) => ({ ...current, updatedAt: '2026-11-21T10:00:00Z' }))
-      await refreshSessions({ t3: still, cursor: still }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
+      await refreshSessions({ t3: still, cursor: still, orca: still }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
       expect(saved).toHaveLength(0)
     })
 
@@ -191,11 +218,16 @@ describe('refreshing sessions', () => {
         organized: { settled: true, snoozed: false, archived: false },
         updatedAt: '2026-11-21T10:00:00Z',
       }))
-      await refreshSessions({ t3: settled, cursor: settled }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
+      await refreshSessions({ t3: settled, cursor: settled, orca: settled }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
       expect(saved).toHaveLength(1)
       expect(saved[0]).toMatchObject({ organized: { settled: true }, updatedAt: ended.updatedAt })
       const again: AgentSession[] = []
-      await refreshSessions({ t3: settled, cursor: settled }, [{ prKey: 'acme/app#1', session: saved[0]! }], (_key, next) => again.push(next), at)
+      await refreshSessions(
+        { t3: settled, cursor: settled, orca: settled },
+        [{ prKey: 'acme/app#1', session: saved[0]! }],
+        (_key, next) => again.push(next),
+        at,
+      )
       expect(again).toHaveLength(0)
     })
 
@@ -206,7 +238,7 @@ describe('refreshing sessions', () => {
         return current
       })
       await refreshSessions(
-        { t3: counting, cursor: counting },
+        { t3: counting, cursor: counting, orca: counting },
         [
           { prKey: 'acme/app#1', session: session({ status: 'finished', updatedAt: '2026-11-14T09:00:00Z' }) },
           { prKey: 'acme/app#2', session: session({ status: 'expired' }) },
@@ -222,7 +254,7 @@ describe('refreshing sessions', () => {
       const down = provider('t3', async () => {
         throw new AgentUnavailable('unreachable', 'down')
       })
-      await refreshSessions({ t3: down, cursor: down }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
+      await refreshSessions({ t3: down, cursor: down, orca: down }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
       expect(saved).toHaveLength(0)
     })
   })
@@ -362,7 +394,7 @@ describe('T3 Code threads on a linked environment', () => {
     expect(db.defaultEnvironment()).toBeNull()
     expect(db.agentRouting().defaultProvider).toBe('t3')
     // A repository held to this machine is kept, though it names no provider or folder.
-    db.setRepoAgent('acme/app', { provider: null, environmentId: LOCAL_ENVIRONMENT, checkout: null })
+    db.setRepoAgent('acme/app', { provider: null, environmentId: LOCAL_ENVIRONMENT, checkout: null, orcaAgent: null, orcaEnvironment: null })
     expect(db.repoAgents().get('acme/app')?.environmentId).toBe(LOCAL_ENVIRONMENT)
   })
 
