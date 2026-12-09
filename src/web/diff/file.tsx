@@ -25,6 +25,8 @@ import { Markdown } from '../markdown.tsx'
 import { prHref, usePrLinkHost } from '../pr-links.tsx'
 import { highlightLine, languageOf, type ScanState, type Token } from './highlight.ts'
 import type { DiffLayout } from './store.ts'
+import type { PlacedStep } from '../../shared/tour.ts'
+import { StepCard } from './tour.tsx'
 import { MarkdownEditor } from '../editor/markdown-editor.tsx'
 
 /**
@@ -59,6 +61,12 @@ export type DiffActions = {
   onResolve: (threadId: string, resolved: boolean) => Promise<void>
   onToggle: (path: string) => void
   onViewed: (file: DiffFile, viewed: boolean) => void
+  /** How many steps the tour has. */
+  tourLength: number
+  /** Goes to the tour step `by` steps from this one: 0 for this one. */
+  onStep: (id: string, by: -1 | 0 | 1) => void
+  /** Starts a comment on a step's lines. */
+  onStepComment: (path: string, lines: DiffLine[], step: PlacedStep) => void
   /** The file's lines at the head commit, for the unchanged lines the diff leaves out. */
   fileText: (path: string) => Promise<string[]>
 }
@@ -133,10 +141,29 @@ type FileDiffProps = {
   threads: FeedbackThread[]
   drafts: DraftComment[]
   composer: Composer | null
+  /** What the tour says this file is for. */
+  what: string | null
+  /** The tour's steps in this file. */
+  steps: PlacedStep[]
+  /** The tour step being read, when it is in this file. */
+  step: string | null
   sectionRef: (node: HTMLElement | null) => void
 }
 
-export const FileDiff = memo(function FileDiff({ file, layout, whitespace, open, viewed, threads, drafts, composer, sectionRef }: FileDiffProps) {
+export const FileDiff = memo(function FileDiff({
+  file,
+  layout,
+  whitespace,
+  open,
+  viewed,
+  threads,
+  drafts,
+  composer,
+  what,
+  steps,
+  step,
+  sectionRef,
+}: FileDiffProps) {
   const actions = useActions()
   const host = usePrLinkHost()
   const model = useMemo(() => (open ? buildModel(file, whitespace) : null), [open, file, whitespace])
@@ -174,6 +201,7 @@ export const FileDiff = memo(function FileDiff({ file, layout, whitespace, open,
           </label>
         </span>
       </header>
+      {what ? <p className="dv-file-what">{what}</p> : null}
       {!open ? null : !model ? (
         <p className="dv-none">
           {file.status === 'renamed' && file.additions + file.deletions === 0
@@ -186,7 +214,7 @@ export const FileDiff = memo(function FileDiff({ file, layout, whitespace, open,
       ) : (
         <>
           {!whitespace && onlyWhitespace(model.lines) ? <p className="dv-none">Only whitespace changed in this file.</p> : null}
-          <DiffTable file={file} model={model} layout={layout} threads={threads} drafts={drafts} composer={composer} />
+          <DiffTable file={file} model={model} layout={layout} threads={threads} drafts={drafts} composer={composer} steps={steps} step={step} />
         </>
       )}
       {!open && !viewed && file.patch && patchLines(file) > LARGE_FILE_LINES ? (
@@ -202,7 +230,9 @@ function threadSide(thread: FeedbackThread): DiffSide {
   return thread.diffSide ?? 'RIGHT'
 }
 
-type Notes = { threads: FeedbackThread[]; drafts: DraftComment[]; composing: boolean }
+type Notes = { steps: PlacedStep[]; threads: FeedbackThread[]; drafts: DraftComment[]; composing: boolean }
+
+const NO_NOTES: Notes = { steps: [], threads: [], drafts: [], composing: false }
 
 function DiffTable({
   file,
@@ -211,6 +241,8 @@ function DiffTable({
   threads,
   drafts,
   composer,
+  steps,
+  step,
 }: {
   file: DiffFile
   model: Model
@@ -218,20 +250,29 @@ function DiffTable({
   threads: FeedbackThread[]
   drafts: DraftComment[]
   composer: Composer | null
+  steps: PlacedStep[]
+  step: string | null
 }) {
   const { lines, rows, tokens, spans } = model
   const hidden = useHiddenLines(file, lines)
+  const reading = steps.find((item) => item.id === step) ?? null
   const notesAt = (index: number, side: DiffSide): Notes => {
     const line = lines[index]
     const number = line ? sideLine(line, side) : null
-    if (number === null) return { threads: [], drafts: [], composing: false }
+    if (number === null) return NO_NOTES
     return {
+      steps: steps.length ? steps.filter((item) => item.side === side && item.line === number) : steps,
       threads: threads.filter((thread) => threadSide(thread) === side && thread.line === number),
       drafts: drafts.filter((draft) => draft.side === side && draft.line === number && draft.id !== composer?.draftId),
       composing: composer !== null && !composer.dragging && composer.side === side && composer.to === index,
     }
   }
   const picked = (index: number, side: DiffSide) => composer !== null && composer.side === side && index >= composer.from && index <= composer.to
+  const toured = (index: number, side: DiffSide) => {
+    const number = reading?.side === side && lines[index] ? sideLine(lines[index], side) : null
+    return number !== null && reading !== null && number >= (reading.startLine ?? reading.line) && number <= reading.line
+  }
+  const stack = (notes: Notes) => <NoteStack file={file} lines={lines} notes={notes} composer={composer} step={step} />
   const cell = (index: number, side: DiffSide) => (
     <CodeCells
       key={side}
@@ -242,6 +283,7 @@ function DiffTable({
       tokens={tokens[index] ?? []}
       span={spans.get(index) ?? null}
       picked={picked(index, side)}
+      toured={toured(index, side)}
     />
   )
 
@@ -268,8 +310,8 @@ function DiffTable({
                 </tr>
                 {hasNotes(left) || hasNotes(right) ? (
                   <tr className="dv-notes">
-                    <td colSpan={2}>{left && hasNotes(left) ? <NoteStack file={file} lines={lines} notes={left} composer={composer} /> : null}</td>
-                    <td colSpan={2}>{right && hasNotes(right) ? <NoteStack file={file} lines={lines} notes={right} composer={composer} /> : null}</td>
+                    <td colSpan={2}>{left && hasNotes(left) ? stack(left) : null}</td>
+                    <td colSpan={2}>{right && hasNotes(right) ? stack(right) : null}</td>
                   </tr>
                 ) : null}
               </Fragment>
@@ -295,7 +337,12 @@ function DiffTable({
           const here = notesAt(index, side)
           const across = line.kind === 'ctx' ? notesAt(index, 'LEFT') : null
           const notes: Notes = across
-            ? { threads: [...across.threads, ...here.threads], drafts: [...across.drafts, ...here.drafts], composing: here.composing || across.composing }
+            ? {
+                steps: [...across.steps, ...here.steps],
+                threads: [...across.threads, ...here.threads],
+                drafts: [...across.drafts, ...here.drafts],
+                composing: here.composing || across.composing,
+              }
             : here
           return (
             <Fragment key={index}>
@@ -311,14 +358,13 @@ function DiffTable({
                   tokens={tokens[index] ?? []}
                   span={spans.get(index) ?? null}
                   picked={picked(index, side)}
+                  toured={toured(index, side)}
                   unified
                 />
               </tr>
               {hasNotes(notes) ? (
                 <tr className="dv-notes">
-                  <td colSpan={3}>
-                    <NoteStack file={file} lines={lines} notes={notes} composer={composer} />
-                  </td>
+                  <td colSpan={3}>{stack(notes)}</td>
                 </tr>
               ) : null}
             </Fragment>
@@ -331,7 +377,7 @@ function DiffTable({
 }
 
 function hasNotes(notes: Notes | null): boolean {
-  return notes !== null && (notes.threads.length > 0 || notes.drafts.length > 0 || notes.composing)
+  return notes !== null && (notes.steps.length > 0 || notes.threads.length > 0 || notes.drafts.length > 0 || notes.composing)
 }
 
 /** Lines shown at a time when unchanged lines are opened up. */
@@ -584,6 +630,7 @@ function CodeCells({
   tokens,
   span,
   picked,
+  toured,
   unified = false,
 }: {
   file: DiffFile
@@ -593,6 +640,8 @@ function CodeCells({
   tokens: Token[]
   span: [number, number] | null
   picked: boolean
+  /** On the lines of the tour step being read. */
+  toured: boolean
   /** One column of code, whose old numbers have a column of their own before this one. */
   unified?: boolean
 }) {
@@ -606,7 +655,7 @@ function CodeCells({
   const where = anchorLabel({ path: file.path, side, line: number ?? 0, startLine: null })
   return (
     <>
-      <td className={`dv-gut dv-${line.kind}${picked ? ' picked' : ''}`} onPointerEnter={over}>
+      <td className={`dv-gut dv-${line.kind}${picked ? ' picked' : ''}${toured ? ' toured' : ''}`} onPointerEnter={over}>
         <button
           type="button"
           className="dv-plus"
@@ -698,10 +747,32 @@ function CodeText({ tokens, span, fallback }: { tokens: Token[]; span: [number, 
   return <>{parts}</>
 }
 
-function NoteStack({ file, lines, notes, composer }: { file: DiffFile; lines: DiffLine[]; notes: Notes; composer: Composer | null }) {
+function NoteStack({
+  file,
+  lines,
+  notes,
+  composer,
+  step,
+}: {
+  file: DiffFile
+  lines: DiffLine[]
+  notes: Notes
+  composer: Composer | null
+  step: string | null
+}) {
   const actions = useActions()
   return (
     <div className="dv-note-stack">
+      {notes.steps.map((item) => (
+        <StepCard
+          key={item.id}
+          step={item}
+          total={actions.tourLength}
+          current={item.id === step}
+          onStep={actions.onStep}
+          onComment={() => actions.onStepComment(file.path, lines, item)}
+        />
+      ))}
       {notes.threads.map((thread) => (
         <ThreadCard
           key={thread.id}

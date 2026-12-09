@@ -5,6 +5,7 @@ import { botsSeen, withBotReviews } from '../shared/bots.ts'
 import { ciLevel } from '../shared/ci.ts'
 import { parsePatch, type PullDiff } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
+import type { CodeTour } from '../shared/tour.ts'
 import type { MergeEntry, MergeStep, QueueSnapshot } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
 import type { SyncStatus } from '../shared/sync.ts'
@@ -333,7 +334,18 @@ function minePulls(): PullRequest[] {
         awaitingThreadUrl: `https://github.com/${ORG}/web/pull/806#discussion_r1`,
         unresolvedThreadUrl: `https://github.com/${ORG}/web/pull/806#discussion_r1`,
         unreadThreadUrl: `https://github.com/${ORG}/web/pull/806#discussion_r2`,
+        tour: { agentId: 'agent-tour-806', writtenAt: ago(0.1) },
         agentSessions: [
+          session(
+            {
+              agentId: 'agent-tour-806',
+              kind: 'tour',
+              status: 'finished',
+              url: 'https://t3.example/threads/agent-tour-806',
+              result: 'Read the diff and the checkout module around it.',
+            },
+            0.2,
+          ),
           session({ agentId: 'agent-ci-806', kind: 'ci', status: 'running', branch: 'ada/saved-cards', url: 'https://t3.example/threads/agent-ci-806' }, 0.4),
         ],
       },
@@ -987,12 +999,67 @@ export function feedback(pr: PullRequest): FeedbackPayload {
   }
 }
 
-/** The files a pull request changed. The one with threads gets a diff its threads sit on; the rest get a small one of their own. */
-export function diff(pr: PullRequest): PullDiff {
-  const headSha = pr.id
+/** A made-up head commit, the same each time for a pull request. */
+function headShaOf(id: string): string {
+  return id
     .replace(/[^0-9a-f]/g, '')
     .padEnd(40, '0')
     .slice(0, 40)
+}
+
+/** The tour an agent wrote of the saved-cards pull request, whose diff is below. Only that one has a tour. */
+export function tour(pr: PullRequest): CodeTour | null {
+  if (pr.key !== THREADS_KEY) return null
+  return {
+    headSha: headShaOf(pr.id),
+    summary:
+      'Lets a customer save up to five cards and keeps only the last four digits of each. The limit lives in `saveCard`; the list shows expired cards rather than hiding them. Worth a look: a saved card row can be clicked but not reached by keyboard.',
+    files: [
+      { path: 'src/checkout/saved-cards.ts', what: 'Where a card is saved: the five-card limit and what is stored.', skim: false },
+      { path: 'src/checkout/saved-cards.test.ts', what: 'Pins the limit.', skim: false },
+      { path: 'src/checkout/SavedCards.tsx', what: 'The list a customer picks a saved card from.', skim: false },
+      { path: 'public/cards/amex.svg', what: 'A new card brand icon.', skim: true },
+    ],
+    steps: [
+      {
+        path: 'src/checkout/saved-cards.ts',
+        side: 'RIGHT',
+        startLine: 40,
+        line: 42,
+        title: 'A customer keeps at most five cards',
+        body: 'The limit is checked after the duplicate check, so saving a card the customer already has still works at five.',
+      },
+      {
+        path: 'src/checkout/saved-cards.ts',
+        side: 'RIGHT',
+        startLine: null,
+        line: 44,
+        title: 'Only the last four digits are kept',
+        body: '`card.last4` comes from the vault, so the full number never reaches this module.',
+      },
+      {
+        path: 'src/checkout/saved-cards.test.ts',
+        side: 'RIGHT',
+        startLine: 3,
+        line: 6,
+        title: 'The test pins the limit',
+        body: 'Only the sixth card is covered. Saving a card again at the limit is not.',
+      },
+      {
+        path: 'src/checkout/SavedCards.tsx',
+        side: 'RIGHT',
+        startLine: null,
+        line: 88,
+        title: 'A row picks the card',
+        body: 'The click is on an `li` with no key handler, so a keyboard cannot pick a card.',
+      },
+    ],
+  }
+}
+
+/** The files a pull request changed. The one with threads gets a diff its threads sit on; the rest get a small one of their own. */
+export function diff(pr: PullRequest): PullDiff {
+  const headSha = headShaOf(pr.id)
   if (pr.key !== THREADS_KEY) {
     const slug = pr.title
       .toLowerCase()

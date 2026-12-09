@@ -35,13 +35,13 @@ describe('database steps', () => {
     openDatabase(file)
     const db = new DatabaseSync(file)
     const after = version(db)
-    // The shape a database had before the merge queue's log lines were indexed by entry.
-    db.exec(`DROP INDEX merge_logs_entry; PRAGMA user_version = ${after - 1}`)
+    // The shape a database had before code tours were kept.
+    db.exec(`DROP TABLE code_tours; PRAGMA user_version = ${after - 1}`)
     db.close()
     openDatabase(file)
     const reopened = new DatabaseSync(file)
     expect(version(reopened)).toBe(after)
-    expect(reopened.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'merge_logs'`).all()).toEqual([{ name: 'merge_logs_entry' }])
+    expect(columns(reopened, 'code_tours')).toEqual(['pr_key', 'agent_id', 'tour', 'started_at', 'written_at'])
   })
 
   it('brings a database from before the steps were counted up to date', () => {

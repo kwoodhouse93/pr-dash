@@ -41,6 +41,13 @@ export const diffRoutes: Routes = (app, db) => {
     return c.json({ text: await fetchFileText(loadGithubToken(), pr.repo, path, ref) })
   })
 
+  app.get('/api/tour', (c) => {
+    const pr = pullRef(c.req.query('key'))
+    const tour = db.tour(pr.key)
+    if (!tour) throw new Refused('This pull request has no tour.', 404)
+    return c.json({ tour })
+  })
+
   app.get('/api/stack/below', async (c) => {
     const ref = pullRef(c.req.query('key'))
     const { pull: pr } = await readAnyPull(db, ref.repo, ref.number)

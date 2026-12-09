@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_ROUTING, isAgentProvider } from '../shared/agents.ts'
+import { type CodeTour, readTour, withoutTour } from '../shared/tour.ts'
 import type { FeedbackCounts, LocalResolutions } from '../shared/feedback.ts'
 import { pullKeyRepo, repoKeyLike } from '../shared/repos.ts'
 import { ciLevel, selectChecks } from '../shared/ci.ts'
@@ -23,6 +24,7 @@ import type {
   RepoMark,
   Snapshot,
   ListName,
+  TourMeta,
 } from '../shared/types.ts'
 import type { PathReview } from '../shared/rules.ts'
 import { pullGone, Refused } from './errors.ts'
@@ -78,7 +80,9 @@ export type DashboardDb = {
   localResolutions(): LocalResolutions
   /** A null time takes the resolution back. */
   setLocalResolution(prKey: string, itemId: string, at: string | null): void
+  /** Saves the session, and the tour in its answer when it wrote one. */
   saveAgentSession(prKey: string, session: AgentSession): void
+  tour(prKey: string): CodeTour | null
   agentSessions(): { prKey: string; session: AgentSession }[]
   agentRouting(): AgentRouting
   setDefaultProvider(provider: AgentProviderId): void
@@ -181,6 +185,18 @@ export function openDatabase(file = databasePath()): DashboardDb {
        updated_at = excluded.updated_at`,
   )
 
+  // A newer session's tour replaces an older one's, and never the other way round.
+  const writeTour = db.prepare(
+    `INSERT INTO code_tours (pr_key, agent_id, tour, started_at, written_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(pr_key) DO UPDATE SET agent_id = excluded.agent_id, tour = excluded.tour, started_at = excluded.started_at, written_at = excluded.written_at
+     WHERE excluded.started_at >= code_tours.started_at`,
+  )
+
+  function tourMetas(): Map<string, TourMeta> {
+    const rows = db.prepare('SELECT pr_key, agent_id, written_at FROM code_tours').all() as { pr_key: string; agent_id: string; written_at: string }[]
+    return new Map(rows.map((row) => [row.pr_key, { agentId: row.agent_id, writtenAt: row.written_at }]))
+  }
+
   function initiatives(): Initiative[] {
     return (readInitiatives.all() as { id: string; name: string; created_at: string; updated_at: string }[]).map((row) => ({
       id: row.id,
@@ -276,11 +292,12 @@ export function openDatabase(file = databasePath()): DashboardDb {
     }
   }
 
+  /** Each pull request's sessions as the browser sees them. A tour is left out of its answer: the review page reads it when shown. */
   function sessionsByPull(): Map<string, AgentSession[]> {
     const map = new Map<string, AgentSession[]>()
     for (const { prKey, session } of agentSessions()) {
       const list = map.get(prKey) ?? []
-      list.push(session)
+      list.push(session.kind === 'tour' ? { ...session, result: withoutTour(session.result) } : session)
       map.set(prKey, list)
     }
     return map
@@ -302,6 +319,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
     sessions: Map<string, AgentSession[]>,
     links: Map<string, string[]>,
     approvals: Record<string, string[]>,
+    tours: Map<string, TourMeta>,
   ): PullRequest[] {
     return list.map((pr) => {
       const merged = mergeLinkedIssues(pr, links.get(pr.key) ?? [])
@@ -312,6 +330,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
         ci: Array.isArray(checks) ? ciLevel(checks) : pr.ci,
         initiativeIds: tags.get(pr.key) ?? [],
         agentSessions: sessions.get(pr.key) ?? [],
+        tour: tours.get(pr.key) ?? null,
       }
       return Array.isArray(checks) ? withApprovalChecks(decorated, approvals[pr.repo] ?? []) : decorated
     })
@@ -382,14 +401,15 @@ export function openDatabase(file = databasePath()): DashboardDb {
     const sessions = sessionsByPull()
     const links = linearLinks()
     const approvals = approvalChecks()
+    const tours = tourMetas()
     const bots = botSettings()
     const held = queue.heldKeys()
     const visible = (list: PullRequest[]) => (held.size === 0 ? list : list.filter((pr) => !held.has(pr.key)))
     const [pullRequests = [], reviewPullRequests = []] = row
       ? withBotReviews(
           [
-            visible(decorate(parseList(row.pull_requests), tags, sessions, links, approvals)),
-            visible(decorate(parseList(row.review_pull_requests), tags, sessions, links, approvals)),
+            visible(decorate(parseList(row.pull_requests), tags, sessions, links, approvals, tours)),
+            visible(decorate(parseList(row.review_pull_requests), tags, sessions, links, approvals, tours)),
           ],
           bots,
         )
@@ -463,7 +483,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
 
   function stripStored(list: PullRequest[]): PullRequest[] {
     return list.map((item) => {
-      const { agentSessions: _sessions, botReviews: _bots, ...pr } = withoutApprovalChecks(item)
+      const { agentSessions: _sessions, botReviews: _bots, tour: _tour, ...pr } = withoutApprovalChecks(item)
       return { ...pr, initiativeIds: [] }
     })
   }
@@ -584,6 +604,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
         queue.forgetRepo(repo)
         db.prepare('DELETE FROM repo_rules WHERE repo = ?').run(repo)
         db.prepare(`DELETE FROM agent_sessions WHERE pr_key LIKE ? ESCAPE '\\'`).run(like)
+        db.prepare(`DELETE FROM code_tours WHERE pr_key LIKE ? ESCAPE '\\'`).run(like)
         db.prepare(`DELETE FROM initiative_pull_requests WHERE pr_key LIKE ? ESCAPE '\\'`).run(like)
         db.prepare(`DELETE FROM linear_links WHERE pr_key LIKE ? ESCAPE '\\'`).run(like)
         db.prepare(`DELETE FROM local_resolutions WHERE pr_key LIKE ? ESCAPE '\\'`).run(like)
@@ -719,6 +740,12 @@ export function openDatabase(file = databasePath()): DashboardDb {
         session.createdAt,
         session.updatedAt,
       )
+      const tour = session.kind === 'tour' && session.status === 'finished' ? readTour(session.result) : null
+      if (tour) writeTour.run(prKey, session.agentId, JSON.stringify(tour), session.createdAt, session.updatedAt)
+    },
+    tour(prKey) {
+      const row = db.prepare('SELECT tour FROM code_tours WHERE pr_key = ?').get(prKey) as { tour: string } | undefined
+      return row ? (JSON.parse(row.tour) as CodeTour) : null
     },
     agentRouting,
     setDefaultProvider(provider) {

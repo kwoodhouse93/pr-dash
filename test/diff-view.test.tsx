@@ -3,6 +3,7 @@ import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FeedbackPayload } from '../src/shared/feedback.ts'
+import type { CodeTour } from '../src/shared/tour.ts'
 import { api } from '../src/web/api.ts'
 import { firstToReview, shortTitle } from '../src/web/diff/stack-strip.tsx'
 import { DiffView } from '../src/web/diff/view.tsx'
@@ -12,7 +13,7 @@ import { pullRequest } from './support/pull.ts'
 import { editorField, typeInto } from './support/editor.ts'
 
 vi.mock('../src/web/api.ts', () => ({
-  api: { pullDiff: vi.fn(), pullFeedback: vi.fn(), submitReview: vi.fn(), fileText: vi.fn() },
+  api: { pullDiff: vi.fn(), pullFeedback: vi.fn(), submitReview: vi.fn(), fileText: vi.fn(), tour: vi.fn() },
 }))
 
 declare global {
@@ -331,7 +332,7 @@ describe('review page', () => {
       expect(show?.textContent).toBe('src/cart.ts:2')
       await click(show)
       await act(async () => {
-        await new Promise((done) => requestAnimationFrame(done))
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
       })
       expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
       expect(document.querySelector('.dv-tree-file.active')?.textContent).toContain('cart.ts')
@@ -610,5 +611,58 @@ describe('review page', () => {
     await click(document.querySelector('.dv-review-toggle'))
     expect(document.querySelector('input[value="APPROVE"]')).toBeNull()
     expect(button('Submit')?.disabled).toBe(true)
+  })
+
+  it('walks the tour an agent wrote: files in its order, a card on each step, and a comment from one', async () => {
+    localStorage.setItem('pr-dash:diff-prefs', JSON.stringify({ layout: 'unified', tree: true }))
+    const tour = {
+      headSha: SHA,
+      summary: 'Swaps old for new.',
+      files: [
+        { path: 'logo.png', what: 'The new logo.', skim: true },
+        { path: 'src/cart.ts', what: 'Where the cart reads its value.', skim: false },
+      ],
+      steps: [{ path: 'src/cart.ts', side: 'RIGHT', startLine: null, line: 2, title: 'The new value', body: 'Read from the **server**.' }],
+    }
+    const session = {
+      provider: 't3' as const,
+      agentId: 'tour-7',
+      runId: 'run',
+      kind: 'tour' as const,
+      prompt: null,
+      status: 'finished' as const,
+      result: 'Done.',
+      branch: null,
+      environmentId: null,
+      url: null,
+      unreachableSince: null,
+      createdAt: '2026-12-09T10:00:00Z',
+      updatedAt: '2026-12-09T10:05:00Z',
+    }
+    vi.mocked(api.tour).mockResolvedValue({ tour: tour as CodeTour })
+    const meta = { agentId: 'tour-7', writtenAt: '2026-12-09T10:05:00Z' }
+    await render('ada', { pr: pullRequest(7, { author: 'grace', agentSessions: [session], tour: meta }) })
+    expect(api.tour).toHaveBeenCalledWith(pullRequest(7).key)
+
+    // Not yet reviewed, so it opens on the tour.
+    expect((document.querySelector('#dv-panel-tour') as HTMLElement).hidden).toBe(false)
+    expect(document.querySelector('#dv-panel-tour')?.textContent).toContain('Swaps old for new.')
+    expect([...document.querySelectorAll('.dv-tour-files .dv-tree-label')].map((item) => item.textContent)).toEqual(['src/cart.ts', 'logo.png'])
+    expect([...document.querySelectorAll('.dv-file')].map((item) => item.getAttribute('data-path'))).toEqual(['src/cart.ts', 'logo.png'])
+    expect(document.querySelector('[data-path="src/cart.ts"] .dv-file-what')?.textContent).toBe('Where the cart reads its value.')
+
+    const card = document.querySelector('.dv-main [data-step="step-1"]') as HTMLElement
+    card.scrollIntoView = vi.fn()
+    expect(card.querySelector('.md strong')?.textContent).toBe('server')
+    await key(window, 'n')
+    await act(async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    })
+    expect(card.classList.contains('current')).toBe(true)
+    expect(card.scrollIntoView).toHaveBeenCalled()
+    expect(document.querySelectorAll('.dv-gut.toured')).toHaveLength(1)
+
+    await click(button('Comment on this'))
+    expect(document.querySelector('.dv-composer')?.textContent).toContain('Comment on line 2')
   })
 })

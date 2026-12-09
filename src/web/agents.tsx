@@ -13,7 +13,8 @@ import { dismiss } from './sounds.ts'
 
 export type AgentItem = { pr: PullRequest; session: AgentSession }
 
-function statusDetail(session: AgentSession): string {
+/** What the session is doing, as a sentence. */
+export function statusDetail(session: AgentSession): string {
   const name = providerLabel(session.provider)
   switch (session.status) {
     case 'creating':
@@ -290,7 +291,6 @@ function Section({
 }) {
   const { session } = item
   const bodyId = useId()
-  const links = useSessionLinks(session)
   const name = providerLabel(session.provider)
   return (
     <section className="agent-section" data-open={open || undefined}>
@@ -323,17 +323,7 @@ function Section({
           ) : null}
           {session.result ? <Markdown className="agent-reply" text={session.result} /> : null}
           <div className="agent-links">
-            {links.appUrl ? (
-              // A web address that hands off to the app opens in a tab. An app link goes straight to the app.
-              <a className="external" href={links.appUrl} {...(/^https?:/.test(links.appUrl) ? { target: '_blank', rel: 'noreferrer' } : {})}>
-                Open in {name}
-              </a>
-            ) : null}
-            {links.webUrl ? (
-              <a className="external" href={links.webUrl} target="_blank" rel="noreferrer">
-                {links.appUrl ? 'Open here' : `Open in ${name}`}
-              </a>
-            ) : null}
+            <SessionLinks session={session} />
             {session.result ? (
               <button type="button" onClick={() => void copyReply(session.result ?? '')}>
                 Copy reply
@@ -343,5 +333,26 @@ function Section({
         </div>
       </Fold>
     </section>
+  )
+}
+
+/** Where the session opens: its provider's app, and a page here or on the web. */
+export function SessionLinks({ session }: { session: AgentSession }) {
+  const links = useSessionLinks(session)
+  const name = providerLabel(session.provider)
+  return (
+    <>
+      {links.appUrl ? (
+        // A web address that hands off to the app opens in a tab. An app link goes straight to the app.
+        <a className="external" href={links.appUrl} {...(/^https?:/.test(links.appUrl) ? { target: '_blank', rel: 'noreferrer' } : {})}>
+          Open in {name}
+        </a>
+      ) : null}
+      {links.webUrl ? (
+        <a className="external" href={links.webUrl} target="_blank" rel="noreferrer">
+          {links.appUrl ? 'Open here' : `Open in ${name}`}
+        </a>
+      ) : null}
+    </>
   )
 }

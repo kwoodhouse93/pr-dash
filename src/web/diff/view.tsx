@@ -5,6 +5,8 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { createPortal } from 'react-dom'
 import {
   anchorLabel,
+  anchorRows,
+  type DiffAnchor,
   type DiffFile,
   type DiffLine,
   type DraftComment,
@@ -14,12 +16,12 @@ import {
   type PullDiff,
   type ReviewEvent,
   reviewProblem,
-  sideLine,
   spanAnchor,
   treeOrder,
   type StackNeighbour,
 } from '../../shared/diff.ts'
 import type { FeedbackPayload, FeedbackThread } from '../../shared/feedback.ts'
+import { fitTour, type PlacedStep, tourState } from '../../shared/tour.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { displayBody, FeedbackList, feedbackTarget, type ThreadLocator, useFeedbackCounts, useViewer } from '../feedback.tsx'
@@ -38,6 +40,7 @@ import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, useDiffPrefs, useDra
 import { reviewMark, StackStrip } from './stack-strip.tsx'
 import { About } from './about.tsx'
 import { FileTree } from './tree.tsx'
+import { TourFiles, TourPanel, useStoredTour } from './tour.tsx'
 import { MarkdownEditor } from '../editor/markdown-editor.tsx'
 import { isTyping, typedText } from '../typing.ts'
 
@@ -46,15 +49,17 @@ const OPEN_TOTAL_LINES = 6000
 
 const TALK_OUT_MS = 140
 
-type PanelTab = 'about' | 'comments'
+type PanelTab = 'about' | 'tour' | 'comments'
 
 const PANEL_TABS: { tab: PanelTab; label: string; key: string }[] = [
   { tab: 'about', label: 'About', key: 'I' },
+  { tab: 'tour', label: 'Tour', key: 'T' },
   { tab: 'comments', label: 'Comments', key: 'C' },
 ]
 
 const EMPTY_THREADS: FeedbackThread[] = []
 const EMPTY_COMMENTS: DraftComment[] = []
+const NO_STEPS: PlacedStep[] = []
 const NO_MATCHES: FindResult = { matches: [], capped: false }
 
 /** How long find waits after a key before searching again. */
@@ -114,9 +119,11 @@ export function DiffView({
     toastUnsent(line.map((item) => ({ number: item.number, count: pendingCount(item.key) })).filter((item) => item.count > 0))
     shut()
   }, [stack, pr, shut])
-  // A pull request still waiting on your first review opens on what it is for.
+  const tourNow = useMemo(() => tourState(pr.agentSessions ?? [], pr.tour ?? null), [pr.agentSessions, pr.tour])
+  const storedTour = useStoredTour(pr)
+  // A pull request still waiting on your first review opens on what it is for: its tour when it has one.
   const [firstLook] = useState(() => reviewMark(pr, viewer) === 'unreviewed')
-  const [tab, setTab] = useState<PanelTab>(firstLook ? 'about' : 'comments')
+  const [tab, setTab] = useState<PanelTab>(firstLook ? (tourNow.kind === 'ready' ? 'tour' : 'about') : 'comments')
   useEffect(() => {
     if (firstLook) setPrefs({ talk: true })
   }, [firstLook, setPrefs])
@@ -145,11 +152,8 @@ export function DiffView({
       const patch = current && diff?.files.find((file) => file.path === current.path)?.patch
       if (!current || !patch) return current
       const parsed = parsePatch(patch)
-      const lines = whitespace ? parsed : ignoreWhitespace(parsed)
-      const find = (number: number) => lines.findIndex((line) => sideLine(line, current.side) === number)
-      const to = find(current.anchor.line)
-      const from = current.anchor.startLine === null ? to : find(current.anchor.startLine)
-      return to < 0 || from < 0 ? null : { ...current, origin: from, from, to }
+      const rows = anchorRows(whitespace ? parsed : ignoreWhitespace(parsed), { ...current.anchor, side: current.side })
+      return rows ? { ...current, origin: rows.from, ...rows } : null
     })
   }, [prefs.whitespace, setPrefs, diff])
   const treePanel = useRef<HTMLDivElement>(null)
@@ -157,10 +161,32 @@ export function DiffView({
   const targets = useMemo(() => [feedbackTarget(pr)], [pr])
   const main = useRef<HTMLDivElement>(null)
   const sections = useRef(new Map<string, HTMLElement>())
+  // One callback for each file, so a file is not redrawn just because the page was.
+  const sectionRefs = useRef(new Map<string, (node: HTMLElement | null) => void>())
+  const sectionRef = (path: string) => {
+    let ref = sectionRefs.current.get(path)
+    if (!ref) {
+      ref = (node) => {
+        if (node) sections.current.set(path, node)
+        else sections.current.delete(path)
+      }
+      sectionRefs.current.set(path, ref)
+    }
+    return ref
+  }
   const texts = useRef(new Map<string, Promise<string[]>>())
 
   const tree = useMemo(() => (diff ? fileTree(diff.files) : []), [diff])
-  const files = useMemo(() => treeOrder(tree), [tree])
+  const tour = useMemo(() => (storedTour && diff ? fitTour(storedTour, diff) : null), [storedTour, diff])
+  const files = useMemo(() => (tour ? tour.order.map((stop) => stop.file) : treeOrder(tree)), [tree, tour])
+  const whatByPath = useMemo(() => new Map(tour?.order.map((stop) => [stop.file.path, stop.what]) ?? []), [tour])
+  const stepsByPath = useMemo(() => {
+    const map = new Map<string, PlacedStep[]>()
+    for (const step of tour?.steps ?? []) map.set(step.path, [...(map.get(step.path) ?? []), step])
+    return map
+  }, [tour])
+  const [stepId, setStepId] = useState<string | null>(null)
+  const reading = tour?.steps.find((step) => step.id === stepId) ?? null
   // Drafts belong to the commit they were written on. Once the branch moves, their lines may mean something else.
   const stale = diff !== null && drafts.comments.length > 0 && drafts.headSha !== diff.headSha
   const placed = stale ? EMPTY_COMMENTS : drafts.comments
@@ -237,21 +263,47 @@ export function DiffView({
     })
   }, [])
 
-  const showThread = useCallback(
-    (thread: FeedbackThread) => {
-      const path = thread.path
-      if (!path) return
+  /** Opens a file and brings the card matching `selector` in it to the middle, or the file's top when the card is not drawn. */
+  const showCard = useCallback(
+    (path: string, selector: string, flash: boolean) => {
       setOpen((current) => (current.has(path) ? current : new Set([...current, path])))
       setActive(path)
-      requestAnimationFrame(() => {
-        const card = main.current?.querySelector(`[data-thread="${CSS.escape(thread.id)}"]`)
-        if (!card) return jump(path)
-        card.scrollIntoView({ block: 'center', behavior: 'smooth' })
-        card.animate?.([{ boxShadow: '0 0 0 2px var(--accent)' }, { boxShadow: '0 0 0 2px transparent' }], { duration: 1400, easing: 'ease-in' })
-      })
+      // Twice, so a file that was folded has been drawn first.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const card = main.current?.querySelector(selector)
+          if (!card) return jump(path)
+          card.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          if (flash) card.animate?.([{ boxShadow: '0 0 0 2px var(--accent)' }, { boxShadow: '0 0 0 2px transparent' }], { duration: 1400, easing: 'ease-in' })
+        }),
+      )
     },
     [jump],
   )
+  const showThread = useCallback(
+    (thread: FeedbackThread) => {
+      if (thread.path) showCard(thread.path, `[data-thread="${CSS.escape(thread.id)}"]`, true)
+    },
+    [showCard],
+  )
+  const showStep = useCallback(
+    (step: PlacedStep) => {
+      setStepId(step.id)
+      showCard(step.path, `[data-step="${CSS.escape(step.id)}"]`, false)
+    },
+    [showCard],
+  )
+  /** Goes `by` steps from this one, or to the first or last step when none is being read. */
+  const moveStep = useCallback(
+    (from: string | null, by: -1 | 0 | 1) => {
+      const steps = tour?.steps ?? []
+      const at = steps.findIndex((step) => step.id === from)
+      const next = at < 0 ? steps.at(by < 0 ? -1 : 0) : steps[Math.min(steps.length - 1, Math.max(0, at + by))]
+      if (next) showStep(next)
+    },
+    [tour, showStep],
+  )
+
   // Threads that sit on a line of a file shown here, which the comments panel can take you to.
   const locate = useCallback<ThreadLocator>(
     (thread) =>
@@ -485,9 +537,14 @@ export function DiffView({
         onOpen(step.key)
         return
       }
-      if (event.key === 'c' || event.key === 'i') {
+      if (event.key === 'c' || event.key === 'i' || event.key === 't') {
         event.preventDefault()
-        showPanel(event.key === 'c' ? 'comments' : 'about')
+        showPanel(event.key === 'c' ? 'comments' : event.key === 't' ? 'tour' : 'about')
+        return
+      }
+      if ((event.key === 'n' || event.key === 'p') && tour?.steps.length) {
+        event.preventDefault()
+        moveStep(stepId, event.key === 'n' ? 1 : -1)
         return
       }
       if (event.key === 'f') {
@@ -547,6 +604,9 @@ export function DiffView({
     openFind,
     closeFind,
     stepFind,
+    tour,
+    stepId,
+    moveStep,
   ])
 
   async function applyFeedback(payload: FeedbackPayload) {
@@ -566,6 +626,23 @@ export function DiffView({
     }
   }, [dragging])
 
+  /** Opens the comment box on these lines, to write a new comment or change the pending one given. */
+  function composeAt(path: string, lines: DiffLine[], anchor: DiffAnchor, draft: DraftComment | null) {
+    const rows = anchorRows(lines, anchor)
+    if (!rows) return
+    const { side, line, startLine } = anchor
+    setComposer({
+      path,
+      side,
+      origin: rows.from,
+      ...rows,
+      anchor: { path, side, line, startLine },
+      draftId: draft?.id ?? null,
+      initial: draft?.body ?? '',
+      dragging: false,
+    })
+  }
+
   const actions: DiffActions = {
     prKey: pr.key,
     prUrl: pr.url,
@@ -583,12 +660,10 @@ export function DiffView({
       if (!anchor || (anchor.startLine === null && index !== composer.origin)) return
       setComposer({ ...composer, from: Math.min(composer.origin, index), to: Math.max(composer.origin, index), anchor })
     },
-    onEdit: (path, lines: DiffLine[], draft) => {
-      const at = lines.findIndex((line) => sideLine(line, draft.side) === draft.line)
-      const start = draft.startLine === null ? at : lines.findIndex((line) => sideLine(line, draft.side) === draft.startLine)
-      const from = start < 0 ? at : start
-      setComposer({ path, side: draft.side, origin: from, from, to: at, anchor: draft, draftId: draft.id, initial: draft.body, dragging: false })
-    },
+    onEdit: (path, lines, draft) => composeAt(path, lines, draft, draft),
+    tourLength: tour?.steps.length ?? 0,
+    onStep: moveStep,
+    onStepComment: (path, lines, step) => composeAt(path, lines, step, null),
     onDelete: (id) => saveDrafts({ ...drafts, comments: drafts.comments.filter((item) => item.id !== id) }),
     onCancel: () => setComposer(null),
     onSave: (text) => {
@@ -726,6 +801,16 @@ export function DiffView({
           </button>
           <button
             type="button"
+            className="dv-icon-btn"
+            aria-pressed={prefs.talk && !talkLeaving && tab === 'tour'}
+            aria-label={prefs.talk && tab === 'tour' ? 'Hide the tour' : 'Show the tour'}
+            title={`${prefs.talk && tab === 'tour' ? 'Hide' : 'Show'} the tour (T)`}
+            onClick={() => showPanel('tour')}
+          >
+            <Icon name="spark" />
+          </button>
+          <button
+            type="button"
             className="dv-icon-btn dv-comments-toggle"
             aria-pressed={prefs.talk && !talkLeaving && tab === 'comments'}
             aria-label={prefs.talk && tab === 'comments' ? 'Hide comments' : 'Show comments'}
@@ -784,7 +869,11 @@ export function DiffView({
       <div className="dv-body">
         {prefs.tree && diff ? (
           <div className="dv-side" ref={treePanel} style={{ width: prefs.treeWidth }}>
-            <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} />
+            {tour ? (
+              <TourFiles order={tour.order} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} />
+            ) : (
+              <FileTree nodes={tree} active={active} viewed={(file) => isViewed(viewedFiles, file)} talk={talk} onPick={jump} />
+            )}
             <Resizer
               label="Resize the file tree"
               panel={treePanel}
@@ -841,10 +930,10 @@ export function DiffView({
                 threads={threadsByPath.get(file.path) ?? EMPTY_THREADS}
                 drafts={draftsByPath.get(file.path) ?? EMPTY_COMMENTS}
                 composer={composer?.path === file.path ? composer : null}
-                sectionRef={(node) => {
-                  if (node) sections.current.set(file.path, node)
-                  else sections.current.delete(file.path)
-                }}
+                what={whatByPath.get(file.path) ?? null}
+                steps={stepsByPath.get(file.path) ?? NO_STEPS}
+                step={reading?.path === file.path ? reading.id : null}
+                sectionRef={sectionRef(file.path)}
               />
             ))}
           </DiffActionsContext.Provider>
@@ -885,6 +974,9 @@ export function DiffView({
             {/* Both stay mounted, so a half-written reply survives a look at the description. */}
             <div className="dv-tab-panel" role="tabpanel" id="dv-panel-about" aria-labelledby="dv-tab-about" hidden={tab !== 'about'}>
               <About pr={pr} description={diff?.description ?? null} />
+            </div>
+            <div className="dv-tab-panel" role="tabpanel" id="dv-panel-tour" aria-labelledby="dv-tab-tour" hidden={tab !== 'tour'}>
+              <TourPanel pr={pr} state={tourNow} view={tour} current={stepId} onPick={showStep} />
             </div>
             <div className="dv-tab-panel" role="tabpanel" id="dv-panel-comments" aria-labelledby="dv-tab-comments" hidden={tab !== 'comments'}>
               <FeedbackList mode={own ? 'mine' : 'review'} focus="all" targets={targets} source={{ payload: feedback, apply: applyFeedback }} locate={locate} />

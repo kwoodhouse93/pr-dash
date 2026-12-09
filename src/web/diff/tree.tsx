@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import type { DiffFile, TreeNode } from '../../shared/diff.ts'
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
@@ -71,27 +71,17 @@ export function FileTree({
           </li>
         )
       }
-      const { file } = node
-      const seen = viewed(file)
-      const count = talk.get(file.path) ?? 0
       return (
-        <li key={`f:${file.path}`}>
-          <button
-            type="button"
-            className={`dv-tree-file${file.path === active ? ' active' : ''}${seen ? ' seen' : ''}`}
+        <li key={`f:${node.file.path}`}>
+          <FileRow
+            file={node.file}
+            label={node.name}
             style={indent}
-            title={file.path}
-            aria-current={file.path === active ? 'location' : undefined}
-            onClick={() => onPick(file.path)}
-          >
-            <span className={`dv-tree-status ${file.status}`}>{seen ? <Icon name="tick" /> : STATUS_MARK[file.status]}</span>
-            <span className="dv-tree-label">{node.name}</span>
-            {count > 0 ? <span className="dv-tree-talk">{count}</span> : null}
-            <span className="dv-tree-stat">
-              {file.additions > 0 ? <span className="add">+{formatCount(file.additions)}</span> : null}
-              {file.deletions > 0 ? <span className="del">−{formatCount(file.deletions)}</span> : null}
-            </span>
-          </button>
+            active={node.file.path === active}
+            seen={viewed(node.file)}
+            talk={talk.get(node.file.path) ?? 0}
+            onPick={onPick}
+          />
         </li>
       )
     })
@@ -104,5 +94,46 @@ export function FileTree({
       </div>
       {shown.length ? <ul className="dv-tree-root">{render(shown, 0)}</ul> : <p className="faint dv-tree-empty">No file matches.</p>}
     </nav>
+  )
+}
+
+/** A changed file in a list of them: its status, or a tick once viewed, its name, its comments and its size. */
+export function FileRow({
+  file,
+  label,
+  active,
+  seen,
+  talk,
+  onPick,
+  style,
+  mark,
+}: {
+  file: DiffFile
+  label: string
+  active: boolean
+  seen: boolean
+  talk: number
+  onPick: (path: string) => void
+  style?: CSSProperties
+  /** Shown in place of the file's status. */
+  mark?: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      className={`dv-tree-file${active ? ' active' : ''}${seen ? ' seen' : ''}`}
+      style={style}
+      title={file.path}
+      aria-current={active ? 'location' : undefined}
+      onClick={() => onPick(file.path)}
+    >
+      <span className={`dv-tree-status ${file.status}`}>{seen ? <Icon name="tick" /> : (mark ?? STATUS_MARK[file.status])}</span>
+      <span className="dv-tree-label">{label}</span>
+      {talk > 0 ? <span className="dv-tree-talk">{talk}</span> : null}
+      <span className="dv-tree-stat">
+        {file.additions > 0 ? <span className="add">+{formatCount(file.additions)}</span> : null}
+        {file.deletions > 0 ? <span className="del">−{formatCount(file.deletions)}</span> : null}
+      </span>
+    </button>
   )
 }

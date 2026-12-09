@@ -6,7 +6,16 @@ import type { PullRequest } from '../shared/types.ts'
  * One step for each change to the tables. A database records how many steps it has had and is given the rest,
  * in order, when it is opened. A change to a table is a new step at the end; a step that has shipped is never edited.
  */
-const STEPS: ((db: DatabaseSync) => void)[] = [baseline, defaultEnvironment, pathReviews, sessionOrganized, approvalChecks, botSettings, mergeLogsByEntry]
+const STEPS: ((db: DatabaseSync) => void)[] = [
+  baseline,
+  defaultEnvironment,
+  pathReviews,
+  sessionOrganized,
+  approvalChecks,
+  botSettings,
+  mergeLogsByEntry,
+  codeTours,
+]
 
 export function migrate(db: DatabaseSync) {
   const { user_version: done } = db.prepare('PRAGMA user_version').get() as { user_version: number }
@@ -268,6 +277,14 @@ function approvalChecks(db: DatabaseSync) {
 /** Review bots turned on or off by hand in a repository. A bot with no row follows its default. */
 function botSettings(db: DatabaseSync) {
   db.exec('CREATE TABLE repo_bot_settings (repo TEXT NOT NULL, bot TEXT NOT NULL, enabled INTEGER NOT NULL, PRIMARY KEY (repo, bot))')
+}
+
+/**
+ * The newest code tour of each pull request, kept apart from the session that wrote it: a later message in the
+ * agent's thread replaces its answer, and the snapshot carries only that the tour exists.
+ */
+function codeTours(db: DatabaseSync) {
+  db.exec('CREATE TABLE code_tours (pr_key TEXT PRIMARY KEY, agent_id TEXT NOT NULL, tour TEXT NOT NULL, started_at TEXT NOT NULL, written_at TEXT NOT NULL)')
 }
 
 /** A queue entry's log lines are read by entry, every time the queue is polled. */

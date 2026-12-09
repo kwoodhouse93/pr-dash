@@ -184,6 +184,8 @@ export type PullRequest = {
   initiativeIds: string[]
   /** Newest first. */
   agentSessions?: AgentSession[]
+  /** The code tour an agent wrote for it, when there is one. Added when the snapshot is read; never stored with it. */
+  tour?: TourMeta | null
   /** What the known review bots reported. Missing on snapshots saved before this was read. */
   botSignals?: BotSignal[]
   /** Every bot account that posted on the pull request, by login. */
@@ -192,9 +194,12 @@ export type PullRequest = {
   botReviews?: BotReview[]
 }
 
+/** That a pull request has a stored code tour, and which agent wrote it. The tour itself is read when it is shown. */
+export type TourMeta = { agentId: string; writtenAt: string }
+
 export type AgentSessionStatus = 'creating' | 'running' | 'waiting' | 'finished' | 'failed' | 'cancelled' | 'expired'
 
-export type AgentKind = 'conflict' | 'ci' | 'prompt' | 'thread' | 'threads' | 'stack-threads'
+export type AgentKind = 'conflict' | 'ci' | 'prompt' | 'thread' | 'threads' | 'stack-threads' | 'tour'
 
 /** Where an agent runs. Each has a provider on the server. */
 export type AgentProviderId = 'cursor' | 't3'

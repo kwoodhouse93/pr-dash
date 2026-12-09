@@ -185,6 +185,15 @@ export function spanAnchor(path: string, lines: DiffLine[], from: number, to: nu
   return { path, side: on, line: Math.max(line, reach), startLine: Math.min(line, reach) }
 }
 
+/** Where an anchor's first and last lines sit in these lines, or null when either is missing or they are in different hunks. */
+export function anchorRows(lines: DiffLine[], anchor: Pick<DiffAnchor, 'side' | 'line' | 'startLine'>): { from: number; to: number } | null {
+  const find = (number: number) => lines.findIndex((line) => sideLine(line, anchor.side) === number)
+  const to = find(anchor.line)
+  const from = anchor.startLine === null ? to : find(anchor.startLine)
+  if (to < 0 || from < 0 || from > to || lines.slice(from, to + 1).some((line) => line.kind === 'hunk')) return null
+  return { from, to }
+}
+
 export function anchorLabel(anchor: DiffAnchor): string {
   const prefix = anchor.side === 'LEFT' ? 'old ' : ''
   return anchor.startLine ? `${prefix}lines ${anchor.startLine}–${anchor.line}` : `${prefix}line ${anchor.line}`
