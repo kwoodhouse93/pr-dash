@@ -373,6 +373,8 @@ function liftHtmlBlocks(source: string): string {
         else lists.push({ ordered: name === 'ol', count: 0 })
       } else if (name === 'li') {
         flush()
+        // An empty item or heading, such as Graphite's `<h2></h2>`, leaves nothing to put its marker on.
+        prefix = ''
         if (!closing) {
           const list = lists.at(-1)
           if (list) list.count += 1
@@ -380,7 +382,7 @@ function liftHtmlBlocks(source: string): string {
         }
       } else if (/^h[1-6]$/.test(name)) {
         gap()
-        if (!closing) prefix = `${'#'.repeat(Math.min(Number(name[1]), 3))} `
+        prefix = closing ? '' : `${'#'.repeat(Math.min(Number(name[1]), 3))} `
       } else {
         gap()
       }
@@ -690,7 +692,11 @@ function imageFrom(attrs: Record<string, string>, darkSrc?: string): Inline | nu
   const src = decodeEntities(attrs.src ?? '')
   const alt = decodeEntities(attrs.alt ?? '')
   if (!isImageSource(src)) return alt ? { type: 'text', text: alt } : null
-  const size = (value: string | undefined) => (value && /^\d+$/.test(value) ? Number(value) : undefined)
+  // Sizes are pixels, written `16` or `16px`, as Graphite does. A percentage is left to the stylesheet.
+  const size = (value: string | undefined) => {
+    const pixels = /^\s*(\d+)(?:px)?\s*$/i.exec(value ?? '')
+    return pixels ? Number(pixels[1]) : undefined
+  }
   const width = size(attrs.width)
   const height = size(attrs.height)
   return {

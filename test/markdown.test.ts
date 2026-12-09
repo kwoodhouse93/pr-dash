@@ -274,6 +274,30 @@ Still hidden`),
       ])
     })
 
+    it('reads Graphite’s stack comment: sizes in px and an empty heading', () => {
+      const blocks = parseMarkdown(
+        '* **#1** <a href="https://app.graphite.com/1"><img src="https://static.graphite.dev/g.png" alt="Graphite" width="10px" height="10px"/></a>\n\n<h2></h2>\n\nManaged by Graphite.',
+      )
+      expect(blocks).toEqual([
+        {
+          type: 'list',
+          ordered: false,
+          items: [
+            [
+              { type: 'strong', children: [{ type: 'text', text: '#1' }] },
+              { type: 'text', text: ' ' },
+              {
+                type: 'link',
+                href: 'https://app.graphite.com/1',
+                children: [{ type: 'image', src: 'https://static.graphite.dev/g.png', alt: 'Graphite', width: 10, height: 10 }],
+              },
+            ],
+          ],
+        },
+        { type: 'paragraph', children: [{ type: 'text', text: 'Managed by Graphite.' }] },
+      ])
+    })
+
     it('turns an HTML list of findings into a list with a paragraph for each <div>', () => {
       const blocks = parseMarkdown(`<dl><dd>
 <ol>

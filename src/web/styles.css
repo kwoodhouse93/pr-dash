@@ -2039,6 +2039,9 @@ tbody tr:hover .review-grid td { background: none; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
 .md img { max-width: 100%; border-radius: 6px; }
 .md .md-img { vertical-align: middle; border-radius: 0; }
+/* A link that is only a picture, such as Graphite's logo, needs no arrow or underline. */
+.md a:has(> .md-img):not(:has(> :not(.md-img)))::after { content: none; }
+.md a:has(> .md-img) { text-decoration: none; }
 .md .md-img-light { display: none; }
 :root[data-theme="paper"] .md .md-img-light { display: inline; }
 :root[data-theme="paper"] .md .md-img-dark { display: none; }
