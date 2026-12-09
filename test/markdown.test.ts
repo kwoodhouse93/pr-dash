@@ -370,6 +370,38 @@ Body
       expect(parseMarkdown('a_b_ and foo__bar__')).toEqual([{ type: 'paragraph', children: [{ type: 'text', text: 'a_b_ and foo__bar__' }] }])
     })
 
+    it('draws markdown images, such as Codex’s priority badges', () => {
+      const badge = 'https://img.shields.io/badge/P1-orange?style=flat'
+      expect(parseMarkdown(`**<sub><sub>![P1 Badge](${badge})</sub></sub>  Fix it**`)).toEqual([
+        {
+          type: 'paragraph',
+          children: [
+            {
+              type: 'strong',
+              children: [
+                { type: 'tag', tag: 'sub', children: [{ type: 'tag', tag: 'sub', children: [{ type: 'image', src: badge, alt: 'P1 Badge' }] }] },
+                { type: 'text', text: '  Fix it' },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+
+    it('reads a linked image, a title, and an image not served over https', () => {
+      expect(parseMarkdown('[![CI](https://x.dev/ci.svg "Build")](https://x.dev/runs) ![Badge](http://x/y.png) !not an image')).toEqual([
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'link', href: 'https://x.dev/runs', children: [{ type: 'image', src: 'https://x.dev/ci.svg', alt: 'CI' }] },
+            { type: 'text', text: ' ' },
+            { type: 'text', text: 'Badge' },
+            { type: 'text', text: ' !not an image' },
+          ],
+        },
+      ])
+    })
+
     it('reads task boxes and links written as <url>', () => {
       expect(parseMarkdown('- [ ] Ask CodeRabbit\n- [x] Done\n- **Repo**: [a/b](<https://github.com/a/b>) <https://x.dev>')).toEqual([
         {

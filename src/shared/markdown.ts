@@ -546,6 +546,15 @@ export function parseInlines(source: string): Inline[] {
         continue
       }
     }
+    if (source.startsWith('![', index)) {
+      const parsed = parseImage(source, index)
+      if (parsed) {
+        flush()
+        if (parsed.image) out.push(parsed.image)
+        index = parsed.next
+        continue
+      }
+    }
     if (source[index] === '[') {
       const parsed = parseLink(source, index)
       if (parsed) {
@@ -765,18 +774,37 @@ function canEmphasize(source: string, index: number): boolean {
   return /[\s([{"']/.test(source[index - 1] ?? '')
 }
 
-function parseLink(source: string, index: number): { link: Inline; next: number } | null {
-  const labelEnd = source.indexOf(']', index + 1)
-  if (labelEnd < 0 || source[labelEnd + 1] !== '(') return null
-  const hrefEnd = source.indexOf(')', labelEnd + 2)
-  if (hrefEnd < 0) return null
-  const raw = source.slice(labelEnd + 2, hrefEnd).trim()
-  const href = raw.startsWith('<') && raw.endsWith('>') ? raw.slice(1, -1) : raw
-  if (!safeHref(href)) return null
-  return {
-    link: { type: 'link', href, children: parseInlines(source.slice(index + 1, labelEnd)) },
-    next: hrefEnd + 1,
+/** A `[label](target)`. The label may hold brackets of its own, as a linked badge `[![alt](src)](href)` does. */
+function linkParts(source: string, open: number): { label: string; target: string; next: number } | null {
+  let depth = 0
+  let labelEnd = -1
+  for (let at = open; at < source.length; at += 1) {
+    if (source[at] === '[') depth += 1
+    else if (source[at] === ']' && --depth === 0) {
+      labelEnd = at
+      break
+    }
   }
+  if (labelEnd < 0 || source[labelEnd + 1] !== '(') return null
+  const targetEnd = source.indexOf(')', labelEnd + 2)
+  if (targetEnd < 0) return null
+  // A title after the target, as in `(url "title")`, is dropped.
+  const raw = source.slice(labelEnd + 2, targetEnd).trim()
+  const target = /^<([^<>]*)>/.exec(raw)?.[1] ?? raw.split(/\s+/)[0] ?? ''
+  return { label: source.slice(open + 1, labelEnd), target, next: targetEnd + 1 }
+}
+
+function parseLink(source: string, index: number): { link: Inline; next: number } | null {
+  const parts = linkParts(source, index)
+  if (!parts || !safeHref(parts.target)) return null
+  return { link: { type: 'link', href: parts.target, children: parseInlines(parts.label) }, next: parts.next }
+}
+
+/** A `![alt](src)`, such as Codex's priority badges. One that isn't served over https is drawn as its alt text. */
+function parseImage(source: string, index: number): { image: Inline | null; next: number } | null {
+  const parts = linkParts(source, index + 1)
+  if (!parts) return null
+  return { image: imageFrom({ src: parts.target, alt: parts.label }), next: parts.next }
 }
 
 function safeHref(href: string): boolean {
