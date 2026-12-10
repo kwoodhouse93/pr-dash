@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { AgentChecks } from '../shared/agents.ts'
+import { STACK_METHOD_NOTES, STACK_METHODS, stackMethodLabel, type StackMethod } from '../shared/queue.ts'
 import { parseRepoName, removalWarning, type RepoCatalog, type RepoChoice } from '../shared/repos.ts'
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/themes.ts'
 import { AgentSettingsPanel, agentsNeedAttention } from './agent-settings.tsx'
@@ -83,6 +84,8 @@ export function SettingsPage({
   onSeasonal = () => {},
   christmas = null,
   mergeUnapproved = false,
+  stackMethod = 'one-at-a-time',
+  onStackMethod,
   markdownComments = false,
   onMarkdownComments = () => {},
   approvalChecks = {},
@@ -136,6 +139,9 @@ export function SettingsPage({
   christmas?: ReactNode
   /** Whether a pull request's menu offers to merge it without its required approval. */
   mergeUnapproved?: boolean
+  /** How Merge lands a stack, unless that merge picks another way. */
+  stackMethod?: StackMethod
+  onStackMethod?: (method: StackMethod) => void
   onMergeUnapproved?: (on: boolean) => void
   /** Whether HTML comments in descriptions and comments are shown. */
   markdownComments?: boolean
@@ -403,6 +409,21 @@ export function SettingsPage({
                   </button>
                 </div>
               </div>
+              {onStackMethod ? (
+                <div className="panel-row setting">
+                  <div>
+                    <h3>Stack merges</h3>
+                    <p className="panel-note">{STACK_METHOD_NOTES[stackMethod]} The arrow beside a stack's Merge button picks another way for one merge.</p>
+                  </div>
+                  <div className="segmented" role="group" aria-label="Stack merges">
+                    {STACK_METHODS.map((method) => (
+                      <button key={method} type="button" aria-pressed={stackMethod === method} onClick={() => onStackMethod(method)}>
+                        {stackMethodLabel(method)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <div className="panel-row setting">
                 <div>
                   <h3>Allow merge without approval</h3>

@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 10 December 2026
 
+### Choose how a stack merges
+
+A stack can now merge three ways. One at a time works as before. Skip rebases merges each pull request as it stands once the one below it lands, and only rebases when GitHub won't merge it that way. Top-down merges the upper pull requests into the bottom one, which runs CI once and lands as one commit. Pick the default under Settings → Stack merges, or use the arrow beside a stack's Merge button to pick a different way for one merge.
+
+![The arrow beside Merge 2 PRs, listing the three ways to merge the stack](media/2026-12-10/stack-merge-methods.png)
+
 ### Also
 
 - Fix all threads now starts on pull requests and stacks with dozens of long threads. When they would make too long a message, the agent gets a shorter list and reads each thread from GitHub itself.

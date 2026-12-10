@@ -1,7 +1,7 @@
 import { useMemo, useRef, type CSSProperties } from 'react'
 import type { CheckHold } from '../shared/ci.ts'
 import type { FeedbackCounts } from '../shared/feedback.ts'
-import type { RowMark } from '../shared/queue.ts'
+import type { RowMark, StackMethod } from '../shared/queue.ts'
 import type { AgentRouting, Initiative, PullRequest, Sort, SortKey, ListName } from '../shared/types.ts'
 import { blockRails, type Bucket, LOOSE_SECTION, type Outline } from '../shared/view.ts'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
@@ -46,6 +46,7 @@ export function PrTable({
   onMergeUnapproved,
   onRetry,
   onStackMerge,
+  stackMethod = 'one-at-a-time',
   onMarkReady,
   queueByKey,
   holds,
@@ -81,7 +82,9 @@ export function PrTable({
   /** Left out, a pull request's menu does not offer to merge it without approval. */
   onMergeUnapproved?: (key: string) => Promise<void>
   onRetry: (entryId: string) => Promise<void>
-  onStackMerge: (key: string) => Promise<void>
+  onStackMerge: (key: string, method: StackMethod) => Promise<void>
+  /** How a stack lands unless its merge picks another way. Left out, one pull request at a time. */
+  stackMethod?: StackMethod
   onMarkReady: (key: string) => Promise<void>
   queueByKey: Map<string, RowMark>
   holds: Map<string, CheckHold[]>
@@ -130,6 +133,7 @@ export function PrTable({
     onMerge,
     onRetry,
     onStackMerge,
+    stackMethod,
     onMarkReady,
     onRerun,
     onRebase,

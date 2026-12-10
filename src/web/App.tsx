@@ -5,7 +5,7 @@ import { DESKTOP_PAGES, onDesktopEvent } from '../shared/desktop-events.ts'
 import type { FeedbackCounts } from '../shared/feedback.ts'
 import { ICON_FRAMES, iconState, iconSvg } from '../shared/icon.ts'
 import { queueSummary, rowMarks } from '../shared/queue.ts'
-import type { QueueSnapshot } from '../shared/queue.ts'
+import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
 import { themeOf } from '../shared/themes.ts'
 import { DEFAULT_FILTERS, type AgentSession, isListName, type Filters, type ListName, type PullRequest, type SortKey } from '../shared/types.ts'
 import { type AgentChecks, providerFor, startingSession, withStartingSessions } from '../shared/agents.ts'
@@ -395,8 +395,8 @@ export function App() {
   }
 
   /** Queues a merge. What was pressed folds into a parcel, which flies to the queue button once the queue has taken it. */
-  function queueMerge(key: string, scope: 'pr' | 'downstack' | 'unapproved'): Promise<void> {
-    const queued = api.enqueue(key, scope).then(setQueue)
+  function queueMerge(key: string, scope: 'pr' | 'downstack' | 'unapproved', method?: StackMethod): Promise<void> {
+    const queued = api.enqueue(key, scope, method).then(setQueue)
     void sendOff(
       QUEUE_BUTTON,
       pressBox(),
@@ -676,6 +676,8 @@ export function App() {
                         }
                         mergeUnapproved={prefs.mergeUnapproved}
                         onMergeUnapproved={(mergeUnapproved) => setPrefs((current) => ({ ...current, mergeUnapproved }))}
+                        stackMethod={prefs.stackMethod}
+                        onStackMethod={(stackMethod) => setPrefs((current) => ({ ...current, stackMethod }))}
                         markdownComments={prefs.markdownComments}
                         onMarkdownComments={(markdownComments) => setPrefs((current) => ({ ...current, markdownComments }))}
                         onAddRepo={async (repo) => {
@@ -831,7 +833,8 @@ export function App() {
                         onRetry={async (entryId) => {
                           setQueue(await api.retryMerge(entryId))
                         }}
-                        onStackMerge={(key) => queueMerge(key, 'downstack')}
+                        onStackMerge={(key, method) => queueMerge(key, 'downstack', method)}
+                        stackMethod={prefs.stackMethod}
                         onMarkReady={async (key) => {
                           snapshot.replace(await api.markReady(key))
                         }}

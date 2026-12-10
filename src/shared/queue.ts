@@ -51,6 +51,13 @@ export function stackMethodOf(value: unknown): StackMethod {
   return STACK_METHODS.find((method) => method === value) ?? 'one-at-a-time'
 }
 
+/** What each way of landing a stack does, in a sentence for a menu or a setting. */
+export const STACK_METHOD_NOTES: Record<StackMethod, string> = {
+  'one-at-a-time': 'Rebases each pull request onto the trunk after the one below it merges, then waits for its CI.',
+  'skip-rebase': 'Merges each pull request as it stands once the one below it lands, and rebases only when GitHub will not merge it that way.',
+  'top-down': 'Merges the pull requests above into the bottom one, which runs CI once and lands as one commit.',
+}
+
 export function stackMethodLabel(method: StackMethod): string {
   switch (method) {
     case 'one-at-a-time':

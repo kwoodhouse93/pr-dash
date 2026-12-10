@@ -1,8 +1,9 @@
 import { useId, useRef, useState } from 'react'
 import { canMergeSlice, canSquashMerge } from '../../shared/merge.ts'
-import { type RowMark, stepLabel, type StepStatus } from '../../shared/queue.ts'
+import { type RowMark, STACK_METHOD_NOTES, STACK_METHODS, type StackMethod, stackMethodLabel, stepLabel, type StepStatus } from '../../shared/queue.ts'
 import type { PullRequest } from '../../shared/types.ts'
-import { HoverCard, PopBody, PopHead, useMenuClose } from '../menus.tsx'
+import { Icon } from '../icons.tsx'
+import { ClickCard, HoverCard, PopBody, PopHead, useMenuClose } from '../menus.tsx'
 import { useStackLock, useTable } from './context.tsx'
 
 const MARK_RANK: StepStatus[] = ['failed', 'merging', 'rebasing', 'waiting', 'queued', 'restacked', 'merged', 'cancelled']
@@ -102,7 +103,7 @@ export function QueueStatus({ mark, progress }: { mark: RowMark; progress: boole
 }
 
 function StackMergeButton({ count, pr }: { count: number; pr: PullRequest }) {
-  const { onStackMerge } = useTable()
+  const { onStackMerge, stackMethod } = useTable()
   const pendingRef = useRef(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -110,34 +111,62 @@ function StackMergeButton({ count, pr }: { count: number; pr: PullRequest }) {
   const closeMenus = useMenuClose()
   const label = `Merge ${count} PRs`
   const busy = pending || locked
+  const queue = (method: StackMethod) => {
+    if (pendingRef.current || locked) return
+    if (!lock()) return
+    pendingRef.current = true
+    setPending(true)
+    setError(null)
+    closeMenus()
+    void onStackMerge(pr.key, method)
+      .catch((caught: unknown) => {
+        setError(caught instanceof Error ? caught.message : 'Could not queue that stack')
+      })
+      .finally(() => {
+        pendingRef.current = false
+        setPending(false)
+        unlock()
+      })
+  }
   return (
     <div className="merge-action">
-      <button
-        type="button"
-        className="primary merge"
-        disabled={busy}
-        aria-busy={busy}
-        aria-label={pending ? `Queuing #${pr.number} and ${count - 1} below` : `Squash and merge #${pr.number} and ${count - 1} below`}
-        onClick={() => {
-          if (pendingRef.current || locked) return
-          if (!lock()) return
-          pendingRef.current = true
-          setPending(true)
-          setError(null)
-          closeMenus()
-          void onStackMerge(pr.key)
-            .catch((caught: unknown) => {
-              setError(caught instanceof Error ? caught.message : 'Could not queue that stack')
-            })
-            .finally(() => {
-              pendingRef.current = false
-              setPending(false)
-              unlock()
-            })
-        }}
-      >
-        {pending ? 'Queuing' : label}
-      </button>
+      <div className="merge-split">
+        <button
+          type="button"
+          className="primary merge"
+          disabled={busy}
+          aria-busy={busy}
+          aria-label={pending ? `Queuing #${pr.number} and ${count - 1} below` : `Squash and merge #${pr.number} and ${count - 1} below`}
+          title={stackMethodLabel(stackMethod)}
+          onClick={() => queue(stackMethod)}
+        >
+          {pending ? 'Queuing' : label}
+        </button>
+        <ClickCard
+          id={`stack-method:${pr.key}`}
+          className="primary merge-more"
+          ariaLabel={`Choose how to merge #${pr.number} and ${count - 1} below`}
+          panelClassName="stack-method-menu"
+          align="end"
+          disabled={busy}
+          label={<Icon name="caret" />}
+        >
+          <PopHead title={label} sub="Only this merge. The default is in Settings." />
+          <PopBody>
+            <div role="menu" aria-label={`How to merge #${pr.number} and ${count - 1} below`}>
+              {STACK_METHODS.map((method) => (
+                <button key={method} type="button" role="menuitem" className="menu-item stack-method" onClick={() => queue(method)}>
+                  <span className="stack-method-name">
+                    {stackMethodLabel(method)}
+                    {method === stackMethod ? <span className="stack-method-default">default</span> : null}
+                  </span>
+                  <span className="stack-method-note">{STACK_METHOD_NOTES[method]}</span>
+                </button>
+              ))}
+            </div>
+          </PopBody>
+        </ClickCard>
+      </div>
       {error ? <p className="merge-error">{error}</p> : null}
     </div>
   )

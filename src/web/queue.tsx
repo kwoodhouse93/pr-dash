@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { stepLabel, type MergeEntry, type MergeLog, type MergeStep, type QueueSnapshot } from '../shared/queue.ts'
+import { stackMethodLabel, stepLabel, type MergeEntry, type MergeLog, type MergeStep, type QueueSnapshot } from '../shared/queue.ts'
 import { RepoIcon } from './repo-mark.tsx'
 import { formatClock, formatDuration, formatExact, formatWhen } from './format.ts'
 import { PrLink } from './pr-links.tsx'
@@ -140,7 +140,7 @@ function NowCard({ entry, onCancel, onRetry }: { entry: MergeEntry; onCancel: Ca
   const merged = entry.steps.filter((step) => step.status === 'merged').length
   const shape =
     entry.kind === 'stack'
-      ? `stack of ${entry.steps.length} into ${entry.trunk}`
+      ? `stack of ${entry.steps.length} into ${entry.trunk}${entry.method === 'one-at-a-time' ? '' : `, ${stackMethodLabel(entry.method).toLowerCase()}`}`
       : `pull request into ${entry.trunk}${entry.kind === 'unapproved' ? ', without approval' : ''}`
   return (
     <article className={`queue-now ${entry.status}`}>
@@ -203,6 +203,7 @@ function EntryRow({ entry, lead, trail }: { entry: MergeEntry; lead: ReactNode; 
         ) : (
           <button type="button" className="queue-row-main" aria-expanded={open} onClick={toggle}>
             <span className="queue-row-title">{entry.title}</span>
+            {entry.method === 'one-at-a-time' ? null : <span className="queue-tag">{stackMethodLabel(entry.method)}</span>}
             <Segments steps={entry.steps} />
           </button>
         )}

@@ -276,11 +276,11 @@ function minePulls(): PullRequest[] {
       updated: 3,
       size: [142, 8, 5],
       ci: 'pass',
-      review: null,
+      review: 'APPROVED',
       reviewers: [approval('grace', 4)],
       issues: [ISSUES.guest],
       bots: { coderabbit: 'limited' },
-      over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 1 },
+      over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 0 },
     }),
     pull({
       repo: 'web',
