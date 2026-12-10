@@ -18,6 +18,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   orcaAgents,
   orcaMachines,
   sessionActivity,
+  stackMethods,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -315,4 +316,9 @@ function orcaMachines(db: DatabaseSync) {
 /** What a running agent last said and did, cleared when it stops. */
 function sessionActivity(db: DatabaseSync) {
   db.exec('ALTER TABLE agent_sessions ADD COLUMN activity TEXT')
+}
+
+/** How each queued stack lands. Entries from before this step merged one pull request at a time. */
+function stackMethods(db: DatabaseSync) {
+  db.exec(`ALTER TABLE merge_entries ADD COLUMN method TEXT NOT NULL DEFAULT 'one-at-a-time'`)
 }

@@ -840,6 +840,7 @@ function entry(id: string, position: number, kind: MergeEntry['kind'], status: M
     id,
     position,
     kind,
+    method: 'one-at-a-time',
     repo: first.prKey.split('#')[0]!,
     trunk: 'main',
     title: first.title,

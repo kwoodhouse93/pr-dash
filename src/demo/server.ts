@@ -4,7 +4,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { parseAgentRequest, sessionNote } from '../shared/agents.ts'
-import type { MergeEntry } from '../shared/queue.ts'
+import { stackMethodOf, type MergeEntry, type StackMethod } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentProviderId, AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
 import {
@@ -223,7 +223,7 @@ app.post('/api/pulls/agents', async (c) => {
 
 // A queued merge waits its turn and never gets one, since nothing here merges.
 app.post('/api/merge-queue', async (c) => {
-  const { key, scope } = await body<{ key: string; scope: 'pr' | 'downstack' | 'unapproved' }>(c)
+  const { key, scope, method } = await body<{ key: string; scope: 'pr' | 'downstack' | 'unapproved'; method?: StackMethod }>(c)
   const pr = pullAt(key)
   if (!pr) return c.json({ error: 'That pull request is no longer on your lists.' }, 404)
   const now = new Date().toISOString()
@@ -232,6 +232,7 @@ app.post('/api/merge-queue', async (c) => {
     id,
     position: merges.entries.length,
     kind: scope === 'unapproved' ? 'unapproved' : scope === 'downstack' ? 'stack' : 'pr',
+    method: scope === 'downstack' ? stackMethodOf(method) : 'one-at-a-time',
     repo: pr.repo,
     trunk: pr.defaultBranch,
     title: pr.title,

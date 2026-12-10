@@ -1,4 +1,5 @@
 import { isBehindBase, type ShadowedRun } from './map.ts'
+import { checkPhase } from './ci.ts'
 import { awaitingApproval, mergeStateReady, requiredCheckGate } from './merge.ts'
 import type { Check, Mergeable, Reviewer, TeamReview } from './types.ts'
 import { approvalsWaiting, type ReviewDecision } from './approval.ts'
@@ -34,10 +35,39 @@ export type MergeLog = {
 /** `unapproved` is one pull request that merges without its required approval. */
 export type EntryKind = 'pr' | 'stack' | 'unapproved'
 
+/**
+ * How a stack lands.
+ * `one-at-a-time` rebases each pull request onto the trunk once the one below it merges, then waits for its CI.
+ * `skip-rebase` first lets GitHub merge the next pull request as it stands, after it moves to the trunk with its checks
+ * still passing, and rebases only when GitHub reports a conflict or a required check fails.
+ * `top-down` merges every pull request above the bottom one into the bottom branch, then squashes that one pull request
+ * into the trunk after its CI runs once.
+ */
+export type StackMethod = 'one-at-a-time' | 'skip-rebase' | 'top-down'
+
+export const STACK_METHODS: readonly StackMethod[] = ['one-at-a-time', 'skip-rebase', 'top-down']
+
+export function stackMethodOf(value: unknown): StackMethod {
+  return STACK_METHODS.find((method) => method === value) ?? 'one-at-a-time'
+}
+
+export function stackMethodLabel(method: StackMethod): string {
+  switch (method) {
+    case 'one-at-a-time':
+      return 'One at a time'
+    case 'skip-rebase':
+      return 'Skip rebases'
+    case 'top-down':
+      return 'Top-down'
+  }
+}
+
 export type MergeEntry = {
   id: string
   position: number
   kind: EntryKind
+  /** How a stack lands. Always `one-at-a-time` for a single pull request. */
+  method: StackMethod
   repo: string
   trunk: string
   title: string
@@ -301,6 +331,28 @@ export function interpretWait(
     }
   }
   return { action: 'wait', reason: `Waiting on GitHub for #${live.number} (${live.mergeStateStatus ?? 'unknown'}).` }
+}
+
+/**
+ * Why the next pull request in a stack has to be rebased after all, when the queue tried to merge it as it stands
+ * once the branch below it merged. Null while merging it as it stands may still work.
+ * Until it is rebased, GitHub counts the commits of the branch below it as its own, so it can conflict with their
+ * squash, and a check that reads its changed files, such as a review rule for some paths, can fail.
+ * `decision` must come from a read that ignores how far behind the trunk it is: only a repository that requires
+ * branches to be up to date blocks it for that, and GitHub then reports BEHIND.
+ */
+export function rebaseInstead(live: LivePull, decision: WaitDecision, requiredNames: string[]): string | null {
+  if (live.state !== 'OPEN') return null
+  if (live.mergeable === 'CONFLICTING' || live.mergeStateStatus === 'DIRTY') {
+    return `#${live.number} conflicts with ${live.baseRef} until it is rebased.`
+  }
+  if (live.mergeStateStatus === 'BEHIND' || decision.action === 'behind') return `${live.baseRef} requires #${live.number} to be up to date.`
+  const gate = requiredCheckGate(live.checks, requiredNames, live.mergeable, live.mergeStateStatus)
+  if (gate?.action === 'fail') return `#${live.number} required check failed once it moved to ${live.baseRef}: ${gate.names.join(', ')}.`
+  const approvals = (live.approvalChecks ?? []).filter((check) => checkPhase(check) === 'fail')
+  if (approvals.length > 0) return `${approvals.map((check) => check.name).join(', ')} failed on #${live.number} once it moved to ${live.baseRef}.`
+  if (decision.action === 'wait' && decision.unexplained) return `GitHub is blocking #${live.number} as it stands.`
+  return null
 }
 
 export type BootAction = { type: 'resume' } | { type: 'hold'; reason: string; merged: boolean }
