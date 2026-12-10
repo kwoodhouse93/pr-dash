@@ -16,6 +16,7 @@ function entry(logs: MergeEntry['logs']): MergeEntry {
     id: 'entry-1',
     position: 1,
     kind: 'pr',
+    method: 'one-at-a-time',
     repo: 'acme/app',
     trunk: 'main',
     title: 'Ship the queue',

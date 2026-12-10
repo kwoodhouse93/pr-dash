@@ -2,7 +2,7 @@ import type { Activity } from '../shared/activity.ts'
 import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
-import type { QueueSnapshot } from '../shared/queue.ts'
+import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
 import type { CodeTour } from '../shared/tour.ts'
 import type { PullState } from '../shared/diff.ts'
@@ -116,7 +116,8 @@ export const api = {
   rebase: (key: string) => post<Snapshot>('/api/rebase', { key }),
   activity: () => request<Activity>('/api/activity'),
   mergeQueue: () => readTagged<QueueSnapshot>('mergeQueue', '/api/merge-queue'),
-  enqueue: (key: string, scope: 'pr' | 'downstack' | 'unapproved') => post<QueueSnapshot>('/api/merge-queue', { key, scope }),
+  enqueue: (key: string, scope: 'pr' | 'downstack' | 'unapproved', method?: StackMethod) =>
+    post<QueueSnapshot>('/api/merge-queue', method ? { key, scope, method } : { key, scope }),
   cancelMerge: (id: string) => post<QueueSnapshot>(`/api/merge-queue/${id}/cancel`, {}),
   retryMerge: (id: string) => post<QueueSnapshot>(`/api/merge-queue/${id}/retry`, {}),
   moveMerge: (id: string, direction: 'up' | 'down') => post<QueueSnapshot>(`/api/merge-queue/${id}/move`, { direction }),

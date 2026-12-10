@@ -289,3 +289,50 @@ async function replay(input: {
     await rm(worktree, { recursive: true, force: true }).catch(() => undefined)
   }
 }
+
+/**
+ * Moves `branch` forward to `toOid`, the head of `source`, which has the branch's head in its history.
+ * Nothing is rewritten: the push only adds commits, and fails if either branch moved on the remote.
+ */
+export function fastForward(input: Parameters<typeof forward>[0]): Promise<void> {
+  return scoped(input.mirror, input.owner, () => forward(input))
+}
+
+async function forward(input: {
+  mirror: string
+  remote: string
+  token: string | null
+  branch: string
+  source: string
+  expectedOid: string
+  toOid: string
+  shouldStop?: () => boolean
+  owner?: string
+}): Promise<void> {
+  assertRef(input.branch)
+  assertRef(input.source)
+  const expected = input.expectedOid.toLowerCase()
+  const to = input.toOid.toLowerCase()
+  assertOid(expected)
+  assertOid(to)
+  if (input.shouldStop?.()) throw new GitCancelled()
+  await ensureMirror(input.mirror, input.remote, input.token)
+  await fetchHeads(input.mirror, input.token, [input.branch, input.source])
+  const branchOid = (await git(input.mirror, ['rev-parse', `refs/heads/${input.branch}`], null)).toLowerCase()
+  if (branchOid !== expected) throw new GitError(`${input.branch} moved on the remote.`)
+  const sourceOid = (await git(input.mirror, ['rev-parse', `refs/heads/${input.source}`], null)).toLowerCase()
+  if (sourceOid !== to) throw new GitError(`${input.source} moved on the remote.`)
+  try {
+    await git(input.mirror, ['merge-base', '--is-ancestor', expected, to], null)
+  } catch {
+    throw new GitError(`${input.source} is not built on the latest commit of ${input.branch}. Restack and push the stack, then retry.`)
+  }
+  if (input.shouldStop?.()) throw new GitCancelled()
+  const scope = running.getStore()
+  if (scope) scope.interruptible = false
+  try {
+    await git(input.mirror, ['push', 'origin', `${to}:refs/heads/${input.branch}`, `--force-with-lease=refs/heads/${input.branch}:${expected}`], input.token)
+  } finally {
+    if (scope) scope.interruptible = true
+  }
+}

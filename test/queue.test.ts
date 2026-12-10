@@ -10,6 +10,7 @@ import {
   interpretWait,
   landedMergeVisible,
   queueSummary,
+  rebaseInstead,
   rebasesDue,
   writeRetryable,
   CANCEL_GRACE_MS,
@@ -19,7 +20,7 @@ import {
 import { pathReviews, reviewBypassBlock, reviewPolicy, teamReviewsFor } from '../src/shared/rules.ts'
 import type { Check, PullRequest } from '../src/shared/types.ts'
 import { openDatabase } from '../src/server/db.ts'
-import { GitCancelled, interruptGit, rebaseOnto, rebaseOntoTip } from '../src/server/git.ts'
+import { fastForward, GitCancelled, interruptGit, rebaseOnto, rebaseOntoTip } from '../src/server/git.ts'
 import { carriedCutoff } from '../src/server/github-pull.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -1030,6 +1031,102 @@ describe('queue store upgrade', () => {
     old.close()
     const db = openDatabase(file)
     expect(db.queue.get('e')!.steps.map((item) => item.baseOid)).toEqual([null, '1'.repeat(40), '2'.repeat(40)])
+    expect(db.queue.get('e')!.method).toBe('one-at-a-time')
     rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('stack merge methods', () => {
+  it('rebases a pull request tried as it stands only when GitHub will not merge it that way', () => {
+    const decide = (pull: LivePull) => rebaseInstead(pull, interpretWait({ ...pull, behindBy: null }, 'main', ['Check']), ['Check'])
+    // Behind the squash of the pull request below it, which a trunk that does not require up to date branches allows.
+    expect(decide(live({ behindBy: 1 }))).toBeNull()
+    expect(decide(live({ checks: [check({ name: 'Check', conclusion: null, status: 'IN_PROGRESS', required: true, completedAt: null })] }))).toBeNull()
+    expect(decide(live({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }))).toBe('#4 conflicts with main until it is rebased.')
+    expect(decide(live({ mergeStateStatus: 'BEHIND' }))).toBe('main requires #4 to be up to date.')
+    expect(decide(live({ checks: [check({ name: 'Check', conclusion: 'FAILURE', required: true })] }))).toBe(
+      '#4 required check failed once it moved to main: Check.',
+    )
+    expect(decide(live({ approvalChecks: [check({ name: 'Engineering review', conclusion: 'FAILURE' })] }))).toBe(
+      'Engineering review failed on #4 once it moved to main.',
+    )
+    expect(decide(live({ approvalChecks: [check({ name: 'Engineering review', conclusion: 'SUCCESS' })] }))).toBeNull()
+    expect(decide(live({ mergeStateStatus: 'BLOCKED', behindBy: 0 }))).toBe('GitHub is blocking #4 as it stands.')
+    expect(decide(live({ state: 'MERGED' }))).toBeNull()
+  })
+
+  it('keeps the method a stack was queued with', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'pr-dash-method-'))
+    const db = openDatabase(path.join(dir, 'dash.sqlite'))
+    const step = {
+      prKey: 'acme/app#1',
+      number: 1,
+      title: 'One',
+      url: 'https://example.test',
+      headRef: 'one',
+      headOid: '1'.repeat(40),
+      baseRef: 'main',
+      baseOid: null,
+      role: 'merge' as const,
+    }
+    const folded = db.queue.enqueue({ kind: 'stack', method: 'top-down', repo: 'acme/app', trunk: 'main', title: 'Stack', steps: [step] })
+    const plain = db.queue.enqueue({ kind: 'pr', repo: 'acme/app', trunk: 'main', title: 'One', steps: [{ ...step, prKey: 'acme/app#2', number: 2 }] })
+    expect(db.queue.get(folded.id)!.method).toBe('top-down')
+    expect(db.queue.get(plain.id)!.method).toBe('one-at-a-time')
+    expect(db.queue.snapshot().entries.map((entry) => entry.method)).toEqual(['top-down', 'one-at-a-time'])
+    rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('git fast-forward', { timeout: 30_000 }, () => {
+  beforeAll(() => {
+    for (const role of ['AUTHOR', 'COMMITTER']) {
+      vi.stubEnv(`GIT_${role}_NAME`, 'Test')
+      vi.stubEnv(`GIT_${role}_EMAIL`, 'test@example.com')
+    }
+  })
+  afterAll(() => vi.unstubAllEnvs())
+
+  it('moves the bottom branch to the top of its stack, and refuses a branch that moved or is not underneath', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'pr-dash-ff-'))
+    const origin = path.join(root, 'origin.git')
+    const work = path.join(root, 'work')
+    const mirror = path.join(root, 'mirror.git')
+    const commit = (name: string) => {
+      write(work, `${name}.txt`, `${name}\n`)
+      git(['add', `${name}.txt`], work)
+      git(['commit', '-m', name], work)
+      return git(['rev-parse', 'HEAD'], work)
+    }
+    try {
+      git(['init', '--bare', '-b', 'main', origin])
+      git(['clone', origin, work])
+      commit('trunk')
+      git(['push', 'origin', 'HEAD:main'], work)
+      git(['checkout', '-b', 'bottom'], work)
+      const bottom = commit('bottom')
+      git(['checkout', '-b', 'middle'], work)
+      commit('middle')
+      git(['checkout', '-b', 'top'], work)
+      const top = commit('top')
+      git(['push', 'origin', 'bottom', 'middle', 'top'], work)
+      const base = { mirror, remote: origin, token: null }
+
+      await expect(fastForward({ ...base, branch: 'bottom', source: 'top', expectedOid: top, toOid: top })).rejects.toThrow('bottom moved on the remote.')
+      await fastForward({ ...base, branch: 'bottom', source: 'top', expectedOid: bottom, toOid: top })
+      git(['fetch', 'origin'], work)
+      expect(git(['rev-parse', 'origin/bottom'], work)).toBe(top)
+
+      git(['checkout', '-b', 'side', 'main'], work)
+      const side = commit('side')
+      git(['push', 'origin', 'side'], work)
+      await expect(fastForward({ ...base, branch: 'side', source: 'top', expectedOid: side, toOid: top })).rejects.toThrow(
+        'not built on the latest commit of side',
+      )
+      git(['fetch', 'origin'], work)
+      expect(git(['rev-parse', 'origin/side'], work)).toBe(side)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

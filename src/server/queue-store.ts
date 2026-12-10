@@ -2,7 +2,17 @@ import type { DatabaseSync } from 'node:sqlite'
 import { Refused } from './errors.ts'
 import { pullKeyRepo, repoKeyLike } from '../shared/repos.ts'
 import type { PullRequest } from '../shared/types.ts'
-import type { EntryKind, EntryStatus, MergeEntry, MergeLog, MergeStep, QueueSnapshot, StepStatus } from '../shared/queue.ts'
+import {
+  stackMethodOf,
+  type EntryKind,
+  type EntryStatus,
+  type MergeEntry,
+  type MergeLog,
+  type MergeStep,
+  type QueueSnapshot,
+  type StackMethod,
+  type StepStatus,
+} from '../shared/queue.ts'
 
 export type NewStep = {
   prKey: string
@@ -19,6 +29,8 @@ export type NewStep = {
 
 export type NewEntry = {
   kind: EntryKind
+  /** How a stack lands. Left out, one pull request at a time. */
+  method?: StackMethod
   repo: string
   trunk: string
   title: string
@@ -29,6 +41,7 @@ type EntryRow = {
   id: string
   position: number
   kind: EntryKind
+  method: string
   repo: string
   trunk: string
   title: string
@@ -67,7 +80,7 @@ export type QueueStore = ReturnType<typeof attachQueue>
 
 export function attachQueue(db: DatabaseSync, hooks: { onMerged?: (prKey: string) => void } = {}) {
   const readEntries = db.prepare(
-    `SELECT id, position, kind, repo, trunk, title, status, error, created_at, updated_at, started_at, finished_at, archived
+    `SELECT id, position, kind, method, repo, trunk, title, status, error, created_at, updated_at, started_at, finished_at, archived
      FROM merge_entries ORDER BY position ASC`,
   )
   const readSteps = db.prepare(
@@ -109,6 +122,7 @@ export function attachQueue(db: DatabaseSync, hooks: { onMerged?: (prKey: string
       id: row.id,
       position: row.position,
       kind: row.kind,
+      method: stackMethodOf(row.method),
       repo: row.repo,
       trunk: row.trunk,
       title: row.title,
@@ -126,7 +140,7 @@ export function attachQueue(db: DatabaseSync, hooks: { onMerged?: (prKey: string
   function load(id: string): MergeEntry | null {
     const row = db
       .prepare(
-        `SELECT id, position, kind, repo, trunk, title, status, error, created_at, updated_at, started_at, finished_at
+        `SELECT id, position, kind, method, repo, trunk, title, status, error, created_at, updated_at, started_at, finished_at
        FROM merge_entries WHERE id = ?`,
       )
       .get(id) as EntryRow | undefined
@@ -241,9 +255,9 @@ export function attachQueue(db: DatabaseSync, hooks: { onMerged?: (prKey: string
       try {
         db.prepare(
           `INSERT INTO merge_entries (
-             id, position, kind, repo, trunk, title, status, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
-        ).run(id, position, input.kind, input.repo, input.trunk, input.title, now, now)
+             id, position, kind, method, repo, trunk, title, status, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+        ).run(id, position, input.kind, input.method ?? 'one-at-a-time', input.repo, input.trunk, input.title, now, now)
         input.steps.forEach((step, index) => {
           insertStep.run(
             crypto.randomUUID(),
