@@ -13,6 +13,7 @@ A stack can now merge three ways. One at a time works as before. Skip rebases me
 ### Also
 
 - Fix all threads now starts on pull requests and stacks with dozens of long threads. When they would make too long a message, the agent gets a shorter list and reads each thread from GitHub itself.
+- Vercel's deployment comments no longer start with a `[vc]: #…` line. Hidden link definitions like it are left out, as on GitHub.
 
 ## 9 December 2026
 

@@ -30,6 +30,8 @@ export type Block =
 const DETAILS_SLOT = /^\uE000details:(\d+)$/
 const DETAILS_OPEN = /^[ \t]*<details(\s[^>]*)?>/i
 const COMMENT_OPEN = /^ {0,3}<!--/
+/** A link reference definition, `[label]: url "title"`, such as the `[vc]: #…` Vercel opens its comments with. GitHub doesn't show these. */
+const LINK_DEFINITION = /^ {0,3}\[[^\]^][^\]]*\]:[ \t]*(?:<[^<>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/
 
 export function parseMarkdown(source: string): Block[] {
   return parseMarkdownAt(source, 0)
@@ -135,6 +137,11 @@ function parseBlocks(source: string, slots: Block[], depth: number): Block[] {
       if (alert) parts.shift()
       const children = parseMarkdownAt(parts.join('\n'), depth + 1)
       blocks.push(alert ? { type: 'quote', alert: alert[1]!.toLowerCase() as Alert, children } : { type: 'quote', children })
+      continue
+    }
+    // As in CommonMark, a definition can start a paragraph but not interrupt one.
+    if (LINK_DEFINITION.test(line)) {
+      index += 1
       continue
     }
     const parts: string[] = []

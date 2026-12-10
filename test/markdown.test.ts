@@ -441,4 +441,24 @@ Body
       ])
     })
   })
+  it('hides link reference definitions, as Vercel opens its comments with', () => {
+    const blocks = parseMarkdown(`[vc]: #abc123:eyJpc01vbm9yZXBvIjp0cnVlfQ==
+**The latest updates on your projects**.
+
+[docs]: https://example.com "Docs"
+
+Text then
+[not]: a definition mid-paragraph`)
+
+    expect(blocks).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'strong', children: [{ type: 'text', text: 'The latest updates on your projects' }] },
+          { type: 'text', text: '.' },
+        ],
+      },
+      { type: 'paragraph', children: [{ type: 'text', text: 'Text then [not]: a definition mid-paragraph' }] },
+    ])
+  })
 })
