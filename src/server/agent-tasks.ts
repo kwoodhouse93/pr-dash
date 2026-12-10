@@ -134,6 +134,10 @@ function ghThreadCommands(id: string): string[] {
 }
 
 function threadPrompt(pr: PullRequest, thread: ThreadFix, extra: string): string {
+  return fitted((detail) => threadLines(pr, thread, extra, detail))
+}
+
+function threadLines(pr: PullRequest, thread: ThreadFix, extra: string, detail: Detail): string[] {
   const lines = [
     `Address this review thread on pull request #${pr.number}.`,
     '',
@@ -146,12 +150,16 @@ function threadPrompt(pr: PullRequest, thread: ThreadFix, extra: string): string
   ]
   if (thread.id) lines.push('', `The thread's GitHub node ID is ${thread.id}. With the GitHub CLI:`, ...ghThreadCommands(thread.id))
   if (extra) lines.push('', 'Additional instructions:', extra)
-  lines.push('', 'Review thread:', ...threadDetail(thread, THREAD_HUNK_ALONE))
+  lines.push(...readThreads(detail), '', 'Review thread:', ...threadDetail(thread, detail, THREAD_HUNK_ALONE))
   lines.push('', ...context(pr))
-  return lines.join('\n')
+  return lines
 }
 
 function threadsPrompt(pr: PullRequest, threads: ThreadFix[]): string {
+  return fitted((detail) => threadsLines(pr, threads, detail))
+}
+
+function threadsLines(pr: PullRequest, threads: ThreadFix[], detail: Detail): string[] {
   const lines = [
     `Address every unresolved review thread on pull request #${pr.number}. There ${threads.length === 1 ? 'is 1' : `are ${threads.length}`}, listed below.`,
     '',
@@ -167,15 +175,20 @@ function threadsPrompt(pr: PullRequest, threads: ThreadFix[]): string {
     ...ghThreadCommands('<thread id>'),
     '',
     'End with a short summary: for each thread, whether you fixed it, pushed back, or left it for the reviewer.',
+    ...readThreads(detail),
   ]
   threads.forEach((thread, index) => {
-    lines.push('', `Thread ${index + 1}${thread.id ? ` (node ID ${thread.id})` : ''}:`, ...threadDetail(thread, THREAD_HUNK_EACH))
+    lines.push('', `Thread ${index + 1}${thread.id ? ` (node ID ${thread.id})` : ''}:`, ...threadDetail(thread, detail, THREAD_HUNK_EACH))
   })
   lines.push('', ...context(pr))
-  return lines.join('\n')
+  return lines
 }
 
 function stackThreadsPrompt(bottom: PullRequest, stack: StackThreads[]): string {
+  return fitted((detail) => stackThreadsLines(bottom, stack, detail))
+}
+
+function stackThreadsLines(bottom: PullRequest, stack: StackThreads[], detail: Detail): string[] {
   const count = stack.reduce((sum, item) => sum + item.threads.length, 0)
   const lines = [
     `Address every unresolved review thread across a stack of ${stack.length} pull requests. There ${count === 1 ? 'is 1' : `are ${count}`}, listed below under the pull request each is on.`,
@@ -206,6 +219,7 @@ function stackThreadsPrompt(bottom: PullRequest, stack: StackThreads[]): string 
     '',
     'The stack, from the bottom up:',
     ...stack.map(({ pr }) => `- #${pr.number}: ${pr.title} (head branch ${pr.headRef}, based on ${pr.baseRef}) ${pr.url}`),
+    ...readThreads(detail),
   ]
   let index = 0
   for (const { pr, threads } of stack) {
@@ -213,7 +227,7 @@ function stackThreadsPrompt(bottom: PullRequest, stack: StackThreads[]): string 
     lines.push('', `## #${pr.number}: ${pr.title}`)
     for (const thread of threads) {
       index += 1
-      lines.push('', `Thread ${index} on #${pr.number}${thread.id ? ` (node ID ${thread.id})` : ''}:`, ...threadDetail(thread, THREAD_HUNK_EACH))
+      lines.push('', `Thread ${index} on #${pr.number}${thread.id ? ` (node ID ${thread.id})` : ''}:`, ...threadDetail(thread, detail, THREAD_HUNK_EACH))
     }
   }
   const issues = [...new Map(stack.flatMap(({ pr }) => pr.linearIssues).map((issue) => [issue.identifier, issue])).values()]
@@ -223,30 +237,80 @@ function stackThreadsPrompt(bottom: PullRequest, stack: StackThreads[]): string 
     `You start on the bottom branch, ${bottom.headRef}. Check out each other branch from origin as you reach it, and push it to its own head branch.`,
     'Work on the existing head branches named above and push only to them. Do not create a separate pull request.',
   )
-  return lines.join('\n')
+  return lines
 }
 
 /** A diff hunk can be long. With many threads, each keeps less of it: the agent can read the code itself. */
 const THREAD_HUNK_ALONE = Number.POSITIVE_INFINITY
 const THREAD_HUNK_EACH = 3000
 
-function threadDetail(thread: ThreadFix, hunkLimit: number): string[] {
+/**
+ * The longest prompt sent. T3 Code refuses a message over 120,000 characters, and the notes added after the
+ * prompt need room. Past this, threads are described more briefly and the agent reads them from GitHub.
+ */
+export const PROMPT_BUDGET = 100_000
+
+/** How much of each thread the prompt carries: all of it, its comments shortened without the diff, or a line to find it by. */
+type Detail = 'full' | 'brief' | 'list'
+const BRIEF_COMMENT = 800
+const LIST_COMMENT = 200
+
+function fitted(build: (detail: Detail) => string[]): string {
+  let prompt = ''
+  for (const detail of ['full', 'brief', 'list'] as const) {
+    prompt = build(detail).join('\n')
+    if (prompt.length <= PROMPT_BUDGET) break
+  }
+  return prompt
+}
+
+/** When threads are cut short, how the agent reads each one in full. */
+function readThreads(detail: Detail): string[] {
+  if (detail === 'full') return []
+  return [
+    '',
+    detail === 'brief'
+      ? 'There is too much to include every thread in full, so the diffs are left out and long comments are cut short.'
+      : 'There is too much to include every thread, so each is listed with only the start of its first comment.',
+    'Read each thread in full before you judge it. With the GitHub CLI:',
+    `- Read: gh api graphql -f query='query($id: ID!) { node(id: $id) { ... on PullRequestReviewThread { path line isOutdated first: comments(first: 1) { nodes { diffHunk } } comments(first: 100) { nodes { author { login } body } } } } }' -f id=<thread id>`,
+  ]
+}
+
+function threadDetail(thread: ThreadFix, detail: Detail, hunkLimit: number): string[] {
   const lines = [`- ${threadPlace(thread)}${thread.outdated ? ' (outdated)' : ''}`]
   if (thread.url) lines.push(`- ${thread.url}`)
+  const comments = thread.comments.filter((comment) => comment.body.trim())
+  if (detail === 'list') {
+    const first = comments[0]
+    if (first) {
+      const more = comments.length > 1 ? ` (and ${comments.length - 1} more comment${comments.length === 2 ? '' : 's'})` : ''
+      lines.push(`- ${first.author ?? 'Someone'}${more}: ${clip(first.body.trim().replace(/\s+/g, ' '), LIST_COMMENT)}`)
+    }
+    return lines
+  }
   let truncated = thread.truncated
-  const hunk = thread.diffHunk?.trimEnd()
+  const hunk = detail === 'full' ? thread.diffHunk?.trimEnd() : undefined
   if (hunk) {
     const kept = hunk.length > hunkLimit ? hunk.slice(-hunkLimit) : hunk
     if (kept !== hunk) truncated = true
     lines.push('', 'Diff:', '```diff', kept, '```')
   }
-  const comments = thread.comments.filter((comment) => comment.body.trim())
   if (comments.length) {
     lines.push('', 'Comments:')
-    for (const comment of comments) lines.push('', `${comment.author ?? 'Someone'}:`, comment.body.trim())
+    for (const comment of comments) {
+      const body = comment.body.trim()
+      const kept = detail === 'brief' ? clip(body, BRIEF_COMMENT) : body
+      if (kept !== body) truncated = true
+      lines.push('', `${comment.author ?? 'Someone'}:`, kept)
+    }
   }
   if (truncated) lines.push('', 'Part of this thread was left out.')
   return lines
+}
+
+function clip(text: string, limit: number): string {
+  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text
 }
 
 function named(text: string): string {
