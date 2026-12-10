@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { agentBlocker, leadingStatus, parseAgentRequest, sessionNote, sessionStatusLabel, type ThreadFix } from '../src/shared/agents.ts'
 import { cursorLinks, cursorPushedBranch, cursorSessionStatus } from '../src/shared/cursor.ts'
 import type { Check, AgentSession, PullRequest } from '../src/shared/types.ts'
-import { agentTask } from '../src/server/agent-tasks.ts'
+import { agentTask, PROMPT_BUDGET } from '../src/server/agent-tasks.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -374,6 +374,44 @@ describe('agent shortcuts', () => {
 
     expect(sessionNote({ kind: 'stack-threads', stack })).toBe('2 unresolved threads across 2 pull requests')
     expect(sessionNote({ kind: 'stack-threads' })).toBe('Unresolved threads across the stack')
+  })
+
+  it('keeps a prompt for many long threads short enough to send, and says how to read them', () => {
+    const many = (count: number, body: number) =>
+      Array.from({ length: count }, (_, index) =>
+        thread({
+          id: `PRRT_${index}`,
+          diffHunk: 'z'.repeat(3_000),
+          comments: [
+            { author: 'coderabbitai', body: `Finding ${index}. ${'y'.repeat(body)}` },
+            { author: 'ada', body: 'Agreed.' },
+          ],
+        }),
+      )
+
+    const few = agentTask(pull(), { kind: 'threads', threads: many(2, 1_000) }).prompt
+    expect(few).toContain('```diff')
+    expect(few).not.toContain('... on PullRequestReviewThread')
+
+    // Too long in full: the diffs go and the comments are cut short.
+    const brief = agentTask(pull(), { kind: 'threads', threads: many(49, 2_000) }).prompt
+    expect(brief.length).toBeLessThanOrEqual(PROMPT_BUDGET + 1_000)
+    expect(brief).not.toContain('```diff')
+    expect(brief).toContain('the diffs are left out and long comments are cut short')
+    expect(brief).toContain('... on PullRequestReviewThread')
+    expect(brief).toContain('Thread 49 (node ID PRRT_48):')
+    expect(brief).toContain('ada:\nAgreed.')
+
+    // Too long even so: each thread is a line or two, and the agent reads the rest.
+    const stack = [
+      { pr: pull(), threads: many(200, 6_000) },
+      { pr: pull({ number: 2, headRef: 'two', baseRef: 'feature' }), threads: many(49, 6_000) },
+    ]
+    const list = agentTask(pull(), { kind: 'stack-threads', stack }).prompt
+    expect(list.length).toBeLessThanOrEqual(PROMPT_BUDGET + 1_000)
+    expect(list).toContain('each is listed with only the start of its first comment')
+    expect(list).toContain('- coderabbitai (and 1 more comment): Finding 0. yyy')
+    expect(list).toContain('Thread 249 on #2 (node ID PRRT_48):')
   })
 
   it('shortens a huge review thread before the agent sees it', () => {

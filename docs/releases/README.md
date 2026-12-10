@@ -2,6 +2,12 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 10 December 2026
+
+### Also
+
+- Fix all threads now starts on pull requests and stacks with dozens of long threads. When they would make too long a message, the agent gets a shorter list and reads each thread from GitHub itself.
+
 ## 9 December 2026
 
 ### Tours for a whole stack
