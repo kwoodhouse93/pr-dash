@@ -1,0 +1,99 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { StackMethod } from '../src/shared/queue.ts'
+import { DEFAULT_FILTERS, DEFAULT_SORT } from '../src/shared/types.ts'
+import { buildOutline } from '../src/shared/view.ts'
+import { MenuProvider } from '../src/web/menus.tsx'
+import { PrTable } from '../src/web/table.tsx'
+import { pullRequest } from './support/pull.ts'
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const approved = [{ login: 'grace', human: true, state: 'APPROVED' as const, submittedAt: '2026-10-02T01:00:00Z' }]
+const prs = [pullRequest(1, { reviewers: approved }), pullRequest(2, { baseRef: 'branch-1', reviewers: approved })]
+
+describe('stack merge button', () => {
+  let root: Root | null = null
+  let queued: [string, StackMethod][] = []
+
+  afterEach(() => {
+    act(() => root?.unmount())
+    root = null
+    queued = []
+    document.body.innerHTML = ''
+  })
+
+  async function render(stackMethod: StackMethod) {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const outline = buildOutline(prs, [], DEFAULT_FILTERS, DEFAULT_SORT)
+    const ids = [...(outline.unassigned?.stacks ?? []), ...(outline.unassigned?.singles ?? [])].map((block) => block.id)
+    await act(async () => {
+      root?.render(
+        <MenuProvider>
+          <PrTable
+            mode="mine"
+            outline={outline}
+            sort={DEFAULT_SORT}
+            initiatives={[]}
+            prByKey={new Map(prs.map((pr) => [pr.key, pr]))}
+            showRepo={false}
+            expanded={new Set(ids)}
+            collapsed={new Set()}
+            onSort={() => {}}
+            onToggle={() => {}}
+            onToggleSection={() => {}}
+            onAssign={async () => {}}
+            onCreateAssigned={async () => {}}
+            onMerge={async () => {}}
+            onRetry={async () => {}}
+            onStackMerge={async (key, method) => {
+              queued.push([key, method])
+            }}
+            stackMethod={stackMethod}
+            onMarkReady={async () => {}}
+            queueByKey={new Map()}
+            holds={new Map()}
+            onRerun={async () => ''}
+            onStartAgent={async () => ({ url: 'https://example.test' })}
+            onRebase={async () => {}}
+            flat={new Set()}
+            onToggleFlat={() => {}}
+            onRefreshPr={async () => {}}
+            linearConfigured={false}
+            onUpdateIssue={async () => {}}
+            onLinkIssue={async () => {}}
+            viewer={null}
+            onFeedback={() => {}}
+          />
+        </MenuProvider>,
+      )
+    })
+  }
+
+  const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+
+  it('queues the stack the default way from the Merge button', async () => {
+    await render('skip-rebase')
+    const merge = button('Squash and merge #2 and 1 below')
+    expect(merge?.title).toBe('Skip rebases')
+    await act(async () => merge!.click())
+    expect(queued).toEqual([['initech/frontend#2', 'skip-rebase']])
+  })
+
+  it('queues one merge another way from the arrow beside it', async () => {
+    await render('one-at-a-time')
+    await act(async () => button('Choose how to merge #2 and 1 below')!.click())
+    const items = [...document.querySelectorAll<HTMLButtonElement>('.stack-method-menu [role="menuitem"]')]
+    expect(items.map((item) => item.querySelector('.stack-method-name')?.textContent)).toEqual(['One at a timedefault', 'Skip rebases', 'Top-down'])
+    await act(async () => items[2]!.click())
+    expect(queued).toEqual([['initech/frontend#2', 'top-down']])
+  })
+})

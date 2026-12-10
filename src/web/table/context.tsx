@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import { activeHoldNames, type CheckHold, type CiDisplay, displayCi, worstDisplay } from '../../shared/ci.ts'
-import type { RowMark } from '../../shared/queue.ts'
+import type { RowMark, StackMethod } from '../../shared/queue.ts'
 import { mergeLineKeys } from '../../shared/stacks.ts'
 import type { Initiative, PullRequest, ListName } from '../../shared/types.ts'
 import type { StackBlock } from '../../shared/view.ts'
@@ -46,7 +46,10 @@ export type TableShared = {
   onCreateAssigned: (name: string, keys: string[]) => Promise<void>
   onMerge: (key: string) => Promise<void>
   onRetry: (entryId: string) => Promise<void>
-  onStackMerge: (key: string) => Promise<void>
+  /** Queues the pull request and those below it, landed the way `method` says. */
+  onStackMerge: (key: string, method: StackMethod) => Promise<void>
+  /** How a stack lands unless its merge picks another way. */
+  stackMethod: StackMethod
   onMarkReady: (key: string) => Promise<void>
   onRerun: (keys: string[], mode: 'failed' | 'all') => Promise<string>
   onRebase: (key: string) => Promise<void>

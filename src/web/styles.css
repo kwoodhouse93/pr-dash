@@ -618,6 +618,22 @@ span.author { display: inline-flex; align-items: center; gap: 8px; min-width: 0;
 .merge-action { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .primary.merge, .ghost.merge { padding: 4px 12px; font-size: 14px; white-space: nowrap; }
 .merge-held { display: inline-flex; gap: 8px; align-items: center; }
+/* A stack's Merge button, and beside it the arrow that picks how this one merge lands. */
+.merge-split { display: inline-flex; align-items: stretch; }
+.merge-split > .primary.merge { border-radius: 8px 0 0 8px; }
+.primary.merge-more {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 7px;
+  border-left: 1px solid color-mix(in oklab, var(--on-solid) 30%, var(--accent));
+  border-radius: 0 8px 8px 0;
+}
+.primary.merge-more svg { width: 10px; height: 10px; }
+.popover.stack-method-menu { width: min(340px, calc(100vw - 24px)); }
+.menu-item.stack-method { display: grid; gap: 1px; align-items: start; padding: 7px 8px; }
+.stack-method-name { display: flex; align-items: baseline; gap: 8px; color: var(--text); }
+.stack-method-default { color: var(--faint); font-size: 12px; }
+.stack-method-note { color: var(--muted); font-size: 13px; line-height: 1.35; white-space: normal; }
 .merge-error { margin: 0; max-width: 280px; color: var(--red); font-size: 12px; line-height: 1.35; }
 tbody tr.held > td,
 tbody tr.held.child > td,
@@ -2229,6 +2245,8 @@ html [data-sonner-toast][data-styled='true'] [data-content] { min-width: 0; flex
 }
 .primary:hover:not(:disabled) { filter: brightness(1.07); }
 .primary.merge:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 14px var(--accent-glow); }
+/* The two halves of a split button stay level with each other. */
+.merge-split > .primary:hover:not(:disabled) { transform: none; }
 .primary:active:not(:disabled) { transform: scale(0.97); box-shadow: none; }
 tbody td { transition: background-color 110ms; }
 

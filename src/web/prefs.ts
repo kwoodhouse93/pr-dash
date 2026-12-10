@@ -1,3 +1,4 @@
+import { stackMethodOf, type StackMethod } from '../shared/queue.ts'
 import { DEFAULT_FILTERS, DEFAULT_SORT, isListName, type CiLevel, type Filters, type ListName, type Sort, type SortKey } from '../shared/types.ts'
 import { DEFAULT_THEME, themeOf, type ThemeId } from '../shared/themes.ts'
 import { christmasOf, type Christmas } from '../shared/christmas.ts'
@@ -41,6 +42,8 @@ export type Preferences = {
   christmas: Christmas | null
   /** Whether a pull request's menu offers to merge it without its required approval. */
   mergeUnapproved: boolean
+  /** How Merge lands a stack, unless that merge picks another way. */
+  stackMethod: StackMethod
   /** Whether HTML comments in descriptions and comments are shown, muted. GitHub hides them. */
   markdownComments: boolean
   /** The T3 Code this browser is paired with, so its threads open in a tab. Null hands them off to the T3 Code app. */
@@ -74,6 +77,7 @@ export function loadPreferences(): Preferences {
       seasonal: raw.seasonal !== false,
       christmas: christmasOf(raw.christmas),
       mergeUnapproved: raw.mergeUnapproved === true,
+      stackMethod: stackMethodOf(raw.stackMethod),
       markdownComments: raw.markdownComments === true,
       t3PairPrompt: raw.t3PairPrompt !== false,
       t3Origin: typeof raw.t3Origin === 'string' && /^https?:\/\//.test(raw.t3Origin) ? raw.t3Origin : null,
@@ -106,6 +110,7 @@ function fresh(): Preferences {
     seasonal: true,
     christmas: null,
     mergeUnapproved: false,
+    stackMethod: 'one-at-a-time',
     markdownComments: false,
     t3Origin: null,
     t3PairPrompt: true,
