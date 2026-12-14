@@ -22,6 +22,12 @@ describe('highlightLine', () => {
       want: ['kw:SELECT', 'kw:FROM', 'kw:WHERE', 'lit:now', 'com:-- old'],
     },
     { name: 'Python', path: 'a.py', text: 'def run(self): return None  # skip', want: ['kw:def', 'fn:run', 'lit:self', 'kw:return', 'lit:None', 'com:# skip'] },
+    {
+      name: 'GraphQL',
+      path: 'schema.graphql',
+      text: 'type Deal implements Node { id: ID!, name(locale: String = "en"): String } # shown',
+      want: ['kw:type', 'type:Deal', 'kw:implements', 'type:Node', 'type:ID', 'fn:name', 'type:String', 'str:"en"', 'type:String', 'com:# shown'],
+    },
     { name: 'an escaped quote', path: 'a.ts', text: 'say("a \\"b\\" c")', want: ['fn:say', 'str:"a \\"b\\" c"'] },
     { name: 'a field named like a keyword', path: 'a.ts', text: 'item.default = 1', want: ['num:1'] },
     {
