@@ -152,7 +152,7 @@ describe('fix a review thread with Cursor', () => {
       return { url: 'https://cursor.com/agents/bc-9' }
     })
     await openThread()
-    await click(document.querySelector('button[aria-label="Fix src/web/queue.tsx:12-18 with Cursor"]'))
+    await click(document.querySelector('button[aria-label="Fix src/web/queue.tsx:12-18 with Grok Build"]'))
     expect(started).toEqual([
       {
         key: 'acme/app#7',
@@ -209,7 +209,7 @@ describe('fix a review thread with Cursor', () => {
     })
     await click(document.querySelector('.feedback-hit'))
     expect(document.querySelector('.fix-all p')?.textContent).toBe('2 unresolved threads')
-    await click(document.querySelector('button[aria-label="Fix all 2 unresolved threads with Cursor"]'))
+    await click(document.querySelector('button[aria-label="Fix all 2 unresolved threads with Grok Build"]'))
     expect(started).toEqual([{ key: 'acme/app#7', request: { kind: 'threads' } }])
     expect(opened).toEqual(['https://cursor.com/agents/bc-7'])
   })

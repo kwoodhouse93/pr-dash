@@ -27,7 +27,7 @@ type CursorRunResponse = CursorErrorBody & {
   git?: { branches?: { branch?: string | null }[] }
 }
 
-const NO_KEY = 'Set CURSOR_API_KEY on the server to start Cursor agents.'
+const NO_KEY = 'Set CURSOR_API_KEY on the server to start Grok Build agents.'
 
 export const cursorProvider: AgentProvider = {
   id: 'cursor',
@@ -51,7 +51,7 @@ async function startCursorAgent({ pr, request, task }: AgentStart): Promise<Agen
   )
   const agentId = body.agent?.id ?? body.id
   const runId = body.run?.id ?? body.agent?.latestRunId
-  if (!agentId || !runId) throw new Error('Cursor started without returning an agent link.')
+  if (!agentId || !runId) throw new Error('Grok Build started without returning an agent link.')
   return newSession('cursor', {
     agentId,
     runId,
@@ -109,7 +109,7 @@ async function reaching<T>(work: () => Promise<T>): Promise<T> {
     if (error instanceof CursorRefused || error instanceof AgentUnavailable) throw error
     // A cancelled refresh, not a silent Cursor.
     if (error instanceof Error && error.name === 'AbortError') throw error
-    throw new AgentUnavailable('unreachable', `Could not reach Cursor: ${error instanceof Error ? error.message : String(error)}`)
+    throw new AgentUnavailable('unreachable', `Could not reach Grok Build: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
@@ -158,5 +158,5 @@ function parseResponse(text: string): CursorErrorBody {
 
 function cursorError(status: number, body: CursorErrorBody): string {
   const detail = typeof body.error === 'string' ? body.error : (body.error?.message ?? body.message)
-  return detail ? `Cursor ${status}: ${detail.slice(0, 300)}` : `Cursor request failed (${status}).`
+  return detail ? `Grok Build ${status}: ${detail.slice(0, 300)}` : `Grok Build request failed (${status}).`
 }

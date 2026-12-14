@@ -3,7 +3,7 @@ import { cursorLinks } from './cursor.ts'
 import type { AgentKind, AgentProviderId, AgentRouting, AgentSession, AgentSessionStatus, Check, PullRequest } from './types.ts'
 
 export const AGENT_PROVIDERS: { id: AgentProviderId; label: string }[] = [
-  { id: 'cursor', label: 'Cursor' },
+  { id: 'cursor', label: 'Grok Build' },
   { id: 't3', label: 'T3 Code' },
   { id: 'orca', label: 'Orca' },
 ]

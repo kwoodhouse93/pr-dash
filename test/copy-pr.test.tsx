@@ -311,16 +311,16 @@ describe('copy pull request ids', () => {
 
     await render([top, bottom], true)
     await click(rowFor(1236).querySelector('button.row-menu'))
-    await click(menuItem('Fix all 3 unresolved threads across the stack of 2 with Cursor'))
+    await click(menuItem('Fix all 3 unresolved threads across the stack of 2 with Grok Build'))
     expect(started).toEqual([{ key: bottom.key, kind: 'stack-threads' }])
 
     // With threads on more than one pull request, those are chosen from a step of their own.
     started.length = 0
     await render([top, bottom])
     await click(document.querySelector('button.row-menu'))
-    expect(menuItem('Fix all 2 unresolved threads on #1236 with Cursor')).toBeUndefined()
-    await click(menuItem('Fix all threads on a pull request with Cursor…'))
-    await click(menuItem('Fix all 1 unresolved thread on #1234 with Cursor'))
+    expect(menuItem('Fix all 2 unresolved threads on #1236 with Grok Build')).toBeUndefined()
+    await click(menuItem('Fix all threads on a pull request with Grok Build…'))
+    await click(menuItem('Fix all 1 unresolved thread on #1234 with Grok Build'))
     expect(started).toEqual([{ key: bottom.key, kind: 'threads' }])
 
     await render(
