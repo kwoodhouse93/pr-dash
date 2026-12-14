@@ -95,7 +95,7 @@ export function fold(opening: boolean) {
 
 /** Whether what was pressed is the cross that closes a popup, a drawer or a dialog. */
 function closes(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('button:is(.popover-close, .dv-panel-close, .dv-find-close):not(:disabled)'))
+  return target instanceof Element && Boolean(target.closest('button:is(.popover-close, .dv-find-close):not(:disabled)'))
 }
 
 /**

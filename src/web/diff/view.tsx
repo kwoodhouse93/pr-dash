@@ -976,9 +976,6 @@ export function DiffView({
                   </button>
                 ))}
               </div>
-              <button type="button" className="dv-icon-btn dv-panel-close" aria-label="Hide the side panel" title="Hide the side panel" onClick={hidePanel}>
-                <Icon name="x" />
-              </button>
             </header>
             {/* Both stay mounted, so a half-written reply survives a look at the description. */}
             <div className="dv-tab-panel" role="tabpanel" id="dv-panel-about" aria-labelledby="dv-tab-about" hidden={tab !== 'about'}>
