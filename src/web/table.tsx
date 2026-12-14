@@ -121,7 +121,7 @@ export function PrTable({
     if (!revealing) return
     // After the sections and the stack have opened, so the row is there to find.
     const frame = requestAnimationFrame(() => {
-      const row = body.current?.querySelector<HTMLElement>(`tr[data-row="${CSS.escape(revealing.key)}"]`)
+      const row = body.current?.querySelector<HTMLElement>(`tr[data-row="${CSS.escape(revealing.key)}"]:not(.ghost)`)
       if (!row) return
       row.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
       row.classList.remove('revealed')

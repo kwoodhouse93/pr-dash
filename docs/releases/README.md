@@ -12,6 +12,7 @@ When a stack is split across sections, such as pull requests that close differen
 
 ### Also
 
+- In a split stack, the “… 2 pull requests below” line now opens to show those pull requests in place, dimmed and marked with their own issue. Press it again to fold them away. The line is set in the normal text font rather than code type.
 - The dashboard calls Cursor by its new name, Grok Build, in Settings, the row menu, the agents list and Activity. Agents start as before, with the same `CURSOR_API_KEY`.
 - Go and Python diffs keep their colours when a hunk starts partway through a raw string or docstring. Before, the closing quote read as an opening one and the rest of the hunk showed as one long string.
 - GraphQL files (`.graphql`, `.graphqls`, `.gql`) are now coloured in diffs.

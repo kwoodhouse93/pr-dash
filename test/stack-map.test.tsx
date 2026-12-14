@@ -125,4 +125,16 @@ describe('stack map', () => {
     await act(async () => merge.click())
     expect(queued).toEqual(['initech/frontend#2'])
   })
+
+  it('shows the pull requests a gap line stands for in place, dimmed, until it is pressed again', async () => {
+    await render()
+    const gap = () => [...document.querySelectorAll<HTMLButtonElement>('.gap-toggle')].find((button) => button.textContent?.includes('below'))!
+    expect(gap().textContent).toBe('… 2 pull requests below · other issues')
+    await act(async () => gap().click())
+    expect(gap().getAttribute('aria-expanded')).toBe('true')
+    expect(gap().textContent).toBe('Hide 2 pull requests below · other issues')
+    expect([...document.querySelectorAll('tr.ghost')].map((row) => row.getAttribute('data-row'))).toEqual(['initech/frontend#2', 'initech/frontend#1'])
+    await act(async () => gap().click())
+    expect(document.querySelectorAll('tr.ghost')).toHaveLength(0)
+  })
 })

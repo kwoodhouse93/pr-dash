@@ -487,12 +487,16 @@ tr.subhead td {
 }
 tr.ellipsis td {
   color: var(--faint);
-  font-family: "Source Code Pro", ui-monospace, monospace;
-  font-weight: 300;
   font-size: 14px;
   padding-top: 4px;
   padding-bottom: 4px;
 }
+/* The line for hidden pull requests shows them in place when pressed. */
+.gap-toggle { margin-left: -6px; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.gap-toggle:hover { background: var(--chip); color: var(--text); }
+/* Pull requests shown from that line are listed in another section, so they are dimmed until pointed at. */
+tbody tr.ghost > td:not(.grip) > * { opacity: 0.5; }
+tbody tr.ghost:hover > td:not(.grip) > *, tbody tr.ghost:focus-within > td:not(.grip) > * { opacity: 0.9; }
 tr.stack { cursor: pointer; }
 tr.pending { cursor: progress; }
 tr.pending button { pointer-events: none; }
