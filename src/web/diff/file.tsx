@@ -23,7 +23,7 @@ import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { Markdown } from '../markdown.tsx'
 import { prHref, usePrLinkHost } from '../pr-links.tsx'
-import { highlightLine, languageOf, type ScanState, type Token } from './highlight.ts'
+import { highlightLine, languageOf, openingState, stateAfter, type ScanState, type Token } from './highlight.ts'
 import type { DiffLayout } from './store.ts'
 import type { PlacedStep } from '../../shared/tour.ts'
 import { StepCard } from './tour.tsx'
@@ -91,10 +91,13 @@ function tokenize(lines: DiffLine[], path: string): Token[][] {
   const language = languageOf(path)
   let left: ScanState = null
   let right: ScanState = null
-  return lines.map((line) => {
+  return lines.map((line, index) => {
     if (line.kind === 'hunk') {
-      left = null
-      right = null
+      const end = lines.findIndex((next, at) => at > index && next.kind === 'hunk')
+      const hunk = lines.slice(index + 1, end < 0 ? undefined : end)
+      const side = (skip: DiffLine['kind']) => hunk.filter((next) => next.kind !== skip).map((next) => next.text)
+      left = openingState(side('add'), language)
+      right = openingState(side('del'), language)
       return []
     }
     if (line.kind === 'del') {
@@ -547,7 +550,8 @@ function ShownLines({
   language: ReturnType<typeof languageOf>
   layout: DiffLayout
 }) {
-  let state: ScanState = null
+  // The whole file is here, so read it from the top to know whether these lines start inside a string or comment.
+  let state = useMemo(() => stateAfter(lines.slice(0, from - 1), language), [lines, from, language])
   const rows: ReactNode[] = []
   for (let number = from; number < from + count; number += 1) {
     const text = lines[number - 1] ?? ''

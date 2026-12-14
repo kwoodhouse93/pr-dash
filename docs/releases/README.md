@@ -7,6 +7,7 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 ### Also
 
 - The dashboard calls Cursor by its new name, Grok Build, in Settings, the row menu, the agents list and Activity. Agents start as before, with the same `CURSOR_API_KEY`.
+- Go and Python diffs keep their colours when a hunk starts partway through a raw string or docstring. Before, the closing quote read as an opening one and the rest of the hunk showed as one long string.
 
 ## 10 December 2026
 

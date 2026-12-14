@@ -1,6 +1,6 @@
 // Colours code by a small scanner for each language: keywords, strings, comments, numbers, types and calls.
 // It reads one line at a time and carries an open block comment or multi-line string to the next, which is
-// what a diff needs: lines arrive in runs, and a hunk starts afresh.
+// what a diff needs: lines arrive in runs. A hunk can start inside a string, so `openingState` guesses where it starts.
 
 export type TokenKind = 'kw' | 'str' | 'com' | 'num' | 'type' | 'fn' | 'lit' | 'tag' | 'plain'
 
@@ -269,4 +269,21 @@ function wordKind(word: string, language: Language, text: string, after: number,
   // `uuid.UUID` and `React.ReactNode` are types reached through a package.
   if (language.capsAreTypes && /^[A-Z]/.test(word)) return 'type'
   return 'plain'
+}
+
+/** The state after reading these lines, starting in `state`. */
+export function stateAfter(texts: string[], language: Language | null, state: ScanState = null): ScanState {
+  for (const text of texts) state = highlightLine(text, language, state).state
+  return state
+}
+
+/**
+ * The state a run of lines from the middle of a file most likely starts in. A hunk can begin inside a Go raw string or a
+ * Python docstring, and then its closing quote reads as an opening one and colours the rest of the hunk as a string. If
+ * reading from nothing leaves such a string open, but reading from inside one closes everything, the run began inside one.
+ */
+export function openingState(texts: string[], language: Language | null): ScanState {
+  const end = stateAfter(texts, language)
+  if (end?.kind !== 'str') return null
+  return stateAfter(texts, language, end) === null ? end : null
 }

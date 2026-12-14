@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { highlightLine, languageOf, type ScanState } from '../src/web/diff/highlight.ts'
+import { highlightLine, languageOf, openingState, type ScanState } from '../src/web/diff/highlight.ts'
 
 const kinds = (text: string, path: string, state: ScanState = null) =>
   highlightLine(text, languageOf(path), state)
@@ -43,5 +43,22 @@ describe('highlightLine', () => {
 
   it('leaves a file it does not know as plain text', () => {
     expect(highlightLine('anything at all', languageOf('notes.txt'), null).tokens).toEqual([{ kind: 'plain', text: 'anything at all' }])
+  })
+})
+
+describe('openingState', () => {
+  const go = languageOf('a.go')
+
+  it('starts a hunk inside a raw string when its closing backtick would otherwise open one', () => {
+    const hunk = ['\t"minimum": {"from": null},', '}`, string(events["changed"].Changes))', '', 'sent := emails(t, inv)']
+    expect(openingState(hunk, go)).toEqual({ close: '`', kind: 'str' })
+  })
+
+  it('starts outside when the hunk reads cleanly from nothing', () => {
+    expect(openingState(['x := `raw`', 'y := 1'], go)).toBeNull()
+  })
+
+  it('starts outside when neither reading closes everything', () => {
+    expect(openingState(['x := `a` + `b', 'y := `c` + `d'], go)).toBeNull()
   })
 })
