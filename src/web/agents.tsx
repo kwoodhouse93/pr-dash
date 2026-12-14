@@ -20,7 +20,7 @@ export function statusDetail(session: AgentSession): string {
   const name = providerLabel(session.provider)
   switch (session.status) {
     case 'creating':
-      return session.provider === 'cursor' ? 'Cursor is starting a cloud agent.' : `${name} is starting a thread.`
+      return session.provider === 'cursor' ? 'Grok Build is starting a cloud agent.' : `${name} is starting a thread.`
     case 'running':
       return agentWork(session.kind, session.provider)
     case 'waiting':
@@ -35,7 +35,7 @@ export function statusDetail(session: AgentSession): string {
       return `This ${name} run was cancelled.`
     case 'expired':
       if (session.provider === 'orca') return 'Its worktree is no longer in Orca.'
-      return session.provider === 'cursor' ? 'This Cursor run expired.' : `This thread is no longer in ${name}.`
+      return session.provider === 'cursor' ? 'This Grok Build run expired.' : `This thread is no longer in ${name}.`
   }
 }
 

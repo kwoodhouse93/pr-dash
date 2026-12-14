@@ -2,6 +2,12 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 14 December 2026
+
+### Also
+
+- The dashboard calls Cursor by its new name, Grok Build, in Settings, the row menu, the agents list and Activity. Agents start as before, with the same `CURSOR_API_KEY`.
+
 ## 10 December 2026
 
 ### Choose how a stack merges

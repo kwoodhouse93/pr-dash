@@ -167,7 +167,7 @@ describe('merge action', () => {
       },
     })
     await openRowMenu()
-    const item = document.querySelector<HTMLButtonElement>('button.menu-item[aria-label="Fix all 3 unresolved threads on #7 with Cursor"]')
+    const item = document.querySelector<HTMLButtonElement>('button.menu-item[aria-label="Fix all 3 unresolved threads on #7 with Grok Build"]')
     expect(item?.textContent).toContain('3 unresolved')
     await act(async () => item!.click())
     expect(started).toEqual([{ key: 'acme/app#7', request: { kind: 'threads' } }])

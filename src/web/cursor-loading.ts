@@ -12,7 +12,7 @@ export function cursorLoadingHtml(work: string, colors: LoadingColors): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Starting Cursor</title>
+<title>Starting Grok Build</title>
 <style>
   :root { color-scheme: ${colors.scheme}; }
   * { box-sizing: border-box; }
@@ -93,12 +93,12 @@ export function cursorLoadingHtml(work: string, colors: LoadingColors): string {
     <div class="mark">
       <div class="orbit" aria-hidden="true"></div>
       <div class="orbit-inner" aria-hidden="true"></div>
-      <svg class="logo" viewBox="590 290 420 420" role="img" aria-label="Cursor">
+      <svg class="logo" viewBox="590 290 420 420" role="img" aria-label="Grok Build">
         <path fill="#F7F7F4" d="M1000 300H600V700H1000V300Z"></path>
         <path fill="#14120B" d="${CURSOR_CUBE}"></path>
       </svg>
     </div>
-    <h1>Starting Cursor</h1>
+    <h1>Starting Grok Build</h1>
     <p role="status">This tab will redirect when your agent is ready.</p>
     <p class="work">${escapeHtml(work)}</p>
     <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>

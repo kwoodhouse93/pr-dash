@@ -51,7 +51,7 @@ function checks(patch: Partial<AgentChecks> = {}): AgentChecks {
   return {
     t3Origin: 'http://127.0.0.1:3773',
     providers: [
-      { id: 'cursor', health: { state: 'unconfigured', detail: 'Set CURSOR_API_KEY on the server to start Cursor agents.' } },
+      { id: 'cursor', health: { state: 'unconfigured', detail: 'Set CURSOR_API_KEY on the server to start Grok Build agents.' } },
       { id: 't3', health: { state: 'ready', detail: 't3 v0.1.10' } },
       { id: 'orca', health: { state: 'unreachable', detail: 'Orca is not running on this machine. Start it, then try again.' } },
     ],
@@ -131,11 +131,11 @@ describe('agent settings and launch', () => {
       row.querySelector('.agent-health')?.textContent,
     ])
     expect(health).toEqual([
-      ['unconfigured', 'CursorNot set up'],
+      ['unconfigured', 'Grok BuildNot set up'],
       ['ready', 'T3 Codet3 v0.1.10Ready'],
       ['unreachable', 'OrcaNot answering'],
     ])
-    expect(document.querySelector('.agent-provider p')?.textContent).toBe('Set CURSOR_API_KEY on the server to start Cursor agents.')
+    expect(document.querySelector('.agent-provider p')?.textContent).toBe('Set CURSOR_API_KEY on the server to start Grok Build agents.')
     const rows = [...document.querySelectorAll('.agent-repo')]
     // acme/app follows the default, Cursor, so it needs no folder.
     expect(rows[0]?.querySelector('.agent-problem')).toBeNull()
@@ -614,7 +614,7 @@ describe('agent settings and launch', () => {
     expect(document.querySelector('.error')?.textContent).toMatch(/not running/)
     expect(start).toHaveBeenCalledTimes(1)
     const offer = toasts.toastError.mock.calls[0]?.[1] as { alsoOffer: { label: string; onClick: () => void } }
-    expect(offer.alsoOffer.label).toBe('Use Cursor instead')
+    expect(offer.alsoOffer.label).toBe('Use Grok Build instead')
     await act(async () => offer.alsoOffer.onClick())
     expect(start).toHaveBeenLastCalledWith('acme/app#7', { kind: 'ci' }, 'cursor')
     expect(tab.location.replace).toHaveBeenCalledWith('https://cursor.com/agents/bc-1')
