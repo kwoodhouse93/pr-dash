@@ -69,11 +69,38 @@ export function stackMethodLabel(method: StackMethod): string {
   }
 }
 
+/**
+ * How a single pull request lands, named by the stack method that does the same to each of a stack's pull requests.
+ * `one-at-a-time` brings the branch up to date with the trunk whenever it is behind, then waits for its CI.
+ * `skip-rebase` merges it as it stands, and updates it only when the trunk requires an up-to-date branch.
+ */
+export const PULL_METHODS: readonly StackMethod[] = ['one-at-a-time', 'skip-rebase']
+
+/** The single pull request method that matches the default stack method. Top-down has nothing to merge down, so it skips the update. */
+export function pullMethodFor(stack: StackMethod): StackMethod {
+  return stack === 'one-at-a-time' ? 'one-at-a-time' : 'skip-rebase'
+}
+
+export const PULL_METHOD_NOTES: Partial<Record<StackMethod, string>> = {
+  'one-at-a-time': 'Brings the branch up to date with the trunk if it is behind, then waits for its CI.',
+  'skip-rebase': 'Merges the branch as it stands, and updates it only when the trunk requires an up-to-date branch.',
+}
+
+export function pullMethodLabel(method: StackMethod): string {
+  return method === 'one-at-a-time' ? 'Update first' : 'As it stands'
+}
+
+/** The tag that marks an entry that does not land the usual way. */
+export function entryMethodLabel(entry: Pick<MergeEntry, 'kind' | 'method'>): string | null {
+  if (entry.method === 'one-at-a-time') return null
+  return entry.kind === 'stack' ? stackMethodLabel(entry.method) : pullMethodLabel(entry.method)
+}
+
 export type MergeEntry = {
   id: string
   position: number
   kind: EntryKind
-  /** How a stack lands. Always `one-at-a-time` for a single pull request. */
+  /** How the entry lands. A single pull request uses `one-at-a-time` or `skip-rebase`, as `PULL_METHODS` says. */
   method: StackMethod
   repo: string
   trunk: string

@@ -412,10 +412,14 @@ export function SettingsPage({
               {onStackMethod ? (
                 <div className="panel-row setting">
                   <div>
-                    <h3>Stack merges</h3>
-                    <p className="panel-note">{STACK_METHOD_NOTES[stackMethod]} The arrow beside a stack's Merge button picks another way for one merge.</p>
+                    <h3>Merge method</h3>
+                    <p className="panel-note">
+                      {STACK_METHOD_NOTES[stackMethod]} A single pull request{' '}
+                      {stackMethod === 'one-at-a-time' ? 'is brought up to date first' : 'merges as it stands'}. The arrow beside a Merge button picks another
+                      way for one merge.
+                    </p>
                   </div>
-                  <div className="segmented" role="group" aria-label="Stack merges">
+                  <div className="segmented" role="group" aria-label="Merge method">
                     {STACK_METHODS.map((method) => (
                       <button key={method} type="button" aria-pressed={stackMethod === method} onClick={() => onStackMethod(method)}>
                         {stackMethodLabel(method)}

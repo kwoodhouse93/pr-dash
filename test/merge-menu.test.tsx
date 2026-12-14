@@ -16,11 +16,12 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const approved = [{ login: 'grace', human: true, state: 'APPROVED' as const, submittedAt: '2026-10-02T01:00:00Z' }]
-const prs = [pullRequest(1, { reviewers: approved }), pullRequest(2, { baseRef: 'branch-1', reviewers: approved })]
+const stack = [pullRequest(1, { reviewers: approved }), pullRequest(2, { baseRef: 'branch-1', reviewers: approved })]
+const single = [pullRequest(7, { reviewers: approved })]
 
-describe('stack merge button', () => {
+describe('merge buttons', () => {
   let root: Root | null = null
-  let queued: [string, StackMethod][] = []
+  let queued: [string, StackMethod | undefined][] = []
 
   afterEach(() => {
     act(() => root?.unmount())
@@ -29,7 +30,7 @@ describe('stack merge button', () => {
     document.body.innerHTML = ''
   })
 
-  async function render(stackMethod: StackMethod) {
+  async function render(stackMethod: StackMethod, prs = stack) {
     const container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -52,7 +53,9 @@ describe('stack merge button', () => {
             onToggleSection={() => {}}
             onAssign={async () => {}}
             onCreateAssigned={async () => {}}
-            onMerge={async () => {}}
+            onMerge={async (key, method) => {
+              queued.push([key, method])
+            }}
             onRetry={async () => {}}
             onStackMerge={async (key, method) => {
               queued.push([key, method])
@@ -95,5 +98,22 @@ describe('stack merge button', () => {
     expect(items.map((item) => item.querySelector('.stack-method-name')?.textContent)).toEqual(['One at a timedefault', 'Skip rebases', 'Top-down'])
     await act(async () => items[2]!.click())
     expect(queued).toEqual([['initech/frontend#2', 'top-down']])
+  })
+
+  it('merges a single pull request as it stands when stacks skip rebases', async () => {
+    await render('skip-rebase', single)
+    const merge = button('Squash and merge #7')
+    expect(merge?.title).toBe('As it stands')
+    await act(async () => merge!.click())
+    expect(queued).toEqual([['initech/frontend#7', 'skip-rebase']])
+  })
+
+  it('offers a single pull request the update choice but not top-down', async () => {
+    await render('top-down', single)
+    await act(async () => button('Choose how to merge #7')!.click())
+    const items = [...document.querySelectorAll<HTMLButtonElement>('.stack-method-menu [role="menuitem"]')]
+    expect(items.map((item) => item.querySelector('.stack-method-name')?.textContent)).toEqual(['Update first', 'As it standsdefault'])
+    await act(async () => items[0]!.click())
+    expect(queued).toEqual([['initech/frontend#7', 'one-at-a-time']])
   })
 })

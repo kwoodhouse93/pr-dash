@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { stackMethodLabel, stepLabel, type MergeEntry, type MergeLog, type MergeStep, type QueueSnapshot } from '../shared/queue.ts'
+import { entryMethodLabel, stepLabel, type MergeEntry, type MergeLog, type MergeStep, type QueueSnapshot } from '../shared/queue.ts'
 import { RepoIcon } from './repo-mark.tsx'
 import { formatClock, formatDuration, formatExact, formatWhen } from './format.ts'
 import { PrLink } from './pr-links.tsx'
@@ -138,10 +138,11 @@ function NowCard({ entry, onCancel, onRetry }: { entry: MergeEntry; onCancel: Ca
   const failed = entry.status === 'failed'
   const [retrying, setRetrying] = useState(false)
   const merged = entry.steps.filter((step) => step.status === 'merged').length
+  const tag = entryMethodLabel(entry)
   const shape =
     entry.kind === 'stack'
-      ? `stack of ${entry.steps.length} into ${entry.trunk}${entry.method === 'one-at-a-time' ? '' : `, ${stackMethodLabel(entry.method).toLowerCase()}`}`
-      : `pull request into ${entry.trunk}${entry.kind === 'unapproved' ? ', without approval' : ''}`
+      ? `stack of ${entry.steps.length} into ${entry.trunk}${tag ? `, ${tag.toLowerCase()}` : ''}`
+      : `pull request into ${entry.trunk}${entry.kind === 'unapproved' ? ', without approval' : ''}${tag ? `, ${tag.toLowerCase()}` : ''}`
   return (
     <article className={`queue-now ${entry.status}`}>
       <header>
@@ -185,6 +186,7 @@ function NowCard({ entry, onCancel, onRetry }: { entry: MergeEntry; onCancel: Ca
 function EntryRow({ entry, lead, trail }: { entry: MergeEntry; lead: ReactNode; trail: ReactNode }) {
   const [open, setOpen] = useState(false)
   const only = entry.kind === 'stack' ? undefined : entry.steps[0]
+  const tag = entryMethodLabel(entry)
   const toggle = () => setOpen((value) => !value)
   return (
     <li>
@@ -198,12 +200,13 @@ function EntryRow({ entry, lead, trail }: { entry: MergeEntry; lead: ReactNode; 
             </PrLink>
             <button type="button" className="queue-row-main rest" aria-expanded={open} aria-label={`Details for #${only.number}`} onClick={toggle}>
               <span className="queue-num">#{only.number}</span>
+              {tag ? <span className="queue-tag">{tag}</span> : null}
             </button>
           </>
         ) : (
           <button type="button" className="queue-row-main" aria-expanded={open} onClick={toggle}>
             <span className="queue-row-title">{entry.title}</span>
-            {entry.method === 'one-at-a-time' ? null : <span className="queue-tag">{stackMethodLabel(entry.method)}</span>}
+            {tag ? <span className="queue-tag">{tag}</span> : null}
             <Segments steps={entry.steps} />
           </button>
         )}

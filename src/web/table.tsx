@@ -79,7 +79,7 @@ export function PrTable({
   onToggleSection: (id: string) => void
   onAssign: (initiativeId: string, keys: string[], action: 'add' | 'remove') => Promise<void>
   onCreateAssigned: (name: string, keys: string[]) => Promise<void>
-  onMerge: (key: string) => Promise<void>
+  onMerge: (key: string, method?: StackMethod) => Promise<void>
   /** Left out, a pull request's menu does not offer to merge it without approval. */
   onMergeUnapproved?: (key: string) => Promise<void>
   onRetry: (entryId: string) => Promise<void>

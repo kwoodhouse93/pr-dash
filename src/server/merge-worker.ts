@@ -50,8 +50,11 @@ export function kickMergeWorker() {
   void Promise.resolve(booted).then(() => pumpAll())
 }
 
-/** `unapproved` queues a pull request whose required approval is the one thing it lacks. */
-export async function enqueuePull(db: DashboardDb, key: string, unapproved = false) {
+/**
+ * `unapproved` queues a pull request whose required approval is the one thing it lacks.
+ * `method` is one of `PULL_METHODS`: whether the branch is brought up to date before it merges.
+ */
+export async function enqueuePull(db: DashboardDb, key: string, unapproved = false, method: StackMethod = 'one-at-a-time') {
   const pr = findPull(db, key)
   if (db.queue.blocksKey(pr.key)) throw new MergeRejected(`#${pr.number} is already in the merge queue.`)
   const block = (item: PullRequest) =>
@@ -70,6 +73,7 @@ export async function enqueuePull(db: DashboardDb, key: string, unapproved = fal
   }
   const entry = db.queue.enqueue({
     kind: unapproved ? 'unapproved' : 'pr',
+    method,
     repo: pr.repo,
     trunk: pr.defaultBranch,
     title: pr.title,
@@ -660,8 +664,8 @@ async function waitUntilReady(entry: MergeEntry, step: MergeStep, asIs = false):
       continue
     }
     // A pull request tried as it stands is behind the squash of the one below it, and any branch falls behind a busy
-    // trunk while its CI runs. The newer methods only update a branch when the trunk requires it, which GitHub reports
-    // as BEHIND. One at a time keeps updating any branch that is behind.
+    // trunk while its CI runs. The other methods, and a single pull request merged as it stands, only update a branch
+    // when the trunk requires it, which GitHub reports as BEHIND. One at a time keeps updating any branch that is behind.
     const trustMergeState = asIs || entry.method !== 'one-at-a-time'
     const decision = interpretWait(
       trustMergeState ? { ...live, behindBy: null } : live,
@@ -670,7 +674,7 @@ async function waitUntilReady(entry: MergeEntry, step: MergeStep, asIs = false):
       entry.kind === 'unapproved' ? { requiredApprovals: savedPull(step)?.requiredApprovals ?? 1, teamReviews: savedPull(step)?.teamReviews } : null,
     )
     // Right after the queue rebases a branch, GitHub reports its old head for a few seconds, with the old head's checks.
-    if (entry.method !== 'one-at-a-time' && live.headOid !== step.headOid && oldHeads < STALE_HEAD_LIMIT) {
+    if (entry.kind === 'stack' && entry.method !== 'one-at-a-time' && live.headOid !== step.headOid && oldHeads < STALE_HEAD_LIMIT) {
       oldHeads += 1
       lastReason = note(entry.id, `Waiting for GitHub to show the new head of #${step.number}.`, lastReason)
       if (!(await pause(entry.id, 5_000))) {
