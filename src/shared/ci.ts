@@ -71,20 +71,29 @@ function checksOnLatestRuns(checks: Check[]): Check[] {
   })
 }
 
-/** Latest non-skipped run of each check name. A newer skip drops the check. */
-export function selectChecks(checks: Check[]): Check[] {
+/**
+ * Latest non-skipped run of each check name. A newer skip drops the check, except for the names in `keepThroughSkip`:
+ * an approval check skipped by a later event, such as an edit to the pull request, keeps its latest real result,
+ * because GitHub still holds the pull request on it.
+ */
+export function selectChecks(checks: Check[], keepThroughSkip: readonly string[] = []): Check[] {
   const groups = new Map<string, Check[]>()
   for (const check of checksOnLatestRuns(checks)) {
     const list = groups.get(check.name) ?? []
     list.push(check)
     groups.set(check.name, list)
   }
+  const kept = new Set(keepThroughSkip)
   const selected: Check[] = []
-  for (const group of groups.values()) {
+  for (const [name, group] of groups) {
     group.sort((a, b) => stamp(b) - stamp(a))
     const latest = group[0]
-    if (!latest || checkPhase(latest) === 'skip') continue
-    selected.push(latest)
+    if (!latest) continue
+    if (checkPhase(latest) !== 'skip') selected.push(latest)
+    else if (kept.has(name)) {
+      const real = checks.filter((check) => check.name === name && checkPhase(check) !== 'skip').sort((a, b) => stamp(b) - stamp(a))[0]
+      if (real) selected.push(real)
+    }
   }
   selected.sort((a, b) => a.name.localeCompare(b.name))
   return selected

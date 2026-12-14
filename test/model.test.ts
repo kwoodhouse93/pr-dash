@@ -200,6 +200,21 @@ describe('ci', () => {
     expect(ciLevel(checks)).toBe('red')
   })
 
+  it('keeps the latest real result of an approval check through a newer skip', () => {
+    const checks = [
+      check({ name: 'Engineering review', conclusion: 'FAILURE', workflowName: 'Engineering review', workflowRunId: 1, completedAt: '2026-12-14T12:39:19Z' }),
+      check({ name: 'Engineering review', conclusion: 'SKIPPED', workflowName: 'Engineering review', workflowRunId: 2, completedAt: '2026-12-14T12:40:04Z' }),
+      check({ name: 'lint', conclusion: 'SKIPPED', completedAt: '2026-12-14T12:40:04Z' }),
+    ]
+    expect(selectChecks(checks)).toEqual([])
+    const kept = selectChecks(checks, ['Engineering review'])
+    expect(kept.map((item) => [item.name, item.conclusion])).toEqual([['Engineering review', 'FAILURE']])
+  })
+
+  it('drops an approval check that has only been skipped', () => {
+    expect(selectChecks([check({ name: 'Engineering review', conclusion: 'SKIPPED' })], ['Engineering review'])).toEqual([])
+  })
+
   it('keeps the latest run of a check name', () => {
     const selected = selectChecks([
       check({ name: 'Check', conclusion: 'FAILURE', completedAt: '2026-10-20T10:00:00Z' }),
