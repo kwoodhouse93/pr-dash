@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 14 December 2026
 
+### See the whole stack from any part of it
+
+When a stack is split across sections, such as pull requests that close different issues, each of its rows shows the whole stack as segments at the end of the title. Segments for pull requests in this section are filled, and those listed elsewhere or hidden by a filter are outlined. Click the segments for a map of the stack: point at a pull request to light up its row, or press Go to open its section and scroll to it. The map also has the stack's actions: merge up to the top of this section, review the stack, and fix all threads in the stack. Draft segments are now faded rather than outlined, so an outline always means elsewhere.
+
+![A stack map open over the list, listing three pull requests across two issues with Go beside each](media/2026-12-14/stack-map.png)
+
 ### Also
 
 - The dashboard calls Cursor by its new name, Grok Build, in Settings, the row menu, the agents list and Activity. Agents start as before, with the same `CURSOR_API_KEY`.

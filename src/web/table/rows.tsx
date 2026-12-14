@@ -1,8 +1,6 @@
 import { type CSSProperties, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { stepLabel } from '../../shared/queue.ts'
 import type { Rail } from '../../shared/rails.ts'
-import { SEGMENT_LABEL, segmentState, type SegmentState } from '../../shared/segments.ts'
-import { downstackKeys, type Parents } from '../../shared/stacks.ts'
+import { SEGMENT_LABEL, segmentState } from '../../shared/segments.ts'
 import type { LinearIssue, PullRequest } from '../../shared/types.ts'
 import { blockRails, type Bucket, type StackBlock } from '../../shared/view.ts'
 import { firstToReview } from '../diff/stack-strip.tsx'
@@ -31,6 +29,8 @@ import {
 import { foremost, MergeControls, QueueStatus } from './merge.tsx'
 import { ReviewControl } from './review.tsx'
 import { RowMenu } from './row-menu.tsx'
+import { branchCount, segmentForest, SegmentRun } from './segments.tsx'
+import { isSplit, StackMap } from './stack-map.tsx'
 
 type Spine = 'start' | 'mid' | 'end' | 'only'
 
@@ -198,6 +198,7 @@ function DataRow({
             {pr.title}
           </PrLink>
           <ApprovalNeeded prs={[pr]} />
+          <StackMap id={`stack-map:${flip}`} block={block} current={pr.key} />
         </div>
         <Subline menuScope={pr.id} issues={hideIssue ? [] : pr.linearIssues} />
       </td>
@@ -290,6 +291,8 @@ function SummaryRow({
     segments.map((segment) => segment.pr),
     viewer,
   )
+  // A stack split across sections shows all of itself at the end of the line instead.
+  const split = isSplit(block)
   return (
     <tr
       className={`stack ${ci === 'red' ? 'fail' : ''}${allDraft ? ' draft' : ''}${mark ? ' held' : ''}${locked ? ' pending' : ''}${spineClass(spine, tone)}${motionClass(
@@ -297,6 +300,7 @@ function SummaryRow({
         motion,
       )}`}
       data-row={openId}
+      data-keys={visible.map((pr) => pr.key).join(' ')}
       data-flip={flip}
       onClick={(event) => {
         if (pressedControl(event.target)) return
@@ -310,20 +314,22 @@ function SummaryRow({
           {summary.draftCount > 0 ? (
             <span className="pill draft">{summary.draftCount === visible.length ? 'Draft' : `${summary.draftCount} draft`}</span>
           ) : null}
-          <span
-            className="segments"
-            role="img"
-            title={`${readyCount} of ${segments.length} ${mode === 'review' ? 'approved by you' : 'ready to merge'}`}
-            aria-label={`${segments.length} pull requests, bottom of the stack first: ${segments.map((segment) => SEGMENT_LABEL[mode][segment.state]).join(', ')}`}
-          >
-            <SegmentRun nodes={forest} />
-          </span>
+          {split ? null : (
+            <span
+              className="segments"
+              role="img"
+              title={`${readyCount} of ${segments.length} ${mode === 'review' ? 'approved by you' : 'ready to merge'}`}
+              aria-label={`${segments.length} pull requests, bottom of the stack first: ${segments.map((segment) => SEGMENT_LABEL[mode][segment.state]).join(', ')}`}
+            >
+              <SegmentRun nodes={forest} />
+            </span>
+          )}
           <PrLink url={summary.url} title={summary.title} reviewKey={stackStart?.key}>
             {summary.title}
           </PrLink>
           {branches > 1 ? <span className="pill">{branches} branches</span> : null}
-          {summary.partial ? <span className="pill">partial</span> : null}
           <ApprovalNeeded prs={visible} />
+          <StackMap id={`stack-map:${flip}`} block={block} current={visible.length === 1 ? visible[0]!.key : null} />
         </div>
         <Subline menuScope={block.id} issues={issues} />
       </td>
@@ -389,59 +395,6 @@ function Grip({ spine, rail = null, hollow = false }: { spine: Spine | null; rai
         </span>
       ) : null}
     </td>
-  )
-}
-
-type SegmentNode = { pr: PullRequest; state: SegmentState; above: SegmentNode[] }
-
-/** The shown pull requests as a tree, bottom first. One hidden in between does not break the line. */
-function segmentForest(bottomFirst: { pr: PullRequest; state: SegmentState }[], parents: Parents): SegmentNode[] {
-  const nodes = new Map<string, SegmentNode>(bottomFirst.map((item) => [item.pr.key, { ...item, above: [] }]))
-  const roots: SegmentNode[] = []
-  // Top first, so the branch that is listed first is also drawn first.
-  for (const item of bottomFirst.slice().reverse()) {
-    const node = nodes.get(item.pr.key)!
-    const below = downstackKeys(parents, item.pr.key)
-      .slice(1)
-      .find((key) => nodes.has(key))
-    if (below) nodes.get(below)!.above.push(node)
-    else roots.push(node)
-  }
-  return roots
-}
-
-function branchCount(nodes: SegmentNode[]): number {
-  return nodes.reduce((total, node) => total + (node.above.length ? branchCount(node.above) : 1), 0)
-}
-
-/** One segment for each pull request. Where the stack branches, each branch gets its own line. */
-function SegmentRun({ nodes }: { nodes: SegmentNode[] }) {
-  const { mode, queueByKey: marks } = useTable()
-  const { leaving } = useContext(MotionContext)
-  if (nodes.length === 0) return null
-  if (nodes.length > 1) {
-    return (
-      <span className="seg-fork">
-        {nodes.map((node) => (
-          <span key={node.pr.id} className="segments">
-            <SegmentRun nodes={[node]} />
-          </span>
-        ))}
-      </span>
-    )
-  }
-  const node = nodes[0]!
-  // While the stack is in the merge queue, the segment being merged pulses and the ones that have landed are green.
-  const step = marks.get(node.pr.key)?.status
-  const queued = step === 'merged' || step === 'restacked' ? ' q-done' : step === 'merging' || step === 'rebasing' || step === 'waiting' ? ' q-live' : ''
-  return (
-    <>
-      <i
-        className={`seg ${node.state}${queued}${leaving.has(node.pr.key) ? ' leaving' : ''}`}
-        title={`#${node.pr.number} · ${step ? stepLabel(step) : SEGMENT_LABEL[mode][node.state]}`}
-      />
-      <SegmentRun nodes={node.above} />
-    </>
   )
 }
 

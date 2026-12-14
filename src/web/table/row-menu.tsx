@@ -16,7 +16,7 @@ import { UnapprovedMergeContext, useStackLock, useTable } from './context.tsx'
 import { MarkdownEditor } from '../editor/markdown-editor.tsx'
 
 /** Every pull request in the stack, bottom first. */
-function stackTargets(stackKeys: string[], parents: Parents, prByKey: Map<string, PullRequest>): PullRequest[] {
+export function stackTargets(stackKeys: string[], parents: Parents, prByKey: Map<string, PullRequest>): PullRequest[] {
   return stackKeys
     .map((key, index) => ({ pr: prByKey.get(key), depth: downstackKeys(parents, key).length, index }))
     .filter((item): item is { pr: PullRequest; depth: number; index: number } => item.pr != null)
@@ -45,6 +45,39 @@ type RowMenuProps = {
   defaultWholeStack: boolean
   /** The row's pull request is already in the merge queue. */
   queued?: boolean
+}
+
+/** One agent for every unresolved thread in a stack. It runs on the bottom pull request, so a stack has one at a time. */
+export function StackThreadsItem({ stack, onStarted }: { stack: PullRequest[]; onStarted: () => void }) {
+  const agents = useAgentLaunch()
+  const name = useAgentName(stack[0]?.repo ?? null)
+  const unresolved = stack.reduce((sum, item) => sum + item.unresolvedCount, 0)
+  const bottom = stack[0]
+  if (!bottom || unresolved === 0) return null
+  const request: AgentRequest = { kind: 'stack-threads' }
+  const running = activeSession(bottom, 'stack-threads')
+  const starting = agents.pending === launchTag(bottom.key, request)
+  const count = `${unresolved}${stack.some((item) => item.threadsTruncated) ? '+' : ''}`
+  return (
+    <MenuItem
+      icon="unresolved"
+      label={starting ? `Starting ${name}…` : running ? `${providerLabel(running.provider)} is fixing stack threads` : 'Fix all threads in stack'}
+      name={
+        starting
+          ? `Starting ${name}…`
+          : running
+            ? `${providerLabel(running.provider)} is fixing threads across the stack`
+            : `Fix all ${count} unresolved threads across the stack of ${stack.length} with ${name}`
+      }
+      right={`stack · ${count}`}
+      disabled={running !== null || agents.pending !== null}
+      onClick={() => {
+        void agents.launch(bottom, request).then((opened) => {
+          if (opened) onStarted()
+        })
+      }}
+    />
+  )
 }
 
 export function RowMenu(props: RowMenuProps) {
@@ -90,8 +123,6 @@ function RowMenuBody(props: RowMenuProps) {
   const copyTargets = downstackTargets(props.parents, props.primaryKey, prByKey, props.prs)
   const stack = props.stackKeys.length > 1 ? stackTargets(props.stackKeys, props.parents, prByKey) : []
   const stackStart = stack.length > 1 ? firstToReview(stack, viewer) : undefined
-  const stackUnresolved = stack.reduce((sum, item) => sum + item.unresolvedCount, 0)
-  const stackThreads = stack.length > 1 && stackUnresolved > 0 ? { bottom: stack[0]!, request: { kind: 'stack-threads' } as AgentRequest } : null
   const chases = [
     ...(pr && !props.defaultWholeStack ? [{ label: `Copy review chase for #${pr.number}`, scope: 'this PR', prs: [pr] }] : []),
     ...(stack.length > 1 ? [{ label: 'Copy review chase for stack', scope: 'stack', prs: stack }] : []),
@@ -270,35 +301,7 @@ function RowMenuBody(props: RowMenuProps) {
             />
           </>
         ) : null}
-        {stackThreads
-          ? (() => {
-              // One agent for the whole stack. It runs on the bottom pull request, so a stack has one at a time.
-              const { bottom, request } = stackThreads
-              const running = activeSession(bottom, 'stack-threads')
-              const starting = agents.pending === launchTag(bottom.key, request)
-              const count = `${stackUnresolved}${stack.some((item) => item.threadsTruncated) ? '+' : ''}`
-              return (
-                <MenuItem
-                  icon="unresolved"
-                  label={starting ? `Starting ${name}…` : running ? `${providerLabel(running.provider)} is fixing stack threads` : 'Fix all threads in stack'}
-                  name={
-                    starting
-                      ? `Starting ${name}…`
-                      : running
-                        ? `${providerLabel(running.provider)} is fixing threads across the stack`
-                        : `Fix all ${count} unresolved threads across the stack of ${stack.length} with ${name}`
-                  }
-                  right={`stack · ${count}`}
-                  disabled={running !== null || agents.pending !== null}
-                  onClick={() => {
-                    void agents.launch(bottom, request).then((opened) => {
-                      if (opened) close()
-                    })
-                  }}
-                />
-              )
-            })()
-          : null}
+        {stack.length > 1 ? <StackThreadsItem stack={stack} onStarted={close} /> : null}
         {unresolved.length === 1 ? fixThreads(unresolved[0]!, false) : null}
         {unresolved.length > 1 ? (
           <MenuItem

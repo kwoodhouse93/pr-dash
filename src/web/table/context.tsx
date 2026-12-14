@@ -58,6 +58,10 @@ export type TableShared = {
   onLinkIssue: (key: string, identifier: string) => Promise<void>
   /** Opens a pull request's changes, to read them and review. */
   onOpenDiff: (key: string) => void
+  /** Whether a pull request is listed anywhere in the table, folded away or not. */
+  listed: (key: string) => boolean
+  /** Opens whatever folds a listed pull request away, then scrolls to its row and marks it for a moment. */
+  onReveal: (key: string) => void
 }
 
 export const TableContext = createContext<TableShared | null>(null)
