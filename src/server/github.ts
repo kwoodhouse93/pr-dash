@@ -455,6 +455,7 @@ async function hydrate(
   previous: PullRequest[] = [],
   forceChecks = false,
   local: LocalResolutions = {},
+  approvals: Record<string, string[]> = {},
 ): Promise<{ viewer: string; pullRequests: PullRequest[]; warning: string | null }> {
   const previousById = new Map(previous.map((pr) => [pr.id, pr]))
   const repos = [...new Set(nodes.map((node) => node.repository.nameWithOwner))]
@@ -485,6 +486,7 @@ async function hydrate(
       viewer,
       teams,
       requiredNames: rules?.checks ?? [],
+      approvalNames: approvals[node.repository.nameWithOwner],
       requiredApprovals: rules?.requiredApprovals ?? 0,
       dismissStale: rules?.dismissStale ?? false,
       pathReviews: rules?.pathReviews,
@@ -514,6 +516,8 @@ export type ListHydration = {
   forceChecks?: boolean
   /** What the viewer resolved on this dashboard only. */
   local?: LocalResolutions
+  /** Each repository's approval checks. */
+  approvals?: Record<string, string[]>
 }
 
 export async function fetchAuthoredPullRequests(
@@ -526,7 +530,19 @@ export async function fetchAuthoredPullRequests(
   if (repos.length === 0) return { viewer: '', pullRequests: [], warning: null }
   const viewer = await loginFor(token)
   const nodes = keptRepos(await fetchSearchNodes(token, authoredSearchQueries(repos), onProgress, 'Fetching your pull requests'), repos)
-  return hydrate(token, viewer, [], nodes, onProgress, null, loadRules, hydration.previous ?? [], hydration.forceChecks === true, hydration.local)
+  return hydrate(
+    token,
+    viewer,
+    [],
+    nodes,
+    onProgress,
+    null,
+    loadRules,
+    hydration.previous ?? [],
+    hydration.forceChecks === true,
+    hydration.local,
+    hydration.approvals,
+  )
 }
 
 export async function fetchReviewPullRequests(
@@ -538,7 +554,19 @@ export async function fetchReviewPullRequests(
 ): Promise<{ viewer: string; pullRequests: PullRequest[]; warning: string | null }> {
   if (repos.length === 0) return { viewer: '', pullRequests: [], warning: null }
   const { viewer, teams, nodes, warning } = await fetchReviewNodes(token, repos, onProgress)
-  return hydrate(token, viewer, teams, nodes, onProgress, warning, loadRules, hydration.previous ?? [], hydration.forceChecks === true, hydration.local)
+  return hydrate(
+    token,
+    viewer,
+    teams,
+    nodes,
+    onProgress,
+    warning,
+    loadRules,
+    hydration.previous ?? [],
+    hydration.forceChecks === true,
+    hydration.local,
+    hydration.approvals,
+  )
 }
 
 let accessibleCache: { at: number; names: string[]; truncated: boolean } | null = null
