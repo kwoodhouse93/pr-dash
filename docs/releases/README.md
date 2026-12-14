@@ -10,6 +10,7 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 - Go and Python diffs keep their colours when a hunk starts partway through a raw string or docstring. Before, the closing quote read as an opening one and the rest of the hunk showed as one long string.
 - GraphQL files (`.graphql`, `.graphqls`, `.gql`) are now coloured in diffs.
 - Merge without approval stays on offer when an approval check failed and a later edit to the pull request added a skipped run of it. The dashboard used to read the skip as the check no longer applying, though GitHub still holds the pull request on the failure.
+- An approval check that was skipped counts as passed, as it does on GitHub. Merge without approval no longer asks you to bypass a ruleset whose check was skipped, such as Probation for someone not on probation.
 
 ## 10 December 2026
 

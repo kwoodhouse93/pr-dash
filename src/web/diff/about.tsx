@@ -1,6 +1,7 @@
 import { failingChecks } from '../../shared/agents.ts'
 import { botStateLabel } from '../../shared/bots.ts'
 import { checkPhase, ciLabel, compareChecks, selectChecks } from '../../shared/ci.ts'
+import { approvalPassed } from '../../shared/approval.ts'
 import type { Check, PullRequest } from '../../shared/types.ts'
 import { formatAgo, formatExact } from '../format.ts'
 import { Icon } from '../icons.tsx'
@@ -38,7 +39,7 @@ export function About({ pr, description }: { pr: PullRequest; description: strin
           const needed = !pr.isDraft && (phase === 'fail' || phase === 'missing')
           return (
             <li key={check.name} className={`dv-fact approval-${needed ? 'needed' : phase}`}>
-              <Icon name={phase === 'success' ? 'tick' : 'person'} />
+              <Icon name={approvalPassed(check) ? 'tick' : 'person'} />
               {needed ? `Needs ${check.name}` : `${check.name} ${PHASE_TEXT[phase].toLowerCase()}`}
             </li>
           )

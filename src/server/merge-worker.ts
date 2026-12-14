@@ -1,7 +1,7 @@
-import { checkPhase, ciLevel } from '../shared/ci.ts'
+import { ciLevel } from '../shared/ci.ts'
 import { isBehindBase } from '../shared/map.ts'
 import { canSquashMerge, sliceParts, stackReviewBar, unapprovedMergeBlock, upstackBlock } from '../shared/merge.ts'
-import { gateCheckNames } from '../shared/approval.ts'
+import { approvalPassed, gateCheckNames } from '../shared/approval.ts'
 import { reviewBypassBlock } from '../shared/rules.ts'
 import {
   bootAction,
@@ -63,7 +63,7 @@ export async function enqueuePull(db: DashboardDb, key: string, unapproved = fal
   const reason = block(withLive(pr, live))
   if (reason) throw new MergeRejected(reason)
   if (unapproved) {
-    const passed = new Set((live.approvalChecks ?? []).filter((check) => checkPhase(check) === 'success').map((check) => check.name))
+    const passed = new Set((live.approvalChecks ?? []).filter(approvalPassed).map((check) => check.name))
     const waiting = (pr.approvalCheckNames ?? []).filter((name) => !passed.has(name))
     const refused = reviewBypassBlock(await readRulesets(token, pr.repo), waiting)
     if (refused) throw new MergeRejected(refused)

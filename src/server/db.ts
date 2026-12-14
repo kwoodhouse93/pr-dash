@@ -363,7 +363,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
   ): PullRequest[] {
     return list.map((pr) => {
       const merged = mergeLinkedIssues(pr, links.get(pr.key) ?? [])
-      const checks = Array.isArray(pr.checks) ? selectChecks(pr.checks) : pr.checks
+      const checks = Array.isArray(pr.checks) ? selectChecks(pr.checks, approvals[pr.repo] ?? []) : pr.checks
       const decorated = {
         ...merged,
         checks,

@@ -95,6 +95,16 @@ describe('approval checks', () => {
     expect(undone).not.toHaveProperty('approvalCheckNames')
   })
 
+  it('counts a skipped approval check as passed, and keeps it through a save', () => {
+    const PROBATION = 'Probation'
+    const pr = withApprovalChecks(stored({ checks: [check('lint', 'SUCCESS'), check(REVIEW, 'FAILURE'), check(PROBATION, 'SKIPPED')] }), [REVIEW, PROBATION])
+    expect(pr.approvalChecks?.map((item) => item.name)).toEqual([REVIEW, PROBATION])
+    expect(approvalsNeeded(pr).map((item) => item.name)).toEqual([REVIEW])
+    expect(pr.mergeDetail).toBe('Waiting on Engineering review.')
+    const saved = withoutApprovalChecks(pr)
+    expect(saved.checks.map((item) => item.name)).toContain(PROBATION)
+  })
+
   it('keeps approval checks when a refresh reuses the stored checks', () => {
     const kept = reuseChecks(withApprovalChecks(stored(), [REVIEW]), ['lint', 'test', REVIEW])
     expect(kept.checks.map((item) => item.name).sort()).toEqual(['Engineering review', 'lint', 'test'])
