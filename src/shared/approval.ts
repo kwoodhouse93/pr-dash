@@ -111,9 +111,15 @@ export function approvalNeedLabel(checks: Pick<Check, 'name'>[]): string {
   return names.length === 1 ? `Needs ${names[0]}` : 'Needs an approval check'
 }
 
+/** Whether an approval check is satisfied. GitHub counts a skipped run of a required check as passing. */
+export function approvalPassed(check: Check): boolean {
+  const phase = checkPhase(check)
+  return phase === 'success' || phase === 'skip'
+}
+
 /** Approval checks that have not passed yet. */
 export function approvalsWaiting(checks: Check[] | undefined): Check[] {
-  return (checks ?? []).filter((check) => checkPhase(check) !== 'success')
+  return (checks ?? []).filter((check) => !approvalPassed(check))
 }
 
 function listNames(names: string[]): string {
@@ -155,8 +161,8 @@ export function withApprovalChecks(pr: PullRequest, names: readonly string[]): P
 /** Undoes `withApprovalChecks`, so the stored pull request does not depend on the setting at the time. */
 export function withoutApprovalChecks(pr: PullRequest): PullRequest {
   if (pr.approvalCheckNames === undefined && pr.approvalChecks === undefined) return pr
-  const { approvalCheckNames: _names, approvalChecks, ...rest } = pr
-  const checks = selectChecks([...rest.checks, ...(approvalChecks ?? [])])
+  const { approvalCheckNames: names, approvalChecks, ...rest } = pr
+  const checks = selectChecks([...rest.checks, ...(approvalChecks ?? [])], names ?? [])
   const merge = mergeReview(rest.reviewDecision, rest.isDraft)
   return { ...rest, checks, ci: ciLevel(checks), mergeMark: merge.mark, mergeDetail: merge.detail }
 }

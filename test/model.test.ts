@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeReview, summarizeReviews } from '../src/shared/approval.ts'
+import { approvalsWaiting, mergeReview, summarizeReviews } from '../src/shared/approval.ts'
 import { canSquashMerge, requiredCheckGate } from '../src/shared/merge.ts'
 import {
   activeHoldNames,
@@ -211,8 +211,11 @@ describe('ci', () => {
     expect(kept.map((item) => [item.name, item.conclusion])).toEqual([['Engineering review', 'FAILURE']])
   })
 
-  it('drops an approval check that has only been skipped', () => {
-    expect(selectChecks([check({ name: 'Engineering review', conclusion: 'SKIPPED' })], ['Engineering review'])).toEqual([])
+  it('keeps the skip of an approval check that has only been skipped, which counts as passed', () => {
+    const kept = selectChecks([check({ name: 'Probation', conclusion: 'SKIPPED' })], ['Probation'])
+    expect(kept.map((item) => [item.name, item.conclusion])).toEqual([['Probation', 'SKIPPED']])
+    expect(approvalsWaiting(kept)).toEqual([])
+    expect(selectChecks([check({ name: 'lint', conclusion: 'SKIPPED' })], ['Probation'])).toEqual([])
   })
 
   it('keeps the latest run of a check name', () => {
