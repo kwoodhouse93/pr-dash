@@ -4,7 +4,7 @@ import { collectHolds, mergeHolds, reconcileHolds, withoutHolds, type CheckHold 
 import { DESKTOP_PAGES, onDesktopEvent } from '../shared/desktop-events.ts'
 import type { FeedbackCounts } from '../shared/feedback.ts'
 import { ICON_FRAMES, iconState, iconSvg } from '../shared/icon.ts'
-import { queueSummary, rowMarks } from '../shared/queue.ts'
+import { pullMethodFor, queueSummary, rowMarks } from '../shared/queue.ts'
 import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
 import { themeOf } from '../shared/themes.ts'
 import { DEFAULT_FILTERS, type AgentSession, isListName, type Filters, type ListName, type PullRequest, type SortKey } from '../shared/types.ts'
@@ -828,8 +828,8 @@ export function App() {
                         leaving={leaving}
                         onUpdateIssue={(identifier, patch) => mutate(() => api.updateLinearIssue(identifier, patch))}
                         onLinkIssue={(key, identifier) => mutate(() => api.linkLinearIssue(key, identifier))}
-                        onMerge={(key) => queueMerge(key, 'pr')}
-                        onMergeUnapproved={prefs.mergeUnapproved ? (key) => queueMerge(key, 'unapproved') : undefined}
+                        onMerge={(key, method) => queueMerge(key, 'pr', method ?? pullMethodFor(prefs.stackMethod))}
+                        onMergeUnapproved={prefs.mergeUnapproved ? (key) => queueMerge(key, 'unapproved', pullMethodFor(prefs.stackMethod)) : undefined}
                         onRetry={async (entryId) => {
                           setQueue(await api.retryMerge(entryId))
                         }}

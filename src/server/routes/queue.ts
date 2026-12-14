@@ -1,5 +1,5 @@
 import { checkPhase, selectChecks } from '../../shared/ci.ts'
-import { STACK_METHODS, stackMethodOf, type StackMethod } from '../../shared/queue.ts'
+import { PULL_METHODS, STACK_METHODS, stackMethodOf, type StackMethod } from '../../shared/queue.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
@@ -27,9 +27,10 @@ export const queueRoutes: Routes = (app, db) => {
   app.post('/api/merge-queue', async (c) => {
     const body = await read<{ key: string; scope: 'pr' | 'downstack' | 'unapproved'; method?: string }>(c)
     const key = required(body.key)
-    if (body.method != null && !STACK_METHODS.includes(body.method as StackMethod)) throw new Refused(`Unknown stack merge method "${body.method}".`)
+    const methods = body.scope === 'downstack' ? STACK_METHODS : PULL_METHODS
+    if (body.method != null && !methods.includes(body.method as StackMethod)) throw new Refused(`Unknown merge method "${body.method}".`)
     if (body.scope === 'downstack') await enqueueDownstack(db, key, stackMethodOf(body.method))
-    else await enqueuePull(db, key, body.scope === 'unapproved')
+    else await enqueuePull(db, key, body.scope === 'unapproved', stackMethodOf(body.method))
     return c.json(db.queue.snapshot())
   })
 

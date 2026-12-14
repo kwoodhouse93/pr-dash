@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 14 December 2026
 
+### Choose whether a single pull request is updated before it merges
+
+A single pull request now follows the merge method in Settings, renamed from Stack merges to Merge method. With One at a time, the queue brings the branch up to date with the trunk if it is behind, as before. With Skip rebases or Top-down, it merges the pull request as it stands and only updates the branch when the trunk requires an up-to-date branch, which saves a CI run. Use the arrow beside Merge to pick Update first or As it stands for one merge.
+
+![The arrow beside Merge, offering Update first and As it stands](media/2026-12-14/single-merge-methods.png)
+
 ### See the whole stack from any part of it
 
 When a stack is split across sections, such as pull requests that close different issues, each of its rows shows the whole stack as segments at the end of the title. Segments for pull requests in this section are filled, and those listed elsewhere or hidden by a filter are outlined. Click the segments for a map of the stack: point at a pull request to light up its row, or press Go to open its section and scroll to it. The map also has the stack's actions: merge up to the top of this section, review the stack, and fix all threads in the stack. Draft segments are now faded rather than outlined, so an outline always means elsewhere.

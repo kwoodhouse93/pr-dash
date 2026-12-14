@@ -232,7 +232,7 @@ app.post('/api/merge-queue', async (c) => {
     id,
     position: merges.entries.length,
     kind: scope === 'unapproved' ? 'unapproved' : scope === 'downstack' ? 'stack' : 'pr',
-    method: scope === 'downstack' ? stackMethodOf(method) : 'one-at-a-time',
+    method: stackMethodOf(method),
     repo: pr.repo,
     trunk: pr.defaultBranch,
     title: pr.title,

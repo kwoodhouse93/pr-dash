@@ -44,7 +44,7 @@ export type TableShared = {
   onToggleFlat: (id: string) => void
   onAssign: (initiativeId: string, keys: string[], action: 'add' | 'remove') => Promise<void>
   onCreateAssigned: (name: string, keys: string[]) => Promise<void>
-  onMerge: (key: string) => Promise<void>
+  onMerge: (key: string, method?: StackMethod) => Promise<void>
   onRetry: (entryId: string) => Promise<void>
   /** Queues the pull request and those below it, landed the way `method` says. */
   onStackMerge: (key: string, method: StackMethod) => Promise<void>

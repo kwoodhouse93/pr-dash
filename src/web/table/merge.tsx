@@ -1,6 +1,18 @@
 import { useId, useRef, useState } from 'react'
 import { canMergeSlice, canSquashMerge } from '../../shared/merge.ts'
-import { type RowMark, STACK_METHOD_NOTES, STACK_METHODS, type StackMethod, stackMethodLabel, stepLabel, type StepStatus } from '../../shared/queue.ts'
+import {
+  PULL_METHOD_NOTES,
+  PULL_METHODS,
+  pullMethodFor,
+  pullMethodLabel,
+  type RowMark,
+  STACK_METHOD_NOTES,
+  STACK_METHODS,
+  type StackMethod,
+  stackMethodLabel,
+  stepLabel,
+  type StepStatus,
+} from '../../shared/queue.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { Icon } from '../icons.tsx'
 import { ClickCard, HoverCard, PopBody, PopHead, useMenuClose } from '../menus.tsx'
@@ -104,12 +116,57 @@ export function QueueStatus({ mark, progress }: { mark: RowMark; progress: boole
 
 function StackMergeButton({ count, pr }: { count: number; pr: PullRequest }) {
   const { onStackMerge, stackMethod } = useTable()
+  return (
+    <MergeSplit
+      pr={pr}
+      label={`Merge ${count} PRs`}
+      subject={`#${pr.number} and ${count - 1} below`}
+      methods={STACK_METHODS}
+      chosen={stackMethod}
+      labelOf={stackMethodLabel}
+      notes={STACK_METHOD_NOTES}
+      failure="Could not queue that stack"
+      onQueue={(method) => onStackMerge(pr.key, method)}
+    />
+  )
+}
+
+/** Merging always goes through the queue. The row shows the queue's status once the entry exists. */
+function MergeButton({ pr }: { pr: PullRequest }) {
+  const { onMerge, stackMethod } = useTable()
+  return (
+    <MergeSplit
+      pr={pr}
+      label="Merge"
+      subject={`#${pr.number}`}
+      methods={PULL_METHODS}
+      chosen={pullMethodFor(stackMethod)}
+      labelOf={pullMethodLabel}
+      notes={PULL_METHOD_NOTES}
+      failure="Could not queue that pull request"
+      onQueue={(method) => onMerge(pr.key, method)}
+    />
+  )
+}
+
+/** A Merge button that queues the default way, with an arrow that picks another way for this merge only. */
+function MergeSplit(props: {
+  pr: PullRequest
+  label: string
+  subject: string
+  methods: readonly StackMethod[]
+  chosen: StackMethod
+  labelOf: (method: StackMethod) => string
+  notes: Partial<Record<StackMethod, string>>
+  failure: string
+  onQueue: (method: StackMethod) => Promise<void>
+}) {
+  const { pr, label, subject, methods, chosen, labelOf, notes, failure, onQueue } = props
   const pendingRef = useRef(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { locked, lock, unlock } = useStackLock()
   const closeMenus = useMenuClose()
-  const label = `Merge ${count} PRs`
   const busy = pending || locked
   const queue = (method: StackMethod) => {
     if (pendingRef.current || locked) return
@@ -118,9 +175,9 @@ function StackMergeButton({ count, pr }: { count: number; pr: PullRequest }) {
     setPending(true)
     setError(null)
     closeMenus()
-    void onStackMerge(pr.key, method)
+    void onQueue(method)
       .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : 'Could not queue that stack')
+        setError(caught instanceof Error ? caught.message : failure)
       })
       .finally(() => {
         pendingRef.current = false
@@ -136,72 +193,37 @@ function StackMergeButton({ count, pr }: { count: number; pr: PullRequest }) {
           className="primary merge"
           disabled={busy}
           aria-busy={busy}
-          aria-label={pending ? `Queuing #${pr.number} and ${count - 1} below` : `Squash and merge #${pr.number} and ${count - 1} below`}
-          title={stackMethodLabel(stackMethod)}
-          onClick={() => queue(stackMethod)}
+          aria-label={pending ? `Queuing ${subject}` : `Squash and merge ${subject}`}
+          title={labelOf(chosen)}
+          onClick={() => queue(chosen)}
         >
           {pending ? 'Queuing' : label}
         </button>
         <ClickCard
-          id={`stack-method:${pr.key}`}
+          id={`merge-method:${pr.key}`}
           className="primary merge-more"
-          ariaLabel={`Choose how to merge #${pr.number} and ${count - 1} below`}
+          ariaLabel={`Choose how to merge ${subject}`}
           panelClassName="stack-method-menu"
           align="end"
           disabled={busy}
           label={<Icon name="caret" />}
         >
-          <PopHead title={label} sub="Only this merge. The default is in Settings." />
+          <PopHead title={label === 'Merge' ? `Merge #${pr.number}` : label} sub="Only this merge. The default is in Settings." />
           <PopBody>
-            <div role="menu" aria-label={`How to merge #${pr.number} and ${count - 1} below`}>
-              {STACK_METHODS.map((method) => (
+            <div role="menu" aria-label={`How to merge ${subject}`}>
+              {methods.map((method) => (
                 <button key={method} type="button" role="menuitem" className="menu-item stack-method" onClick={() => queue(method)}>
                   <span className="stack-method-name">
-                    {stackMethodLabel(method)}
-                    {method === stackMethod ? <span className="stack-method-default">default</span> : null}
+                    {labelOf(method)}
+                    {method === chosen ? <span className="stack-method-default">default</span> : null}
                   </span>
-                  <span className="stack-method-note">{STACK_METHOD_NOTES[method]}</span>
+                  <span className="stack-method-note">{notes[method]}</span>
                 </button>
               ))}
             </div>
           </PopBody>
         </ClickCard>
       </div>
-      {error ? <p className="merge-error">{error}</p> : null}
-    </div>
-  )
-}
-
-/** Merging always goes through the queue. The row shows the queue's status once the entry exists. */
-function MergeButton({ pr }: { pr: PullRequest }) {
-  const { onMerge } = useTable()
-  const pendingRef = useRef(false)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { locked } = useStackLock()
-  const busy = pending || locked
-  return (
-    <div className="merge-action">
-      <button
-        type="button"
-        className="primary merge"
-        disabled={busy}
-        aria-busy={busy}
-        aria-label={pending ? `Queuing #${pr.number}` : `Squash and merge #${pr.number}`}
-        onClick={() => {
-          if (pendingRef.current || locked) return
-          pendingRef.current = true
-          setPending(true)
-          setError(null)
-          void onMerge(pr.key).catch((caught: unknown) => {
-            pendingRef.current = false
-            setPending(false)
-            setError(caught instanceof Error ? caught.message : 'Could not queue that pull request')
-          })
-        }}
-      >
-        {pending ? 'Queuing' : 'Merge'}
-      </button>
       {error ? <p className="merge-error">{error}</p> : null}
     </div>
   )
