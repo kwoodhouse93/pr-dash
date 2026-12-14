@@ -132,6 +132,17 @@ const PRISMA: Language = {
   strings: ['"'],
 }
 
+const GRAPHQL: Language = {
+  name: 'GraphQL',
+  keywords: words('query mutation subscription fragment on type interface union enum input scalar schema extend implements directive repeatable'),
+  literals: words('true false null'),
+  types: words('Int Float String Boolean ID'),
+  capsAreTypes: true,
+  lineComments: ['#'],
+  strings: ['"""', '"'],
+  multiline: ['"""'],
+}
+
 const BY_EXTENSION: Record<string, Language> = {
   go: GO,
   ts: typescript('TypeScript'),
@@ -155,6 +166,9 @@ const BY_EXTENSION: Record<string, Language> = {
   scss: { ...CSS, name: 'SCSS', lineComments: ['//'] },
   rs: RUST,
   prisma: PRISMA,
+  graphql: GRAPHQL,
+  graphqls: GRAPHQL,
+  gql: GRAPHQL,
 }
 
 /** The language a file is written in, judged by its name. Null for anything not coloured. */
