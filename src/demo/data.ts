@@ -67,6 +67,7 @@ function issue(number: number, title: string, project: string | null, status: nu
 
 export const ISSUES = {
   guest: issue(412, 'Check out without an account', 'Checkout redesign', 2, 0),
+  confirmation: issue(415, 'Confirm a guest’s order', 'Checkout redesign', 1, 0),
   cards: issue(418, 'Save a card for next time', 'Checkout redesign', 1, 0),
   address: issue(424, 'Remember the delivery address', 'Checkout redesign', 2, 0),
   summary: issue(421, 'Order summary beside the form', 'Checkout redesign', 2, 1),
@@ -293,7 +294,7 @@ function minePulls(): PullRequest[] {
       size: [96, 2, 4],
       ci: 'running',
       review: null,
-      issues: [ISSUES.guest],
+      issues: [ISSUES.confirmation],
       over: { initiativeIds: [LAUNCH], threadCount: 2, unresolvedCount: 2, requestedReviewers: [{ name: 'grace', avatarUrl: null, team: false }] },
     }),
     pull({

@@ -2154,8 +2154,43 @@ tr.held > td.when.age { color: var(--faint); }
 .seg.ready { background: var(--green); }
 .seg.you { background: var(--amber); }
 .seg.broken { background: var(--red); }
-.seg.draft { background: transparent; box-shadow: inset 0 0 0 1px var(--faint); }
-tr.held .seg { background: var(--line-strong); box-shadow: none; }
+.seg.draft { background: var(--faint); opacity: 0.45; }
+/* Listed in another section, or not in this view: an outline in the colour it would be. Only this means elsewhere. */
+.seg.out { background: transparent; opacity: 1; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.seg.out.ready { box-shadow: inset 0 0 0 1.5px var(--green); }
+.seg.out.you { box-shadow: inset 0 0 0 1.5px var(--amber); }
+.seg.out.broken { box-shadow: inset 0 0 0 1.5px var(--red); }
+.seg.out.draft { box-shadow: inset 0 0 0 1.5px var(--faint); }
+tr.held .seg { background: var(--line-strong); box-shadow: none; opacity: 1; }
+tr.held .seg.out { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+
+/* A stack split across sections: all of it at the end of the title line, which opens a map of the stack. */
+.title-line > .stack-map { margin-left: auto; }
+.stack-map {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  line-height: 0;
+}
+.stack-map:hover, .stack-map[aria-expanded="true"] { background: var(--chip); border-color: var(--line-strong); }
+tbody tr:has(.stack-map[aria-expanded="true"]) > td { background: var(--bg-hover); --row-bg: var(--bg-hover); }
+.popover.stack-map-menu { width: min(420px, calc(100vw - 24px)); }
+.stack-map-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; font-size: 14px; }
+.stack-map-row.current { background: var(--chip); }
+.stack-map-row .segments { flex: none; }
+.stack-map-number { flex: none; min-width: 3.2em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stack-map-text { flex: 1; min-width: 0; display: grid; }
+.stack-map-title, .stack-map-where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stack-map-where { color: var(--faint); font-size: 12px; }
+.stack-map-row.here .stack-map-where, .stack-map-row.current .stack-map-where { color: var(--accent); }
+/* The row a line of the stack map points at, and the row it went to. */
+tbody tr.map-target > td { background: var(--bg-hover); --row-bg: var(--bg-hover); }
+tbody tr.map-target > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+tbody tr.revealed > td { animation: revealed 1600ms var(--ease); }
+@keyframes revealed { 0%, 35% { background: color-mix(in srgb, var(--accent) 22%, var(--row-bg, transparent)); } }
 
 .section-roll { display: inline-flex; gap: 12px; margin-left: 6px; font-family: "Source Sans 3", sans-serif; font-size: 14px; font-weight: 400; white-space: nowrap; }
 .section-roll .ready { color: var(--green); }

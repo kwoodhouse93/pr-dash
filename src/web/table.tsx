@@ -1,10 +1,11 @@
-import { useMemo, useRef, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CheckHold } from '../shared/ci.ts'
 import type { FeedbackCounts } from '../shared/feedback.ts'
 import type { RowMark, StackMethod } from '../shared/queue.ts'
 import type { AgentRouting, Initiative, PullRequest, Sort, SortKey, ListName } from '../shared/types.ts'
-import { blockRails, type Bucket, LOOSE_SECTION, type Outline } from '../shared/view.ts'
+import { blockRails, type Bucket, LOOSE_SECTION, type Outline, pullRequestHomes } from '../shared/view.ts'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
+import { reducedMotion } from './animations.ts'
 import { FeedbackProvider } from './feedback.tsx'
 import { useChanged, useSlidingRows } from './motion.tsx'
 import { useOpenReview } from './pr-links.tsx'
@@ -114,6 +115,29 @@ export function PrTable({
   const tones = stackTones(outline)
   const lanes = useMemo(() => widestRail(outline), [outline])
   const openReview = useOpenReview()
+  const homes = useMemo(() => pullRequestHomes(outline), [outline])
+  const [revealing, setRevealing] = useState<{ key: string } | null>(null)
+  useEffect(() => {
+    if (!revealing) return
+    // After the sections and the stack have opened, so the row is there to find.
+    const frame = requestAnimationFrame(() => {
+      const row = body.current?.querySelector<HTMLElement>(`tr[data-row="${CSS.escape(revealing.key)}"]`)
+      if (!row) return
+      row.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+      row.classList.remove('revealed')
+      void row.offsetWidth
+      row.classList.add('revealed')
+      row.addEventListener('animationend', () => row.classList.remove('revealed'), { once: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [revealing])
+  const reveal = (key: string) => {
+    const home = homes.get(key)
+    if (!home) return
+    for (const id of home.sections) if (collapsed.has(id)) onToggleSection(id)
+    if (home.openId && !expanded.has(home.openId)) onToggle(home.openId)
+    setRevealing({ key })
+  }
   const table: TableShared = {
     mode,
     initiatives,
@@ -141,6 +165,8 @@ export function PrTable({
     onUpdateIssue,
     onLinkIssue,
     onOpenDiff: openReview,
+    listed: (key) => homes.has(key),
+    onReveal: reveal,
   }
   return (
     <FeedbackProvider viewer={viewer} onCounts={onFeedback}>

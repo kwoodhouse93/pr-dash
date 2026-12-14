@@ -430,3 +430,24 @@ export function blockRails(block: StackBlock): { rails: Rail[]; lanes: number } 
     }),
   )
 }
+
+/** Where a pull request is listed: the sections to open to see it, and its stack's open id when the stack folds. */
+export type PullRequestHome = { sections: string[]; openId: string | null }
+
+/** The first place each shown pull request is listed in the outline. A pull request under two issues goes to the first. */
+export function pullRequestHomes(outline: Outline): Map<string, PullRequestHome> {
+  const homes = new Map<string, PullRequestHome>()
+  const take = (sections: string[], bucket: Bucket) => {
+    for (const block of [...bucket.stacks, ...bucket.singles]) {
+      const openId = block.collapsible ? `${bucket.id}:${block.id}` : null
+      for (const row of block.rows) {
+        if (row.type === 'pr' && !homes.has(row.pr.key)) homes.set(row.pr.key, { sections: [...sections, bucket.id], openId })
+      }
+    }
+  }
+  for (const project of outline.projects) for (const bucket of project.issues) take(['band:projects', project.id], bucket)
+  for (const bucket of outline.initiatives) take(['band:initiatives'], bucket)
+  for (const bucket of outline.looseIssues) take([LOOSE_SECTION], bucket)
+  if (outline.unassigned) take(['band:unassigned'], outline.unassigned)
+  return homes
+}

@@ -22,7 +22,7 @@ import { mergeLinkedIssues, parseLinear } from '../src/shared/linear.ts'
 import { requiredCheckNames } from '../src/shared/rules.ts'
 import { buildStacks, downstackChain, mergeLine, restackChain, reviewLine, summarize } from '../src/shared/stacks.ts'
 import type { Check, PullRequest } from '../src/shared/types.ts'
-import { blockRails, buildOutline, LOOSE_SECTION } from '../src/shared/view.ts'
+import { blockRails, buildOutline, LOOSE_SECTION, pullRequestHomes } from '../src/shared/view.ts'
 import { DEFAULT_FILTERS, DEFAULT_SORT } from '../src/shared/types.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -929,6 +929,33 @@ describe('stacks and grouping', () => {
     expect(eng1?.stacks[0]?.rows.map((row) => (row.type === 'pr' ? row.pr.number : `${row.place}:${row.count}`))).toEqual([3, 'between:1', 1])
     const eng2 = view.looseIssues.find((section) => section.issueId === 'ENG-2')
     expect(eng2?.stacks[0]?.rows.map((row) => (row.type === 'pr' ? row.pr.number : `${row.place}:${row.count}`))).toEqual(['above:1', 2, 'below:1'])
+  })
+
+  it('finds where each listed pull request of a split stack lives, and what folds it away', () => {
+    const issue = (identifier: string) => [{ identifier, title: identifier, url: null, projectId: null, projectName: null }]
+    const prs = [
+      pr({ id: 'a', number: 1, baseRef: 'dev', headRef: 'branch-a', linearIssues: issue('ENG-1') }),
+      pr({ id: 'b', number: 2, baseRef: 'branch-a', headRef: 'branch-b', linearIssues: issue('ENG-1') }),
+      pr({ id: 'c', number: 3, baseRef: 'branch-b', headRef: 'branch-c', linearIssues: issue('ENG-2') }),
+      pr({ id: 'd', number: 4, baseRef: 'dev', headRef: 'branch-d' }),
+    ]
+    const view = buildOutline(prs, [], DEFAULT_FILTERS, DEFAULT_SORT)
+    const homes = pullRequestHomes(view)
+    const eng1 = view.looseIssues.find((section) => section.issueId === 'ENG-1')!
+    const eng2 = view.looseIssues.find((section) => section.issueId === 'ENG-2')!
+    expect(homes.get(prs[0]!.key)).toEqual({ sections: [LOOSE_SECTION, eng1.id], openId: `${eng1.id}:${eng1.stacks[0]!.id}` })
+    expect(homes.get(prs[2]!.key)).toEqual({ sections: [LOOSE_SECTION, eng2.id], openId: `${eng2.id}:${eng2.stacks[0]!.id}` })
+    expect(homes.get(prs[3]!.key)).toEqual({ sections: ['band:unassigned', 'unassigned'], openId: null })
+  })
+
+  it('leaves a pull request that a filter hides out of the homes', () => {
+    const prs = [
+      pr({ id: 'a', number: 1, baseRef: 'dev', headRef: 'branch-a' }),
+      pr({ id: 'b', number: 2, baseRef: 'branch-a', headRef: 'branch-b', isDraft: true }),
+    ]
+    const homes = pullRequestHomes(buildOutline(prs, [], { ...DEFAULT_FILTERS, hideDrafts: true }, DEFAULT_SORT))
+    expect(homes.has(prs[0]!.key)).toBe(true)
+    expect(homes.has(prs[1]!.key)).toBe(false)
   })
 
   it('drops the issue layer of a project that is not grouped by issue, and of no other section', () => {
