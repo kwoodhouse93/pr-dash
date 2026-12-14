@@ -3099,8 +3099,7 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  min-height: 45px;
   padding: 6px 8px 6px 10px;
   border-bottom: 1px solid var(--line);
 }
