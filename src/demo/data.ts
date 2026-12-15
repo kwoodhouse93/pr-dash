@@ -1361,6 +1361,8 @@ export function trains(): TrainsSnapshot {
     status,
     train,
     detail,
+    detailUrl: status === 'failed' || status === 'verifying' ? `https://github.com/${ORG}/${repo}/actions/runs/${number}` : null,
+    since: status === 'verifying' ? ago(0.1) : null,
   })
   const today = new Date()
   const at = (hour: number, minute = 0) => {
@@ -1369,6 +1371,17 @@ export function trains(): TrainsSnapshot {
     if (next.getTime() < Date.now()) next.setDate(next.getDate() + 1)
     return next.toISOString()
   }
+  const slot = (hour: number, minute = 0) => {
+    const at = new Date(today)
+    at.setHours(hour, minute, 0, 0)
+    return at.toISOString()
+  }
+  const day = (minute: number, runs: TrainRun[]): TrainsSnapshot['lines'][number]['day'] => ({
+    slots: [10, 12, 14, 16].map((hour) => slot(hour, minute)),
+    runs: runs
+      .filter((item) => new Date(item.startedAt).toDateString() === today.toDateString())
+      .map((item) => ({ tag: item.tag, stage: item.stage, at: item.startedAt })),
+  })
   const apiDeploying = run('api', 9105, 'release-2026.12.15.3', 'deploying', 0.15)
   const webWaiting = run('web', 7212, 'v2.41.0', 'waiting', 0.4)
   return {
@@ -1404,6 +1417,7 @@ export function trains(): TrainsSnapshot {
         hold: null,
         nextCut: at(16),
         unshipped: 3,
+        day: day(0, [apiDeploying, run('api', 9104, 'release-2026.12.15.2', 'shipped', 3), run('api', 9103, 'release-2026.12.15.1', 'shipped', 6)]),
         error: null,
       },
       {
@@ -1423,6 +1437,7 @@ export function trains(): TrainsSnapshot {
         hold: null,
         nextCut: at(16, 15),
         unshipped: 4,
+        day: day(15, [webWaiting, run('web', 7211, 'v2.40.0', 'shipped', 3), run('web', 7210, 'v2.39.0', 'cancelled', 5)]),
         error: null,
       },
       {
@@ -1434,6 +1449,7 @@ export function trains(): TrainsSnapshot {
         hold: { by: 'grace', reason: 'the staging load balancer is dropping requests', at: ago(1.5) },
         nextCut: at(16),
         unshipped: 2,
+        day: day(0, []),
         error: null,
       },
     ],

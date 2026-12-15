@@ -1,20 +1,10 @@
-import { type FormEvent, useState } from 'react'
-import type { DeployStep, ShipRow, ShipStatus, TrainLine, TrainRun, TrainsSnapshot, TrainStage } from '../shared/trains.ts'
+import { type FormEvent, useEffect, useState } from 'react'
+import type { DeployStep, ShipRow, ShipStatus, TrainDay, TrainLine, TrainRun, TrainsSnapshot, TrainStage } from '../shared/trains.ts'
 import { api } from './api.ts'
-import { formatAgo, formatDuration, formatExact, formatTime } from './format.ts'
+import { formatAgo, formatClock, formatDuration, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
 import { PrLink } from './pr-links.tsx'
 import { RepoIcon } from './repo-mark.tsx'
-
-const SHIP_DOTS: Record<ShipStatus, string> = {
-  verifying: '',
-  failed: 'failed',
-  ready: 'ready',
-  waiting: 'live',
-  deploying: 'live',
-  live: 'done',
-  unknown: '',
-}
 
 const STAGE_LABELS: Record<TrainStage, string> = {
   waiting: 'Waiting for approval',
@@ -58,8 +48,22 @@ export function ReleasesButton({ trains, pressed, onClick }: { trains: TrainsSna
   )
 }
 
-export function ReleasesPage({ trains, now, onSettings }: { trains: TrainsSnapshot | null; now: number; onSettings: () => void }) {
+/** A clock that ticks every second while `active`, so a deploy's timers move as you watch. */
+function useTicker(active: boolean): number {
+  const [tick, setTick] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    const timer = window.setInterval(() => setTick(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [active])
+  return tick
+}
+
+export function ReleasesPage({ trains, now: pageNow, onSettings }: { trains: TrainsSnapshot | null; now: number; onSettings: () => void }) {
   const [open, setOpen] = useState<string | null>(null)
+  const deploying = trains?.lines.some((line) => line.current?.stage === 'deploying') ?? false
+  const tick = useTicker(deploying)
+  const now = deploying ? Math.max(pageNow, tick) : pageNow
   if (!trains) {
     return (
       <div className="queue-page releases-page">
@@ -85,9 +89,11 @@ export function ReleasesPage({ trains, now, onSettings }: { trains: TrainsSnapsh
     )
   }
   const opened = trains.lines.find((line) => line.repo === open) ?? null
+  const needs = needsYou(trains, now)
   return (
     <div className="queue-page releases-page">
       {trains.error ? <p className="queue-error">{trains.error}</p> : null}
+      {needs.length > 0 ? <NeedsYou needs={needs} /> : null}
       {trains.lines.length > 0 ? (
         <div className="release-cards">
           {trains.lines.map((line) => (
@@ -96,9 +102,106 @@ export function ReleasesPage({ trains, now, onSettings }: { trains: TrainsSnapsh
         </div>
       ) : null}
       {opened ? <TrainDetails line={opened} now={now} /> : null}
-      <Shipping rows={trains.shipping} now={now} />
+      <Shipping rows={trains.shipping} lines={trains.lines} now={now} />
       {trains.readAt ? <p className="releases-read">Read from GitHub {formatAgo(trains.readAt, now)}.</p> : null}
     </div>
+  )
+}
+
+export type Need = { id: string; tone: 'busy' | 'bad'; text: string; detail: string | null; href: string | null; action: string | null }
+
+/** What wants you now: a train with your work in it waiting for approval, your pull request failing staging, or a hold keeping yours back. */
+export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
+  const needs: Need[] = []
+  const numbers = (rows: ShipRow[]) => rows.map((row) => `#${row.number}`).join(', ')
+  for (const line of trains.lines) {
+    const current = line.current
+    if (current?.stage === 'waiting') {
+      const mine = trains.shipping.filter((row) => row.repo === line.repo && row.status === 'waiting' && row.train === current.tag)
+      if (mine.length > 0) {
+        needs.push({
+          id: `waiting:${line.repo}`,
+          tone: 'busy',
+          text: `${current.tag} has waited ${formatDuration(now - Date.parse(current.startedAt))} for approval`,
+          detail: `${line.name} · ${numbers(mine)} ${mine.length === 1 ? 'is' : 'are'} yours`,
+          href: current.url,
+          action: 'Review in GitHub',
+        })
+      }
+    }
+    if (line.hold) {
+      const mine = trains.shipping.filter((row) => row.repo === line.repo && row.status === 'ready')
+      if (mine.length > 0) {
+        needs.push({
+          id: `held:${line.repo}`,
+          tone: 'bad',
+          text: `${line.name} trains are held`,
+          detail: `${numbers(mine)} of yours ${mine.length === 1 ? 'waits' : 'wait'}${line.hold.reason ? ` · ${line.hold.reason}` : ''}`,
+          href: null,
+          action: null,
+        })
+      }
+    }
+  }
+  for (const row of trains.shipping.filter((item) => item.status === 'failed')) {
+    needs.push({
+      id: `failed:${row.key}`,
+      tone: 'bad',
+      text: `#${row.number} failed staging checks`,
+      detail: row.detail,
+      href: row.detailUrl,
+      action: row.detailUrl ? 'Open the job' : null,
+    })
+  }
+  return needs
+}
+
+function NeedsYou({ needs }: { needs: Need[] }) {
+  return (
+    <section className="release-needs" aria-label="Needs you">
+      {needs.map((need) => (
+        <div key={need.id} className={`release-need ${need.tone}`}>
+          <div>
+            <strong>{need.text}</strong>
+            {need.detail ? <span>{need.detail}</span> : null}
+          </div>
+          {need.href && need.action ? (
+            <a className="ghost release-need-action" href={need.href} target="_blank" rel="noreferrer">
+              {need.action}
+            </a>
+          ) : null}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** Today's cuts as ticks on a line, the trains that started today as dots, and where now is. */
+function DayStrip({ day, now }: { day: TrainDay; now: number }) {
+  const times = [...day.slots, ...day.runs.map((run) => run.at)].map(Date.parse)
+  const pad = 30 * 60 * 1000
+  const start = Math.min(...times) - pad
+  const end = Math.max(...times) + pad
+  const at = (time: number) => `${((time - start) / (end - start)) * 100}%`
+  const shipped = day.runs.filter((run) => run.stage === 'shipped').length
+  return (
+    <span className="release-day" role="img" aria-label={`Today: ${day.slots.length} trains scheduled, ${shipped} shipped`}>
+      <span className="release-day-line" />
+      {day.slots.map((slot) => (
+        <span key={slot} className="release-day-slot" style={{ left: at(Date.parse(slot)) }}>
+          <span>{formatTime(slot)}</span>
+        </span>
+      ))}
+      {day.runs.map((run) => (
+        <span
+          key={`${run.tag}-${run.at}`}
+          className={`release-day-run queue-dot ${STAGE_DOTS[run.stage]}`}
+          style={{ left: at(Date.parse(run.at)) }}
+          title={`${run.tag} · ${STAGE_LABELS[run.stage]}`}
+        />
+      ))}
+      {now > start && now < end ? <span className="release-day-now" style={{ left: at(now) }} /> : null}
+    </span>
   )
 }
 
@@ -146,6 +249,7 @@ function RepoCard({ line, now, open, onToggle }: { line: TrainLine; now: number;
         ) : null}
         {line.nextCut ? <span>{line.hold ? 'Next train held' : `Next train ${cutLabel(line.nextCut, now)}`}</span> : null}
       </span>
+      {line.day ? <DayStrip day={line.day} now={now} /> : null}
     </button>
   )
 }
@@ -212,7 +316,7 @@ const SHIP_GROUPS: ShipGroup[] = [
   { id: 'live', title: 'Live', statuses: ['live'], folded: true },
 ]
 
-function Shipping({ rows, now }: { rows: ShipRow[]; now: number }) {
+function Shipping({ rows, lines, now }: { rows: ShipRow[]; lines: TrainLine[]; now: number }) {
   const [unfolded, setUnfolded] = useState<string[]>([])
   if (rows.length === 0) {
     return (
@@ -252,14 +356,12 @@ function Shipping({ rows, now }: { rows: ShipRow[]; now: number }) {
                 {members.map((row) => (
                   <li key={row.key}>
                     <div className="queue-row">
-                      <span className={`queue-dot ${SHIP_DOTS[row.status]}`} aria-hidden="true" />
+                      <ShipTrack status={row.status} />
                       <PrLink className="queue-row-main" url={row.url}>
                         <span className="queue-num">#{row.number}</span>
                         <span className="queue-row-title">{row.title}</span>
                       </PrLink>
-                      <span className={`ship-status ${row.status}`} title={row.detail ?? undefined}>
-                        {shipNote(row)}
-                      </span>
+                      <ShipWhen when={shipWhen(row, lines.find((line) => line.repo === row.repo) ?? null, now)} status={row.status} />
                       <span className="queue-repo">
                         <RepoIcon repo={row.repo} />
                         {row.repo.split('/')[1]}
@@ -279,13 +381,66 @@ function Shipping({ rows, now }: { rows: ShipRow[]; now: number }) {
   )
 }
 
-/** What a row adds to its group's heading: the train it is in, or why it is stuck. */
-function shipNote(row: ShipRow): string | null {
-  if (row.status === 'waiting') return `${row.train} · waiting for approval`
-  if (row.status === 'deploying') return `${row.train} · deploying`
-  if (row.status === 'failed') return `Failed: ${row.detail ?? 'staging checks'}`
-  if (row.status === 'unknown') return row.detail
-  return null
+const TRACK = ['On staging', 'Ready for the next train', 'In a train', 'Live'] as const
+
+/** Which of the four stops a pull request has reached, or -1 when its place is not known. */
+export function trackStop(status: ShipStatus): number {
+  if (status === 'verifying' || status === 'failed') return 0
+  if (status === 'ready') return 1
+  if (status === 'waiting' || status === 'deploying') return 2
+  if (status === 'live') return 3
+  return -1
+}
+
+function ShipTrack({ status }: { status: ShipStatus }) {
+  const stop = trackStop(status)
+  const reached = status === 'failed' ? 'failed' : status === 'live' || status === 'ready' ? 'done' : 'live'
+  return (
+    <span className="queue-segs ship-track" role="img" aria-label={stop === -1 ? 'Not placed' : TRACK[stop]}>
+      {TRACK.map((name, index) => (
+        <i key={name} className={index < stop ? 'done' : index === stop ? reached : undefined} />
+      ))}
+    </span>
+  )
+}
+
+export type When = { text: string; href: string | null }
+
+/** When a pull request will be live, or what it waits on, in a few words. */
+export function shipWhen(row: ShipRow, line: TrainLine | null, now: number): When {
+  const current = line?.current?.tag === row.train ? line?.current : null
+  switch (row.status) {
+    case 'verifying':
+      return { text: row.since ? `Checks running, ${formatDuration(now - Date.parse(row.since))}` : 'Checks running', href: row.detailUrl }
+    case 'failed':
+      return { text: `Failed: ${row.detail ?? 'staging checks'}`, href: row.detailUrl }
+    case 'ready':
+      if (line?.hold) return { text: 'Waits for the hold to lift', href: null }
+      return { text: line?.nextCut ? `Ships at ${cutLabel(line.nextCut, now)}` : 'Ships with the next train', href: null }
+    case 'waiting':
+      return {
+        text: current ? `${row.train} · waiting ${formatDuration(now - Date.parse(current.startedAt))} for approval` : `${row.train} · waiting for approval`,
+        href: current?.url ?? null,
+      }
+    case 'deploying': {
+      const steps = current?.steps ?? []
+      const done = steps.filter((step) => step.state === 'done' || step.state === 'skipped').length
+      return { text: steps.length > 0 ? `${row.train} · deploying, ${done} of ${steps.length} steps` : `${row.train} · deploying`, href: current?.url ?? null }
+    }
+    case 'live':
+      return { text: 'Live', href: null }
+    default:
+      return { text: row.detail ?? 'Not placed', href: null }
+  }
+}
+
+function ShipWhen({ when, status }: { when: When; status: ShipStatus }) {
+  if (!when.href) return <span className={`ship-status ${status}`}>{when.text}</span>
+  return (
+    <a className={`ship-status ${status}`} href={when.href} target="_blank" rel="noreferrer">
+      {when.text}
+    </a>
+  )
 }
 
 function Steps({ steps, now }: { steps: DeployStep[]; now: number }) {
@@ -303,7 +458,9 @@ function Steps({ steps, now }: { steps: DeployStep[]; now: number }) {
             ) : (
               <span>{step.title}</span>
             )}
-            {took != null && step.state !== 'skipped' ? <span className="queue-took">{formatDuration(took)}</span> : null}
+            {took != null && step.state !== 'skipped' ? (
+              <span className="queue-took">{step.state === 'running' ? formatClock(took) : formatDuration(took)}</span>
+            ) : null}
           </li>
         )
       })}

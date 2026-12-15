@@ -6,6 +6,7 @@ import {
   type JobInfo,
   nextCut,
   parseTrainConfig,
+  sameLocalDay,
   pullNumberOf,
   runStage,
   SHIPPING_WINDOW_MS,
@@ -18,6 +19,7 @@ import {
   type TrainRun,
   type TrainSource,
   type TrainsSnapshot,
+  todaySlots,
   trainPulls,
   type VerifyResult,
   verifyJobs,
@@ -25,8 +27,9 @@ import {
 import type { DashboardDb } from './db.ts'
 import { messageFrom } from './github-client.ts'
 
-/** A read this recent is answered again rather than asking GitHub. Pages ask every half a minute or so. */
+/** A read this recent is answered again rather than asking GitHub. Pages ask every half a minute or so, and every ten seconds while a train deploys. */
 const FRESH_MS = 20_000
+const DEPLOYING_FRESH_MS = 8_000
 /** How many unshipped commits are checked, newest first, for the newest one that passed staging checks. */
 const VERIFY_WALK = 10
 /** Conditional reads are remembered by path. Paths for commits change as work lands, so the oldest are let go. */
@@ -106,22 +109,24 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
   }
 
   async function verifyOf(repo: TrainRepoConfig, sha: string): Promise<VerifyResult> {
-    if (!repo.verify) return { state: 'passed', reason: null }
+    if (!repo.verify) return { state: 'passed', reason: null, url: null, since: null }
     const settled = settledVerify.get(sha)
     if (settled) return settled
     const runs = await get<{ workflow_runs: WorkflowRun[] }>(
       `/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.verify.workflow)}/runs?head_sha=${sha}&per_page=5`,
     )
     const run = runs?.workflow_runs[0]
-    if (!run) return { state: 'running', reason: `${repo.verify.workflow} has not started` }
+    if (!run) return { state: 'running', reason: `${repo.verify.workflow} has not started`, url: null, since: null }
+    const since = run.run_started_at ?? run.created_at
     let result: VerifyResult
     if (repo.verify.jobs.length === 0) {
-      if (run.status !== 'completed') result = { state: 'running', reason: `${repo.verify.workflow} is running` }
-      else if (run.conclusion === 'success') result = { state: 'passed', reason: null }
-      else result = { state: 'failed', reason: `${repo.verify.workflow} ${run.conclusion ?? 'failed'}` }
+      if (run.status !== 'completed') result = { state: 'running', reason: `${repo.verify.workflow} is running`, url: run.html_url, since }
+      else if (run.conclusion === 'success') result = { state: 'passed', reason: null, url: run.html_url, since }
+      else result = { state: 'failed', reason: `${repo.verify.workflow} ${run.conclusion ?? 'failed'}`, url: run.html_url, since }
     } else {
       const jobs = await get<{ jobs: JobInfo[] }>(`/repos/${repo.repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`)
-      result = verifyJobs(jobs?.jobs ?? [], repo.verify.jobs)
+      const verdict = verifyJobs(jobs?.jobs ?? [], repo.verify.jobs)
+      result = { ...verdict, url: verdict.url ?? run.html_url, since }
     }
     if (result.state !== 'running') settledVerify.set(sha, result)
     return result
@@ -192,6 +197,16 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
         return at == null ? null : new Date(at).toISOString()
       })(),
       unshipped: compare ? compare.total_commits : null,
+      day: (() => {
+        const slots = todaySlots(repo, timezone, now())
+        if (slots.length === 0) return null
+        return {
+          slots: slots.map((at) => new Date(at).toISOString()),
+          runs: trains
+            .filter((run) => sameLocalDay(Date.parse(run.startedAt), now(), timezone))
+            .map((run) => ({ tag: run.tag, stage: run.stage, at: run.startedAt })),
+        }
+      })(),
       error: prodSha ? null : `GitHub did not return the ${repo.prodBranch} branch of ${repo.repo}.`,
     }
     const view: BranchView | null = compare
@@ -221,7 +236,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
       merged.map(async (pr): Promise<ShipRow> => {
         const row = { key: pr.key, repo: pr.repo, number: pr.number, title: pr.title, url: pr.url, mergedAt: pr.at }
         const { config, view } = repos.get(pr.repo)!
-        if (!view) return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.' }
+        if (!view) return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.', detailUrl: null, since: null }
         const commit = view.unshipped.find((sha) => view.pullOf.get(sha) === pr.number)
         if (commit && !view.verify.has(commit)) view.verify.set(commit, await verifyOf(config, commit))
         let onBranch: boolean | null = null
@@ -263,6 +278,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
             hold: null,
             nextCut: null,
             unshipped: null,
+            day: null,
             error: error instanceof Error ? error.message : String(error),
           }
           return { repo, line, view: null }
@@ -274,7 +290,8 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
   }
 
   function read(): Promise<TrainsSnapshot> {
-    if (last && now() - last.at < FRESH_MS) return Promise.resolve(last.snapshot)
+    const fresh = last?.snapshot.lines.some((line) => line.current?.stage === 'deploying') ? DEPLOYING_FRESH_MS : FRESH_MS
+    if (last && now() - last.at < fresh) return Promise.resolve(last.snapshot)
     running ??= build()
       .then((snapshot) => {
         last = { at: now(), snapshot }

@@ -208,6 +208,31 @@ export function toastLanded(landed: { number: number; title: string }[], today: 
   })
 }
 
+/**
+ * Your pull requests that just reached production. A desktop notice goes with it when the window is not in front,
+ * if this browser or the desktop app lets the dashboard send them.
+ */
+export function toastShipped(shipped: { number: number; title: string; repo: string }[]) {
+  if (shipped.length === 0) return
+  const only = shipped.length === 1 ? shipped[0]! : null
+  const heading = only ? `Live: #${only.number}` : `Live: ${shipped.length} pull requests`
+  const line = only ? only.title : shipped.map((pr) => `#${pr.number}`).join(', ')
+  chime('landed')
+  confetti()
+  toast.success(heading, {
+    duration: READABLE,
+    description: (
+      <div className="notice-toast">
+        <p className="notice-line">{line}</p>
+        <p className="notice-more">In production now</p>
+      </div>
+    ),
+  })
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && !document.hasFocus()) {
+    new Notification(heading, { body: line, tag: `live-${shipped.map((pr) => `${pr.repo}#${pr.number}`).join(',')}` })
+  }
+}
+
 /** A day or a week that has passed your best on record: what it stands at, and what it beat. */
 export function toastBest(bests: PersonalBest[]) {
   if (bests.length === 0) return

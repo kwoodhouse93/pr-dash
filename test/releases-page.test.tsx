@@ -2,8 +2,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
-import { cardState, cutLabel, ReleasesButton, ReleasesPage } from '../src/web/trains.tsx'
+import type { ShipRow, TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
+import { cardState, cutLabel, needsYou, ReleasesButton, ReleasesPage, shipWhen, trackStop } from '../src/web/trains.tsx'
+import { wentLive } from '../src/web/use-trains.ts'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -45,6 +46,7 @@ const line: TrainLine = {
   hold: { by: 'grace', reason: 'staging is down', at: '2026-12-15T11:30:00Z' },
   nextCut: '2026-12-15T14:00:00Z',
   unshipped: 3,
+  day: null,
   error: null,
 }
 
@@ -62,6 +64,8 @@ const trains: TrainsSnapshot = {
       status: 'waiting',
       train: 'v1.3.0',
       detail: null,
+      detailUrl: null,
+      since: null,
     },
     {
       key: 'acme/api#13',
@@ -73,6 +77,8 @@ const trains: TrainsSnapshot = {
       status: 'failed',
       train: null,
       detail: 'test / unit failure',
+      detailUrl: 'https://github.com/acme/api/actions/runs/9/job/1',
+      since: null,
     },
   ],
   readAt: '2026-12-15T12:00:00Z',
@@ -104,9 +110,18 @@ describe('the Releases page', () => {
     expect(card.textContent).toContain('Next train held')
     const groups = [...host.querySelectorAll('.release-group h3')].map((heading) => heading.textContent)
     expect(groups).toEqual(['In a train 1', 'On staging 1'])
-    expect(host.textContent).toContain('v1.3.0 · waiting for approval')
+    expect(host.textContent).toContain('v1.3.0 · waiting 10m for approval')
     expect(host.textContent).toContain('Failed: test / unit failure')
     expect(host.querySelector('.release-details')).toBeNull()
+    expect(host.querySelector('[aria-label="Needs you"]')?.textContent).toContain('Review in GitHub')
+  })
+
+  it('draws today on a card when the repository has slots today', () => {
+    const day = { slots: ['2026-12-15T10:00:00Z', '2026-12-15T14:00:00Z'], runs: [{ tag: 'v1.2.0', stage: 'shipped' as const, at: '2026-12-15T10:00:30Z' }] }
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, day }] }} now={now} onSettings={() => {}} />)
+    expect(host.querySelector('.release-day')?.getAttribute('aria-label')).toBe('Today: 2 trains scheduled, 1 shipped')
+    expect(host.querySelectorAll('.release-day-run')).toHaveLength(1)
+    expect(host.querySelector('.release-day-now')).not.toBeNull()
   })
 
   it('opens the train of a repository from its card, with history behind a toggle', () => {
@@ -166,4 +181,90 @@ describe('cardState', () => {
       expect(cardState(tt.line).title).toBe(tt.want)
     })
   }
+})
+
+describe('needsYou', () => {
+  it('asks for approval of a train with your work in it, and points at a failed staging job', () => {
+    const needs = needsYou(trains, Date.parse('2026-12-15T12:10:00Z'))
+    expect(needs.map((need) => [need.text, need.detail, need.href])).toEqual([
+      ['v1.3.0 has waited 20m for approval', 'api · #12 is yours', 'https://github.com/acme/api/actions/runs/7'],
+      ['#13 failed staging checks', 'test / unit failure', 'https://github.com/acme/api/actions/runs/9/job/1'],
+    ])
+  })
+
+  it('says a hold keeps yours back when one of yours is ready', () => {
+    const ready = { ...trains.shipping[0]!, status: 'ready' as const, train: null }
+    const needs = needsYou({ ...trains, lines: [{ ...line, current: null }], shipping: [ready] }, now)
+    expect(needs.map((need) => need.text)).toEqual(['api trains are held'])
+    expect(needs[0]?.detail).toBe('#12 of yours waits · staging is down')
+  })
+
+  it('has nothing to say when nothing waits on you', () => {
+    expect(needsYou({ ...trains, lines: [{ ...line, hold: null, current: null }], shipping: [] }, now)).toEqual([])
+  })
+})
+
+describe('shipWhen', () => {
+  const row = trains.shipping[0]!
+  const quiet: TrainLine = { ...line, hold: null, current: null }
+  const at = Date.parse('2026-12-15T12:10:00Z')
+  const cases: { name: string; row: ShipRow; line: TrainLine | null; want: string }[] = [
+    { name: 'waiting in a train, for how long', row, line, want: 'v1.3.0 · waiting 20m for approval' },
+    {
+      name: 'deploying, with its steps',
+      row: { ...row, status: 'deploying' },
+      line: {
+        ...line,
+        current: {
+          ...line.current!,
+          stage: 'deploying',
+          steps: [
+            { title: 'API', state: 'done', url: null, startedAt: null, finishedAt: null },
+            { title: 'Worker', state: 'running', url: null, startedAt: null, finishedAt: null },
+          ],
+        },
+      },
+      want: 'v1.3.0 · deploying, 1 of 2 steps',
+    },
+    { name: 'ready, with the next cut', row: { ...row, status: 'ready', train: null }, line: quiet, want: `Ships at ${cutLabel(line.nextCut!, at)}` },
+    { name: 'ready behind a hold', row: { ...row, status: 'ready', train: null }, line, want: 'Waits for the hold to lift' },
+    { name: 'checking on staging', row: { ...row, status: 'verifying', train: null, since: '2026-12-15T12:04:00Z' }, line: quiet, want: 'Checks running, 6m' },
+    { name: 'failed staging', row: trains.shipping[1]!, line: quiet, want: 'Failed: test / unit failure' },
+  ]
+  for (const tt of cases) {
+    it(tt.name, () => {
+      expect(shipWhen(tt.row, tt.line, at).text).toBe(tt.want)
+    })
+  }
+})
+
+describe('trackStop', () => {
+  const cases: [ShipRow['status'], number][] = [
+    ['verifying', 0],
+    ['failed', 0],
+    ['ready', 1],
+    ['waiting', 2],
+    ['deploying', 2],
+    ['live', 3],
+    ['unknown', -1],
+  ]
+  for (const [status, want] of cases) {
+    it(`${status} is stop ${want}`, () => {
+      expect(trackStop(status)).toBe(want)
+    })
+  }
+})
+
+describe('wentLive', () => {
+  const at = (status: ShipRow['status']): TrainsSnapshot => ({ ...trains, shipping: [{ ...trains.shipping[0]!, status }] })
+
+  it('names a pull request that was on its way and is now live', () => {
+    expect(wentLive(at('deploying'), at('live')).map((row) => row.number)).toEqual([12])
+  })
+
+  it('says nothing on the first read, for one already live, or for one whose place was not known', () => {
+    expect(wentLive(null, at('live'))).toEqual([])
+    expect(wentLive(at('live'), at('live'))).toEqual([])
+    expect(wentLive(at('unknown'), at('live'))).toEqual([])
+  })
 })

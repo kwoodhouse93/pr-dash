@@ -65,7 +65,14 @@ export type TrainLine = {
   nextCut: string | null
   /** Commits on the default branch that are not in production, or null when they could not be counted. */
   unshipped: number | null
+  /** Today's scheduled cuts and the trains that started today, or null on a day with no slots. */
+  day: TrainDay | null
   error: string | null
+}
+
+export type TrainDay = {
+  slots: string[]
+  runs: { tag: string; stage: TrainStage; at: string }[]
 }
 
 /** Where a merged pull request is on its way to production. */
@@ -83,6 +90,10 @@ export type ShipRow = {
   train: string | null
   /** Why staging checks failed, or why its place is not known. */
   detail: string | null
+  /** The staging check run or job to look at, when it has one. */
+  detailUrl: string | null
+  /** When its staging checks started, while they run. */
+  since: string | null
 }
 
 export type TrainsSnapshot = {
@@ -222,23 +233,40 @@ function zonedInstant(year: number, month: number, day: number, hour: number, mi
   return guess
 }
 
+/** The slots on the day `offset` days from `now`, as instants, in order. None at a weekend. */
+function slotsOn(repo: Pick<TrainRepoConfig, 'slots' | 'skip'>, timezone: string, now: number, offset: number): number[] {
+  const today = localParts(now, timezone)
+  // Noon keeps the date right whatever the clocks did that day.
+  const noon = zonedInstant(today.year, today.month, today.day, 12, 0, timezone) + offset * 24 * 60 * 60 * 1000
+  const day = localParts(noon, timezone)
+  if (day.weekday === 'Sat' || day.weekday === 'Sun') return []
+  return repo.slots
+    .filter((slot) => !repo.skip.includes(`${day.weekday} ${slot}`))
+    .map((slot) => {
+      const [hour, minute] = slot.split(':').map(Number) as [number, number]
+      return zonedInstant(day.year, day.month, day.day, hour, minute, timezone)
+    })
+}
+
+/** Today's slots, as instants, in order. */
+export function todaySlots(repo: Pick<TrainRepoConfig, 'slots' | 'skip'>, timezone: string, now: number): number[] {
+  return slotsOn(repo, timezone, now, 0)
+}
+
 /** When the next train is cut after `now`: the next slot on a weekday that is not skipped. */
 export function nextCut(repo: Pick<TrainRepoConfig, 'slots' | 'skip'>, timezone: string, now: number): number | null {
-  if (repo.slots.length === 0) return null
-  const today = localParts(now, timezone)
   for (let offset = 0; offset < 8; offset += 1) {
-    // Noon keeps the date right whatever the clocks did that day.
-    const noon = zonedInstant(today.year, today.month, today.day, 12, 0, timezone) + offset * 24 * 60 * 60 * 1000
-    const day = localParts(noon, timezone)
-    if (day.weekday === 'Sat' || day.weekday === 'Sun') continue
-    for (const slot of repo.slots) {
-      if (repo.skip.includes(`${day.weekday} ${slot}`)) continue
-      const [hour, minute] = slot.split(':').map(Number) as [number, number]
-      const at = zonedInstant(day.year, day.month, day.day, hour, minute, timezone)
-      if (at > now) return at
-    }
+    const next = slotsOn(repo, timezone, now, offset).find((at) => at > now)
+    if (next != null) return next
   }
   return null
+}
+
+/** Whether `at` falls on the same day as `now` in `timezone`. */
+export function sameLocalDay(at: number, now: number, timezone: string): boolean {
+  const a = localParts(at, timezone)
+  const b = localParts(now, timezone)
+  return a.year === b.year && a.month === b.month && a.day === b.day
 }
 
 export type RunInfo = { status: string; conclusion: string | null }
@@ -294,20 +322,27 @@ export function deploySteps(jobs: JobInfo[], progress: TrainStepConfig[]): Deplo
   })
 }
 
-export type VerifyResult = { state: 'passed' | 'running' | 'failed'; reason: string | null }
+export type VerifyResult = {
+  state: 'passed' | 'running' | 'failed'
+  reason: string | null
+  /** The run, or the job that is running or failed, to look at. */
+  url: string | null
+  /** When the run started. */
+  since: string | null
+}
 
 /** Whether the named jobs passed in a verify run. A job named "build" also covers the jobs of a workflow it calls, "build / …". */
-export function verifyJobs(jobs: JobInfo[], wanted: string[]): VerifyResult {
+export function verifyJobs(jobs: JobInfo[], wanted: string[]): Omit<VerifyResult, 'since'> {
   for (const prefix of wanted) {
     const matching = jobs.filter((job) => job.name === prefix || job.name.startsWith(`${prefix} / `))
-    if (matching.length === 0) return { state: 'running', reason: `${prefix} has not run` }
+    if (matching.length === 0) return { state: 'running', reason: `${prefix} has not run`, url: null }
     const open = matching.find((job) => job.status !== 'completed')
-    if (open) return { state: 'running', reason: `${open.name} is running` }
+    if (open) return { state: 'running', reason: `${open.name} is running`, url: open.html_url ?? null }
     const broken = matching.find((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped')
-    if (broken) return { state: 'failed', reason: `${broken.name} ${broken.conclusion ?? 'failed'}` }
-    if (!matching.some((job) => job.conclusion === 'success')) return { state: 'failed', reason: `${prefix} was skipped` }
+    if (broken) return { state: 'failed', reason: `${broken.name} ${broken.conclusion ?? 'failed'}`, url: broken.html_url ?? null }
+    if (!matching.some((job) => job.conclusion === 'success')) return { state: 'failed', reason: `${prefix} was skipped`, url: matching[0]?.html_url ?? null }
   }
-  return { state: 'passed', reason: null }
+  return { state: 'passed', reason: null, url: null }
 }
 
 export type CommitInfo = { sha: string; commit: { message: string; author?: { name?: string } | null }; author?: { login?: string } | null }
@@ -362,20 +397,26 @@ export type BranchView = {
  * Where a merged pull request is. `onBranch` says whether it merged into the default branch, when that is known;
  * a pull request that merged elsewhere is not on its way to production by itself.
  */
-export function shipStatus(number: number, onBranch: boolean | null, view: BranchView): Pick<ShipRow, 'status' | 'train' | 'detail'> {
+export type ShipPlace = Pick<ShipRow, 'status' | 'train' | 'detail' | 'detailUrl' | 'since'>
+
+function place(status: ShipStatus, rest: Partial<Omit<ShipPlace, 'status'>> = {}): ShipPlace {
+  return { status, train: null, detail: null, detailUrl: null, since: null, ...rest }
+}
+
+export function shipStatus(number: number, onBranch: boolean | null, view: BranchView): ShipPlace {
   const at = view.unshipped.findIndex((sha) => view.pullOf.get(sha) === number)
   if (at === -1) {
-    if (!view.complete) return { status: 'unknown', train: null, detail: 'Too many commits wait for production to place it.' }
-    if (onBranch === false) return { status: 'unknown', train: null, detail: 'It merged into another branch.' }
-    if (onBranch == null) return { status: 'unknown', train: null, detail: null }
-    return { status: 'live', train: null, detail: null }
+    if (!view.complete) return place('unknown', { detail: 'Too many commits wait for production to place it.' })
+    if (onBranch === false) return place('unknown', { detail: 'It merged into another branch.' })
+    if (onBranch == null) return place('unknown')
+    return place('live')
   }
   const sha = view.unshipped[at]!
   const trainAt = view.train ? view.unshipped.indexOf(view.train.sha) : -1
-  if (view.train && at <= trainAt) return { status: view.train.stage, train: view.train.tag, detail: null }
+  if (view.train && at <= trainAt) return place(view.train.stage, { train: view.train.tag })
   const verifiedAt = view.newestVerified ? view.unshipped.indexOf(view.newestVerified) : -1
-  if (at <= verifiedAt) return { status: 'ready', train: null, detail: null }
+  if (at <= verifiedAt) return place('ready')
   const own = view.verify.get(sha)
-  if (own?.state === 'failed') return { status: 'failed', train: null, detail: own.reason }
-  return { status: 'verifying', train: null, detail: own?.reason ?? null }
+  if (own?.state === 'failed') return place('failed', { detail: own.reason, detailUrl: own.url })
+  return place('verifying', { detail: own?.reason ?? null, detailUrl: own?.url ?? null, since: own?.since ?? null })
 }

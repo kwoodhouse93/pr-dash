@@ -12,9 +12,9 @@ The page also shows each change the moment the server has it, rather than lookin
 
 ### Follow release trains and your merged pull requests to production
 
-For a team that ships with release trains in GitHub Actions, a new Releases page leads with a card for each repository that says the one thing to know: deploying, waiting for approval, held, or up to date, with what is live and when the next train is cut. Click a card for the train's changes, its deploy progress and recent trains. Below, your pull requests merged in the last week are grouped by where they are: in a train, ready for the next train, on staging, or live. Set the train config in Settings, under Workspace; the train button then appears in the top bar, with a dot when one of your pull requests is in a train waiting for approval. The page only reads; nothing is started or approved from it.
+For a team that ships with release trains in GitHub Actions, a new Releases page answers when your work will be live and whether you need to do anything. At the top, a line appears only when something wants you: a train with your work in it waiting for approval (with a link to review it in GitHub), one of yours failing staging checks (with a link to the job), or a hold keeping yours back. Below, a card for each repository says the one thing to know (deploying, waiting for approval, held, or up to date), what is live and when the next train is cut, with today's trains drawn on a line. Click a card for the train's changes, its deploy progress and recent trains. Your pull requests merged in the last week each show a four-step track (staging, ready, in a train, live) and when they will ship, such as "Ships at 16:00, in 57m" or "Waiting 24m for approval". While a train deploys, its timers tick and the page reads GitHub every ten seconds; when one of yours goes live you get a toast, and a desktop notification if the window is in the background. Set the train config in Settings, under Workspace. The page only reads; nothing is started or approved from it.
 
-![The Releases page, with a card for each repository above your pull requests grouped by where they are](media/2026-12-15/releases-page.png)
+![The Releases page: lines for what needs you, a card for each repository with today's trains, and your pull requests with their tracks and ship times](media/2026-12-15/releases-page.png)
 
 ### Also
 

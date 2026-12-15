@@ -8,6 +8,7 @@ import {
   parseTrainSource,
   runStage,
   shipStatus,
+  todaySlots,
   trainPulls,
   verifyJobs,
 } from '../src/shared/trains.ts'
@@ -92,6 +93,23 @@ describe('nextCut', () => {
 
   it('has nothing to say without slots', () => {
     expect(nextCut({ slots: [], skip: [] }, 'UTC', Date.now())).toBeNull()
+  })
+})
+
+describe('todaySlots', () => {
+  const repo = { slots: ['10:00', '16:00'], skip: ['Fri 16:00'] }
+  const day = (now: string) => todaySlots(repo, 'Europe/London', Date.parse(now)).map((at) => new Date(at).toISOString())
+
+  it('lists every slot of a weekday, before and after they pass', () => {
+    expect(day('2026-12-15T17:00:00Z')).toEqual(['2026-12-15T10:00:00.000Z', '2026-12-15T16:00:00.000Z'])
+  })
+
+  it('leaves out a skipped slot', () => {
+    expect(day('2026-12-18T08:00:00Z')).toEqual(['2026-12-18T10:00:00.000Z'])
+  })
+
+  it('has none at a weekend', () => {
+    expect(day('2026-12-19T12:00:00Z')).toEqual([])
   })
 })
 
@@ -205,11 +223,11 @@ describe('shipStatus', () => {
     train: { sha: 's3', tag: 'v2.0.0', stage: 'waiting' },
     newestVerified: 's4',
     verify: new Map([
-      ['s5', { state: 'failed', reason: 'test failure' }],
-      ['s6', { state: 'running', reason: 'test is running' }],
+      ['s5', { state: 'failed', reason: 'test failure', url: 'https://example.test/job/5', since: '2026-12-15T10:00:00Z' }],
+      ['s6', { state: 'running', reason: 'test is running', url: 'https://example.test/job/6', since: '2026-12-15T11:00:00Z' }],
     ]),
   }
-  const cases: { name: string; number: number; onBranch: boolean | null; view?: Partial<BranchView>; want: ReturnType<typeof shipStatus> }[] = [
+  const cases: { name: string; number: number; onBranch: boolean | null; view?: Partial<BranchView>; want: Partial<ReturnType<typeof shipStatus>> }[] = [
     { name: 'in the waiting train', number: 2, onBranch: null, want: { status: 'waiting', train: 'v2.0.0', detail: null } },
     {
       name: 'in a deploying train',
@@ -219,8 +237,18 @@ describe('shipStatus', () => {
       want: { status: 'deploying', train: 'v2.0.0', detail: null },
     },
     { name: 'verified and ready for the next train', number: 4, onBranch: null, want: { status: 'ready', train: null, detail: null } },
-    { name: 'failed staging checks', number: 5, onBranch: null, want: { status: 'failed', train: null, detail: 'test failure' } },
-    { name: 'still checking', number: 6, onBranch: null, want: { status: 'verifying', train: null, detail: 'test is running' } },
+    {
+      name: 'failed staging checks, with the job to look at',
+      number: 5,
+      onBranch: null,
+      want: { status: 'failed', train: null, detail: 'test failure', detailUrl: 'https://example.test/job/5', since: null },
+    },
+    {
+      name: 'still checking, since its run started',
+      number: 6,
+      onBranch: null,
+      want: { status: 'verifying', detail: 'test is running', detailUrl: 'https://example.test/job/6', since: '2026-12-15T11:00:00Z' },
+    },
     {
       name: 'covered by a newer verified commit though its own checks failed',
       number: 5,
@@ -240,7 +268,7 @@ describe('shipStatus', () => {
   ]
   for (const tt of cases) {
     it(tt.name, () => {
-      expect(shipStatus(tt.number, tt.onBranch, { ...view, ...tt.view })).toEqual(tt.want)
+      expect(shipStatus(tt.number, tt.onBranch, { ...view, ...tt.view })).toMatchObject(tt.want)
     })
   }
 })

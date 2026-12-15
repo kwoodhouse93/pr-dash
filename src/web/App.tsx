@@ -32,7 +32,18 @@ import { RepoMarksProvider } from './repo-mark.tsx'
 import { Shortcuts } from './shortcuts.tsx'
 import { Roll, reducedMotion, useLingering } from './motion.tsx'
 import { PrTable, SkeletonTable } from './table.tsx'
-import { Toasts, clearActionError, toastBest, toastError, toastHeld, toastLanded, toastLinearHint, toastRerun, toastSyncWarning } from './toasts.tsx'
+import {
+  Toasts,
+  clearActionError,
+  toastBest,
+  toastError,
+  toastHeld,
+  toastLanded,
+  toastLinearHint,
+  toastRerun,
+  toastShipped,
+  toastSyncWarning,
+} from './toasts.tsx'
 import { AgentsButton, QueueButton, RefreshControl } from './top-tools.tsx'
 import { useMergeQueue } from './use-merge-queue.ts'
 import { useTrains } from './use-trains.ts'
@@ -78,7 +89,7 @@ export function App() {
   const [starting, setStarting] = useState<{ key: string; session: AgentSession }[]>([])
   const [holds, setHolds] = useState<Map<string, CheckHold[]>>(() => new Map())
   const [queue, setQueue] = useMergeQueue(() => void refresh({ force: true, focus: 'mine' }))
-  const [trains, setTrains] = useTrains(prefs.page === 'releases')
+  const [trains, setTrains] = useTrains(prefs.page === 'releases', toastShipped)
 
   useEffect(() => setSoundsEnabled(prefs.sounds), [prefs.sounds])
   // In a layout effect, so the first thing drawn already goes by the choice.
@@ -577,7 +588,11 @@ export function App() {
                         <ReleasesButton
                           trains={trains}
                           pressed={page === 'releases'}
-                          onClick={() => setPrefs((current) => ({ ...current, page: 'releases' }))}
+                          onClick={() => {
+                            // Asked on a press, as browsers want, so a pull request going live can say so while you are elsewhere.
+                            if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission()
+                            setPrefs((current) => ({ ...current, page: 'releases' }))
+                          }}
                         />
                       ) : null}
                       <QueueButton queue={queue} pressed={page === 'queue'} onClick={() => setPrefs((current) => ({ ...current, page: 'queue' }))} />

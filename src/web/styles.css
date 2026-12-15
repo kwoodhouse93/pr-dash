@@ -3684,3 +3684,33 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .ship-rows .queue-row .queue-row-main .queue-row-title { color: var(--text); font-size: inherit; }
 .train-source-field { display: flex; align-items: center; gap: 8px; flex: none; }
 .train-source-field input { width: 280px; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 7px; }
+
+.release-needs { display: flex; flex-direction: column; gap: 8px; }
+.release-need {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--amber);
+  border-radius: 10px;
+  background: var(--amber-dim);
+}
+.release-need.bad { border-color: var(--red-line); background: var(--bg-raised); }
+.release-need > div { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.release-need strong { font-weight: 500; }
+.release-need.bad strong { color: var(--red); }
+.release-need span { color: var(--muted); font-size: 14px; }
+.release-need-action { flex: none; padding: 4px 12px; font-size: 14px; }
+
+.release-day { position: relative; display: block; align-self: stretch; height: 28px; margin-top: 10px; }
+.release-day-line { position: absolute; top: 6px; right: 0; left: 0; height: 1.5px; background: var(--line-strong); }
+.release-day-slot { position: absolute; top: 2px; width: 1.5px; height: 9px; background: var(--faint); transform: translateX(-50%); }
+.release-day-slot span { position: absolute; top: 12px; left: 50%; color: var(--faint); font-size: 11px; white-space: nowrap; transform: translateX(-50%); }
+.release-day-run.queue-dot { position: absolute; top: 2px; width: 9px; height: 9px; background: var(--bg-raised); transform: translateX(-50%); }
+.release-day-run.queue-dot.done { background: var(--green); }
+.release-day-run.queue-dot.live { background: var(--amber); }
+.release-day-run.queue-dot.failed { background: var(--red); }
+.release-day-now { position: absolute; top: -1px; width: 2px; height: 15px; border-radius: 1px; background: var(--accent); transform: translateX(-50%); }
+
+.ship-track { flex: none; }
+a.ship-status:hover { text-decoration: underline; }
