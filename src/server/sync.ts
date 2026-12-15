@@ -8,6 +8,7 @@ import type { PullRequest, Snapshot, ListName } from '../shared/types.ts'
 import { GRAPHQL_PAUSE_BELOW } from '../shared/budget.ts'
 import { rulesFresh } from '../shared/rules.ts'
 import { checkAgents } from './agent-watch.ts'
+import { createChangeTracker, type ChangeTracker, type PullReading } from './change-tracker.ts'
 import { agentProviders, cleanUpOrcaWorktrees } from './agents.ts'
 import type { DashboardDb } from './db.ts'
 import { pullGone } from './errors.ts'
@@ -15,13 +16,14 @@ import { GraphqlPaused, assertGraphql, graphqlStatus, loadGithubToken } from './
 import { fetchPullOutcomes, fetchPullState, type PullOutcome } from './github-pull.ts'
 import {
   fetchAuthoredPullRequests,
-  fetchOnePull,
   fetchPullByNumber,
+  fetchPulls,
   fetchRepoRules,
   fetchReviewPullRequests,
   fetchThreadDetails,
   forgetViewerContext,
   viewerFor,
+  type LoadedPull,
   type RepoRules,
 } from './github.ts'
 import { enrichLinearProjects } from './linear.ts'
@@ -177,12 +179,42 @@ export function loadThreadFeedback(db: DashboardDb, next: ListName): Promise<Fee
   })
 }
 
+let changes: ChangeTracker | null = null
+
+/** Follows up pull requests that may have changed, in the background. The rules are in `change-tracker.ts`. */
+export function startChangeTracker(db: DashboardDb): () => void {
+  const tracker = createChangeTracker({
+    read: (keys) =>
+      jobs.enqueue({
+        kind: 'pull',
+        key: null,
+        summary: () => '',
+        work: (signal) => withRequestSignal(signal, () => readPulls(db, keys, signal)),
+      }),
+    pausedUntil: () => {
+      const budget = graphqlStatus(GRAPHQL_PAUSE_BELOW)
+      return budget.paused && budget.resetAt ? Date.parse(budget.resetAt) : null
+    },
+  })
+  changes = tracker
+  return () => {
+    tracker.stop()
+    if (changes === tracker) changes = null
+  }
+}
+
 export function refreshPull(db: DashboardDb, key: string): Promise<Snapshot> {
   return jobs.enqueueInteractive({
     kind: 'pull',
     key: `pull:${key}`,
     summary: () => '',
-    work: (signal) => withRequestSignal(signal, () => readOne(db, key, signal)),
+    work: (signal) =>
+      withRequestSignal(signal, async () => {
+        if (!listedPulls(db).has(key)) throw pullGone()
+        const found = (await readPulls(db, [key], signal)).get(key)
+        if (found) changes?.took(key, found)
+        return db.snapshot()
+      }),
   })
 }
 
@@ -562,65 +594,86 @@ async function readFeedback(db: DashboardDb, next: ListName, signal: AbortSignal
   }
 }
 
-async function readOne(db: DashboardDb, key: string, signal: AbortSignal): Promise<Snapshot> {
-  assertGraphql()
+function listedPulls(db: DashboardDb): Map<string, PullRequest> {
   const snap = db.snapshot()
-  const current = [...snap.pullRequests, ...snap.reviewPullRequests].find((pr) => pr.key === key)
-  if (!current) throw pullGone()
+  return new Map([...snap.pullRequests, ...snap.reviewPullRequests].map((pr) => [pr.key, pr]))
+}
+
+/** Reads these pull requests again and saves them where they are listed. One that has closed leaves the lists. */
+async function readPulls(db: DashboardDb, keys: string[], signal: AbortSignal): Promise<Map<string, PullReading>> {
+  assertGraphql()
   if (signal.aborted) throw new SyncCancelled()
-  note(`Refreshing #${current.number}`)
+  const found = new Map<string, PullReading>()
+  const listed = listedPulls(db)
+  const wanted = keys.flatMap((key) => listed.get(key) ?? [])
+  for (const key of keys) if (!listed.has(key)) found.set(key, 'gone')
+  const only = wanted[0]
+  if (!only) return found
+  note(wanted.length === 1 ? `Refreshing #${only.number}` : `Refreshing ${wanted.length} pull requests`)
   try {
     const token = loadGithubToken()
     const viewerState = await viewerFor(token)
-    const loaded = await fetchOnePull(token, current.id)
-    if (!loaded?.open) {
-      dropPull(db, key)
-      await resolveDepartures(db, token)
-      return db.snapshot()
-    }
-    const rules = await rulesFor(db, token, [current.repo], false, (message) => {
+    const loaded = await fetchPulls(
+      token,
+      wanted.map((pr) => pr.id),
+    )
+    const rules = await rulesFor(db, token, [...new Set(wanted.map((pr) => pr.repo))], false, (message) => {
       note(message)
     })
-    const rule = rules.get(current.repo)
-    const viewer = viewerState.login || snap.viewer || ''
-    let mapped = mapOne(current, loaded, viewer, viewerState.teams, rule, db.localResolutions())
-    mapped = keepLinear(current, mapped)
-    mapped = mergeLinkedIssues(mapped, db.linearLinks().get(mapped.key) ?? [])
+    const viewer = viewerState.login || db.snapshot().viewer || ''
+    const links = db.linearLinks()
+    const local = db.localResolutions()
+    const closed = new Set<string>()
+    const read = new Map<string, PullRequest>()
+    for (const current of wanted) {
+      const pull = loaded.get(current.id)
+      if (!pull) continue
+      if (!pull.open) {
+        closed.add(current.key)
+        found.set(current.key, 'gone')
+        continue
+      }
+      const mapped = keepLinear(current, mapOne(current, pull, viewer, viewerState.teams, rules.get(current.repo), local))
+      read.set(current.key, mergeLinkedIssues(mapped, links.get(current.key) ?? []))
+      // GitHub can answer with an older copy than the one already here, and works out the merge state only once asked.
+      const settled = mapped.updatedAt >= current.updatedAt && mapped.mergeable !== 'UNKNOWN' && mapped.mergeStateStatus !== 'UNKNOWN'
+      found.set(current.key, { updatedAt: mapped.updatedAt, settled })
+    }
     const linearKey = process.env.LINEAR_API_KEY
-    if (linearKey) {
+    if (linearKey && read.size > 0) {
       try {
-        await enrichLinearProjects([mapped], linearKey)
+        await enrichLinearProjects([...read.values()], linearKey)
       } catch {
         // Keep the GitHub copy of the issue link.
       }
     }
     const latest = db.snapshot()
-    const replace = (list: PullRequest[]) => list.map((pr) => (pr.key === mapped.key ? mapped : pr))
+    const update = (list: PullRequest[]) =>
+      list
+        .filter((pr) => !closed.has(pr.key))
+        .map((pr) => {
+          const next = read.get(pr.key)
+          return next && next.updatedAt >= pr.updatedAt ? next : pr
+        })
     db.saveSnapshot({
       viewer: viewer || latest.viewer || '',
       syncedAt: new Date().toISOString(),
-      pullRequests: replace(latest.pullRequests),
-      reviewPullRequests: replace(latest.reviewPullRequests),
+      pullRequests: update(latest.pullRequests),
+      reviewPullRequests: update(latest.reviewPullRequests),
       linearConfigured: latest.linearConfigured,
       warning: latest.warning,
       mineSyncedAt: latest.mineSyncedAt,
       reviewSyncedAt: latest.reviewSyncedAt,
     })
-    return db.snapshot()
+    if (closed.size > 0) await resolveDepartures(db, token)
+    return found
   } catch (error) {
     if (cancelled(error, signal)) throw new SyncCancelled()
     throw error
   }
 }
 
-function mapOne(
-  current: PullRequest,
-  loaded: NonNullable<Awaited<ReturnType<typeof fetchOnePull>>>,
-  viewer: string,
-  teams: string[],
-  rule: RepoRules | undefined,
-  local: LocalResolutions,
-): PullRequest {
+function mapOne(current: PullRequest, loaded: LoadedPull, viewer: string, teams: string[], rule: RepoRules | undefined, local: LocalResolutions): PullRequest {
   const mapped = mapPullRequest(loaded.pull, {
     viewer,
     teams,
@@ -656,19 +709,4 @@ function keepLinear(previous: PullRequest, next: PullRequest): PullRequest {
       return { ...old, title: issue.title ?? old.title, url: issue.url ?? old.url }
     }),
   }
-}
-
-function dropPull(db: DashboardDb, key: string): Snapshot {
-  const snap = db.snapshot()
-  const drop = (list: PullRequest[]) => list.filter((pr) => pr.key !== key)
-  return db.saveSnapshot({
-    viewer: snap.viewer ?? '',
-    syncedAt: snap.syncedAt ?? new Date().toISOString(),
-    pullRequests: drop(snap.pullRequests),
-    reviewPullRequests: drop(snap.reviewPullRequests),
-    linearConfigured: snap.linearConfigured,
-    warning: snap.warning,
-    mineSyncedAt: snap.mineSyncedAt,
-    reviewSyncedAt: snap.reviewSyncedAt,
-  })
 }

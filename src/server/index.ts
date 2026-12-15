@@ -9,7 +9,7 @@ import { loadEnv } from './env.ts'
 import { openDatabase } from './db.ts'
 import { startMergeWorker } from './merge-worker.ts'
 import { isLoopback } from './origin.ts'
-import { startBackgroundSync } from './sync.ts'
+import { startBackgroundSync, startChangeTracker } from './sync.ts'
 
 loadEnv()
 
@@ -26,6 +26,7 @@ if (existsSync(path.join(webRoot, 'index.html'))) {
 }
 
 startMergeWorker(db)
+startChangeTracker(db)
 startBackgroundSync(db)
 startAgentWatch(db, agentProviders)
 
