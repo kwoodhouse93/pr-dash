@@ -1,10 +1,12 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import type { DeployStep, ShipRow, ShipStatus, TrainDay, TrainLine, TrainRun, TrainsSnapshot, TrainStage } from '../shared/trains.ts'
 import { api } from './api.ts'
 import { formatAgo, formatClock, formatDuration, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
+import { CloseButton } from './menus.tsx'
 import { PrLink } from './pr-links.tsx'
 import { RepoIcon } from './repo-mark.tsx'
+import { toastError, toastSuccess } from './toasts.tsx'
 
 const STAGE_LABELS: Record<TrainStage, string> = {
   waiting: 'Waiting for approval',
@@ -59,8 +61,18 @@ function useTicker(active: boolean): number {
   return tick
 }
 
-export function ReleasesPage({ trains, now: pageNow, onSettings }: { trains: TrainsSnapshot | null; now: number; onSettings: () => void }) {
+type ReleasesPageProps = {
+  trains: TrainsSnapshot | null
+  now: number
+  onSettings: () => void
+  /** Takes the trains as they stand after an action. */
+  onTrains: (trains: TrainsSnapshot) => void
+}
+
+export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: ReleasesPageProps) {
   const [open, setOpen] = useState<string | null>(null)
+  const [asking, setAsking] = useState<Ask | null>(null)
+  const [rerunning, setRerunning] = useState<number | null>(null)
   const deploying = trains?.lines.some((line) => line.current?.stage === 'deploying') ?? false
   const tick = useTicker(deploying)
   const now = deploying ? Math.max(pageNow, tick) : pageNow
@@ -90,10 +102,26 @@ export function ReleasesPage({ trains, now: pageNow, onSettings }: { trains: Tra
   }
   const opened = trains.lines.find((line) => line.repo === open) ?? null
   const needs = needsYou(trains, now)
+  const ask = (next: Ask) => {
+    if (next.kind !== 'rerun') {
+      setAsking(next)
+      return
+    }
+    setRerunning(next.runId)
+    api
+      .rerunChecks(next.repo, next.runId)
+      .then((snapshot) => {
+        onTrains(snapshot)
+        toastSuccess('Running the failed staging jobs again')
+      })
+      .catch((error: unknown) => toastError(error instanceof Error ? error.message : String(error), { heading: 'Could not run them again' }))
+      .finally(() => setRerunning(null))
+  }
+  const askedLine = asking ? trains.lines.find((line) => line.repo === asking.repo) : null
   return (
     <div className="queue-page releases-page">
       {trains.error ? <p className="queue-error">{trains.error}</p> : null}
-      {needs.length > 0 ? <NeedsYou needs={needs} /> : null}
+      {needs.length > 0 ? <NeedsYou needs={needs} rerunning={rerunning} onAsk={ask} /> : null}
       {trains.lines.length > 0 ? (
         <div className="release-cards">
           {trains.lines.map((line) => (
@@ -101,13 +129,177 @@ export function ReleasesPage({ trains, now: pageNow, onSettings }: { trains: Tra
           ))}
         </div>
       ) : null}
-      {opened ? <TrainDetails line={opened} now={now} /> : null}
+      {opened ? <TrainDetails line={opened} now={now} onAsk={ask} /> : null}
       <Shipping rows={trains.shipping} lines={trains.lines} now={now} />
+      {asking && askedLine ? (
+        <ActionDialog
+          ask={asking}
+          line={askedLine}
+          onClose={() => setAsking(null)}
+          onDone={(snapshot, message) => {
+            onTrains(snapshot)
+            setAsking(null)
+            toastSuccess(message)
+          }}
+        />
+      ) : null}
     </div>
   )
 }
 
-export type Need = { id: string; tone: 'busy' | 'bad'; text: string; detail: string | null; href: string | null; action: string | null }
+/** Something you can ask of the trains from the page. */
+export type Ask = { kind: 'approve' | 'reject' | 'hold' | 'lift'; repo: string } | { kind: 'rerun'; repo: string; runId: number }
+
+type Dialog = { title: string; body: ReactNode; confirm: string; danger: boolean; reason: { label: string; required: boolean } | null }
+
+function dialogFor(ask: Ask, line: TrainLine): Dialog {
+  const current = line.current
+  const where = current?.approval?.environments.join(' and ') || 'production'
+  switch (ask.kind) {
+    case 'approve':
+      return {
+        title: `Approve ${current?.tag ?? 'this train'}?`,
+        body: (
+          <>
+            <p>
+              This deploys {line.name} to {where}. Once it starts it can only be stopped in GitHub.
+            </p>
+            {current && current.pulls.length > 0 ? (
+              <ul className="release-dialog-pulls">
+                {current.pulls.map((pull) => (
+                  <li key={pull.sha}>
+                    <span className="queue-num">{pull.number != null ? `#${pull.number}` : pull.sha.slice(0, 7)}</span> {pull.title}
+                    {pull.author ? <span className="queue-took"> {pull.author}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ),
+        confirm: 'Approve and deploy',
+        danger: false,
+        reason: { label: 'Comment, if you want one', required: false },
+      }
+    case 'reject':
+      return {
+        title: `Reject ${current?.tag ?? 'this train'}?`,
+        body: <p>The train stops, and its changes wait for the next one.</p>,
+        confirm: 'Reject the train',
+        danger: true,
+        reason: { label: 'Why, if you want to say', required: false },
+      }
+    case 'hold':
+      return {
+        title: `Hold ${line.name} trains?`,
+        body: <p>No train is cut until someone lifts the hold. It shows here once the hold workflow has run, in a minute or so.</p>,
+        confirm: 'Hold trains',
+        danger: true,
+        reason: { label: 'Why trains should stop', required: true },
+      }
+    case 'lift':
+      return {
+        title: `Lift the hold on ${line.name}?`,
+        body: (
+          <p>
+            {line.hold ? `Held by ${line.hold.by}${line.hold.reason ? `: ${line.hold.reason}` : ''}. ` : ''}Trains start again, and the hold workflow may cut
+            one straight away.
+          </p>
+        ),
+        confirm: 'Lift the hold',
+        danger: false,
+        reason: null,
+      }
+    default:
+      return { title: '', body: null, confirm: '', danger: false, reason: null }
+  }
+}
+
+function perform(ask: Ask, line: TrainLine, reason: string): Promise<[TrainsSnapshot, string]> {
+  const tag = line.current?.tag ?? 'the train'
+  switch (ask.kind) {
+    case 'approve':
+      return api.approveTrain(line.repo, line.current!.id, 'approved', reason).then((snapshot) => [snapshot, `Approved ${tag}`])
+    case 'reject':
+      return api.approveTrain(line.repo, line.current!.id, 'rejected', reason).then((snapshot) => [snapshot, `Rejected ${tag}`])
+    case 'hold':
+      return api.holdTrains(line.repo, 'set', reason).then((snapshot) => [snapshot, `Holding ${line.name} trains. It shows once the hold workflow runs.`])
+    case 'lift':
+      return api.holdTrains(line.repo, 'release', '').then((snapshot) => [snapshot, `Lifting the hold on ${line.name}. It shows once the hold workflow runs.`])
+    default:
+      return Promise.reject(new Error('Nothing to do.'))
+  }
+}
+
+function ActionDialog({
+  ask,
+  line,
+  onClose,
+  onDone,
+}: {
+  ask: Ask
+  line: TrainLine
+  onClose: () => void
+  onDone: (trains: TrainsSnapshot, message: string) => void
+}) {
+  const dialog = dialogFor(ask, line)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) onClose()
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [busy, onClose])
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    perform(ask, line, reason)
+      .then(([snapshot, message]) => onDone(snapshot, message))
+      .catch((failure: unknown) => {
+        setError(failure instanceof Error ? failure.message : String(failure))
+        setBusy(false)
+      })
+  }
+  const blocked = busy || (dialog.reason?.required === true && reason.trim() === '')
+  return (
+    <div className="modal-back" onMouseDown={busy ? undefined : onClose}>
+      <form
+        className="modal release-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="release-dialog-title"
+        onMouseDown={(event) => event.stopPropagation()}
+        onSubmit={submit}
+      >
+        <header className="modal-head">
+          <h3 id="release-dialog-title">{dialog.title}</h3>
+          <CloseButton onClose={onClose} />
+        </header>
+        {dialog.body}
+        {dialog.reason ? (
+          <label className="release-dialog-reason">
+            <span>{dialog.reason.label}</span>
+            <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} required={dialog.reason.required} />
+          </label>
+        ) : null}
+        {error ? <p className="repo-error">{error}</p> : null}
+        <div className="modal-actions">
+          <button type="button" className="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" className={dialog.danger ? 'danger' : 'primary'} disabled={blocked}>
+            {busy ? 'Asking GitHub…' : dialog.confirm}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+export type Need = { id: string; tone: 'busy' | 'bad'; text: string; detail: string | null; href: string | null; action: string | null; ask: Ask | null }
 
 /** What wants you now: a train with your work in it waiting for approval, your pull request failing staging, or a hold keeping yours back. */
 export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
@@ -125,6 +317,7 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
           detail: `${line.name} · ${numbers(mine)} ${mine.length === 1 ? 'is' : 'are'} yours`,
           href: current.url,
           action: 'Review in GitHub',
+          ask: current.approval?.canApprove ? { kind: 'approve', repo: line.repo } : null,
         })
       }
     }
@@ -138,6 +331,7 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
           detail: `${numbers(mine)} of yours ${mine.length === 1 ? 'waits' : 'wait'}${line.hold.reason ? ` · ${line.hold.reason}` : ''}`,
           href: null,
           action: null,
+          ask: line.holdable ? { kind: 'lift', repo: line.repo } : null,
         })
       }
     }
@@ -158,12 +352,15 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
       detail: rows.length === 1 ? `Holding back ${numbers(newest)}` : `Holding back ${rows.length} of yours: ${numbers(newest)}`,
       href,
       action: href ? (rows.length === 1 ? 'Open the job' : 'Open the latest job') : null,
+      ask: newest[0]!.runId != null ? { kind: 'rerun', repo: newest[0]!.repo, runId: newest[0]!.runId } : null,
     })
   }
   return needs
 }
 
-function NeedsYou({ needs }: { needs: Need[] }) {
+const ASK_LABELS: Record<Ask['kind'], string> = { approve: 'Approve…', reject: 'Reject…', hold: 'Hold trains…', lift: 'Lift the hold…', rerun: 'Run again' }
+
+function NeedsYou({ needs, rerunning, onAsk }: { needs: Need[]; rerunning: number | null; onAsk: (ask: Ask) => void }) {
   return (
     <section className="release-needs" aria-label="Needs you">
       {needs.map((need) => (
@@ -176,6 +373,16 @@ function NeedsYou({ needs }: { needs: Need[] }) {
             <a className="ghost release-need-action" href={need.href} target="_blank" rel="noreferrer">
               {need.action}
             </a>
+          ) : null}
+          {need.ask ? (
+            <button
+              type="button"
+              className="primary release-need-action"
+              disabled={need.ask.kind === 'rerun' && rerunning === need.ask.runId}
+              onClick={() => onAsk(need.ask!)}
+            >
+              {need.ask.kind === 'rerun' && rerunning === need.ask.runId ? 'Starting…' : ASK_LABELS[need.ask.kind]}
+            </button>
           ) : null}
         </div>
       ))}
@@ -278,19 +485,26 @@ function RepoCard({ line, now, open, onToggle }: { line: TrainLine; now: number;
   )
 }
 
-function TrainDetails({ line, now }: { line: TrainLine; now: number }) {
+function TrainDetails({ line, now, onAsk }: { line: TrainLine; now: number; onAsk: (ask: Ask) => void }) {
   const [history, setHistory] = useState(false)
   const current = line.current
   return (
     <section className="release-details" aria-label={`${line.name} trains`}>
-      {current ? (
-        <>
+      <div className="release-details-head">
+        {current ? (
           <h2 className="queue-label">
             <a href={current.url} target="_blank" rel="noreferrer">
               {current.tag}
             </a>
             <span>cut {formatAgo(current.startedAt, now)}</span>
           </h2>
+        ) : (
+          <p className="release-empty">No train is waiting or deploying.</p>
+        )}
+        <TrainActions line={line} onAsk={onAsk} />
+      </div>
+      {current ? (
+        <>
           {current.steps.length > 0 ? <Steps steps={current.steps} now={now} /> : null}
           {current.pulls.length > 0 ? (
             <ol className="queue-rows">
@@ -315,9 +529,7 @@ function TrainDetails({ line, now }: { line: TrainLine; now: number }) {
             </ol>
           ) : null}
         </>
-      ) : (
-        <p className="release-empty">No train is waiting or deploying.</p>
-      )}
+      ) : null}
       {line.recent.length > 0 ? (
         <>
           <button type="button" className="ghost release-toggle" aria-expanded={history} onClick={() => setHistory((shown) => !shown)}>
@@ -327,6 +539,27 @@ function TrainDetails({ line, now }: { line: TrainLine; now: number }) {
         </>
       ) : null}
     </section>
+  )
+}
+
+function TrainActions({ line, onAsk }: { line: TrainLine; onAsk: (ask: Ask) => void }) {
+  const kinds: Exclude<Ask['kind'], 'rerun'>[] = []
+  if (line.current?.stage === 'waiting' && line.current.approval?.canApprove) kinds.push('approve', 'reject')
+  if (line.holdable) kinds.push(line.hold ? 'lift' : 'hold')
+  if (kinds.length === 0) return null
+  return (
+    <div className="release-actions">
+      {kinds.map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          className={`release-need-action ${kind === 'approve' ? 'primary' : 'ghost'}`}
+          onClick={() => onAsk({ kind, repo: line.repo })}
+        >
+          {ASK_LABELS[kind]}
+        </button>
+      ))}
+    </div>
   )
 }
 

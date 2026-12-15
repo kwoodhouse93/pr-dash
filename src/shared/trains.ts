@@ -24,6 +24,8 @@ export type TrainRepoConfig = {
   releaseWorkflow: string
   /** The Actions variable that holds a hold. */
   holdVariable: string
+  /** The workflow that sets or lifts a hold, run with inputs `action` (set or release) and `reason`. No hold buttons without it. */
+  holdWorkflow: string | null
   /** The jobs, or steps of a job, that a deploy is shown as. Every job of the run when empty. */
   progress: TrainStepConfig[]
 }
@@ -57,7 +59,7 @@ export type TrainLine = {
   /** What production is on. The tag is missing when it was deployed by hand rather than by a train. */
   live: { sha: string; tag: string | null; at: string | null } | null
   /** The train waiting for approval or deploying, if there is one. */
-  current: (TrainRun & { pulls: TrainPull[]; steps: DeployStep[] }) | null
+  current: (TrainRun & { pulls: TrainPull[]; steps: DeployStep[]; approval: TrainApproval | null }) | null
   /** Trains that have finished, newest first. */
   recent: TrainRun[]
   hold: TrainHold | null
@@ -67,8 +69,13 @@ export type TrainLine = {
   unshipped: number | null
   /** Today's scheduled cuts and the trains that started today, or null on a day with no slots. */
   day: TrainDay | null
+  /** Whether a hold can be set or lifted from the dashboard. */
+  holdable: boolean
   error: string | null
 }
+
+/** Who may let a waiting train through: the environments it waits on, and whether you may approve them. */
+export type TrainApproval = { environments: string[]; canApprove: boolean }
 
 export type TrainDay = {
   slots: string[]
@@ -94,6 +101,8 @@ export type ShipRow = {
   detailUrl: string | null
   /** The staging job that is running or failed. */
   job: string | null
+  /** The staging run, so its failed jobs can be run again. */
+  runId: number | null
   /** When its staging checks started, while they run. */
   since: string | null
 }
@@ -139,6 +148,7 @@ type RawRepo = {
   verify?: { workflow?: unknown; jobs?: unknown }
   releaseWorkflow?: unknown
   holdVariable?: unknown
+  holdWorkflow?: unknown
   progress?: unknown
 }
 
@@ -186,6 +196,7 @@ export function parseTrainConfig(raw: string): TrainConfig {
       verify: typeof workflow === 'string' && workflow ? { workflow, jobs: texts(entry.verify?.jobs) } : null,
       releaseWorkflow: text(entry.releaseWorkflow, 'releaseWorkflow', repo),
       holdVariable: typeof entry.holdVariable === 'string' && entry.holdVariable ? entry.holdVariable : 'RELEASE_HOLD',
+      holdWorkflow: typeof entry.holdWorkflow === 'string' && entry.holdWorkflow ? entry.holdWorkflow : null,
       progress: (Array.isArray(entry.progress) ? (entry.progress as RawStep[]) : []).flatMap((step) =>
         typeof step?.title === 'string' && typeof step.job === 'string'
           ? [{ title: step.title, job: step.job, ...(typeof step.step === 'string' ? { step: step.step } : {}) }]
@@ -329,6 +340,8 @@ export type VerifyResult = {
   reason: string | null
   /** The job that is running or failed. */
   job: string | null
+  /** The staging run, so its failed jobs can be run again. */
+  runId: number | null
   /** The run, or the job that is running or failed, to look at. */
   url: string | null
   /** When the run started. */
@@ -336,7 +349,7 @@ export type VerifyResult = {
 }
 
 /** Whether the named jobs passed in a verify run. A job named "build" also covers the jobs of a workflow it calls, "build / …". */
-export function verifyJobs(jobs: JobInfo[], wanted: string[]): Omit<VerifyResult, 'since'> {
+export function verifyJobs(jobs: JobInfo[], wanted: string[]): Omit<VerifyResult, 'since' | 'runId'> {
   for (const prefix of wanted) {
     const matching = jobs.filter((job) => job.name === prefix || job.name.startsWith(`${prefix} / `))
     if (matching.length === 0) return { state: 'running', reason: `${prefix} has not run`, job: prefix, url: null }
@@ -402,10 +415,10 @@ export type BranchView = {
  * Where a merged pull request is. `onBranch` says whether it merged into the default branch, when that is known;
  * a pull request that merged elsewhere is not on its way to production by itself.
  */
-export type ShipPlace = Pick<ShipRow, 'status' | 'train' | 'detail' | 'detailUrl' | 'job' | 'since'>
+export type ShipPlace = Pick<ShipRow, 'status' | 'train' | 'detail' | 'detailUrl' | 'job' | 'runId' | 'since'>
 
 function place(status: ShipStatus, rest: Partial<Omit<ShipPlace, 'status'>> = {}): ShipPlace {
-  return { status, train: null, detail: null, detailUrl: null, job: null, since: null, ...rest }
+  return { status, train: null, detail: null, detailUrl: null, job: null, runId: null, since: null, ...rest }
 }
 
 /** Where a pull request is, from its commit among those waiting for production, or null when it is not among them. */
@@ -423,6 +436,6 @@ export function shipStatus(commit: string | null, onBranch: boolean | null, view
   const verifiedAt = view.newestVerified ? view.unshipped.indexOf(view.newestVerified) : -1
   if (at <= verifiedAt) return place('ready')
   const own = view.verify.get(sha)
-  if (own?.state === 'failed') return place('failed', { detail: own.reason, detailUrl: own.url, job: own.job })
+  if (own?.state === 'failed') return place('failed', { detail: own.reason, detailUrl: own.url, job: own.job, runId: own.runId })
   return place('verifying', { detail: own?.reason ?? null, detailUrl: own?.url ?? null, job: own?.job ?? null, since: own?.since ?? null })
 }

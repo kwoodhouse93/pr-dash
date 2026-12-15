@@ -3749,3 +3749,12 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 a.ship-status:hover { text-decoration: underline; }
 
 .ship-repo { flex: none; }
+
+.release-details-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+.release-details-head > .queue-label, .release-details-head > .release-empty { flex: 1; margin: 0; }
+.release-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.release-dialog { width: min(520px, calc(100vw - 32px)); }
+.release-dialog-pulls { max-height: 220px; margin: 12px 0 0; padding: 0; overflow: auto; list-style: none; }
+.release-dialog-pulls li { padding: 5px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.release-dialog-reason { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; color: var(--muted); font-size: 14px; }
+.release-dialog-reason textarea { width: 100%; resize: vertical; }

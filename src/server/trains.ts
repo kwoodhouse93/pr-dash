@@ -11,6 +11,7 @@ import {
   runStage,
   SHIPPING_WINDOW_MS,
   type ShipPlace,
+  type TrainApproval,
   shipStatus,
   type ShipRow,
   type TrainConfig,
@@ -53,6 +54,8 @@ type WorkflowRun = {
 
 type PullInfo = { number: number; merged_at: string | null; merge_commit_sha: string | null; base: { ref: string } }
 
+type PendingDeployment = { environment: { id: number; name: string }; current_user_can_approve: boolean }
+
 type MergedPull = { base: string; mergeSha: string | null }
 
 /** What the trains need from the dashboard's database: where the config is, and your merged pull requests. */
@@ -70,6 +73,12 @@ export type Trains = {
   read(): Promise<TrainsSnapshot>
   /** Saves where the config is kept, after reading it once to check it. Null clears it. */
   setSource(source: TrainSource | null): Promise<TrainsSnapshot>
+  /** Approves or rejects every environment of a waiting train that you may review. */
+  approve(repo: string, runId: number, decision: 'approved' | 'rejected', comment: string): Promise<TrainsSnapshot>
+  /** Runs the repository's hold workflow to set or lift a hold. The hold shows once the workflow has run. */
+  hold(repo: string, action: 'set' | 'release', reason: string): Promise<TrainsSnapshot>
+  /** Runs the failed jobs of a staging run again. */
+  rerun(repo: string, runId: number): Promise<TrainsSnapshot>
 }
 
 export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now }: Deps): Trains {
@@ -121,28 +130,77 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
   }
 
   async function verifyOf(repo: TrainRepoConfig, sha: string): Promise<VerifyResult> {
-    if (!repo.verify) return { state: 'passed', reason: null, job: null, url: null, since: null }
+    if (!repo.verify) return { state: 'passed', reason: null, job: null, runId: null, url: null, since: null }
     const passed = passedVerify.get(sha)
     if (passed) return passed
     const runs = await get<{ workflow_runs: WorkflowRun[] }>(
       `/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.verify.workflow)}/runs?head_sha=${sha}&per_page=5`,
     )
     const run = runs?.workflow_runs[0]
-    if (!run) return { state: 'running', reason: `${repo.verify.workflow} has not started`, job: repo.verify.workflow, url: null, since: null }
+    if (!run) return { state: 'running', reason: `${repo.verify.workflow} has not started`, job: repo.verify.workflow, runId: null, url: null, since: null }
     const since = run.run_started_at ?? run.created_at
     let result: VerifyResult
     if (repo.verify.jobs.length === 0) {
       if (run.status !== 'completed')
-        result = { state: 'running', reason: `${repo.verify.workflow} is running`, job: repo.verify.workflow, url: run.html_url, since }
-      else if (run.conclusion === 'success') result = { state: 'passed', reason: null, job: null, url: run.html_url, since }
-      else result = { state: 'failed', reason: `${repo.verify.workflow} ${run.conclusion ?? 'failed'}`, job: repo.verify.workflow, url: run.html_url, since }
+        result = { state: 'running', reason: `${repo.verify.workflow} is running`, job: repo.verify.workflow, runId: run.id, url: run.html_url, since }
+      else if (run.conclusion === 'success') result = { state: 'passed', reason: null, job: null, runId: run.id, url: run.html_url, since }
+      else
+        result = {
+          state: 'failed',
+          reason: `${repo.verify.workflow} ${run.conclusion ?? 'failed'}`,
+          job: repo.verify.workflow,
+          runId: run.id,
+          url: run.html_url,
+          since,
+        }
     } else {
       const jobs = await get<{ jobs: JobInfo[] }>(`/repos/${repo.repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`)
       const verdict = verifyJobs(jobs?.jobs ?? [], repo.verify.jobs)
-      result = { ...verdict, url: verdict.url ?? run.html_url, since }
+      result = { ...verdict, runId: run.id, url: verdict.url ?? run.html_url, since }
     }
     if (result.state === 'passed') passedVerify.set(sha, result)
     return result
+  }
+
+  async function pendingOf(repo: TrainRepoConfig, runId: number): Promise<PendingDeployment[]> {
+    return (await get<PendingDeployment[]>(`/repos/${repo.repo}/actions/runs/${runId}/pending_deployments`)) ?? []
+  }
+
+  async function approvalOf(repo: TrainRepoConfig, runId: number): Promise<TrainApproval> {
+    const pending = await pendingOf(repo, runId)
+    return { environments: pending.map((item) => item.environment.name), canApprove: pending.some((item) => item.current_user_can_approve) }
+  }
+
+  /** Asks GitHub to do something. A refusal comes back as GitHub's own message. */
+  async function send(path: string, body: unknown): Promise<void> {
+    const response = await fetcher(`https://api.github.com${path}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token()}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'pr-dash',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    })
+    if (!response.ok) throw new Error(messageFrom(await response.text(), response.status))
+  }
+
+  /** A repository from the config as it is now, so an action never reaches one the config no longer names. */
+  async function repoOf(name: string): Promise<TrainRepoConfig> {
+    const source = db.trainSource()
+    if (!source) throw new Error('No release trains are set up.')
+    const repo = (await readConfig(source)).repos.find((item) => item.repo === name)
+    if (!repo) throw new Error(`${name} is not in the train config.`)
+    return repo
+  }
+
+  async function afterAction(): Promise<TrainsSnapshot> {
+    await running?.catch(() => undefined)
+    last = null
+    return read()
   }
 
   async function readHold(repo: TrainRepoConfig): Promise<TrainHold | null> {
@@ -178,6 +236,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     const open = trains.find((run) => run.stage === 'waiting' || run.stage === 'deploying')
     const unshipped = (compare?.commits ?? []).map((commit) => commit.sha)
     const trainAt = open ? unshipped.indexOf(open.sha) : -1
+    const approval = open?.stage === 'waiting' ? await approvalOf(repo, open.id) : null
     const jobs = open?.stage === 'deploying' ? await get<{ jobs: JobInfo[] }>(`/repos/${repo.repo}/actions/runs/${open.id}/jobs?per_page=100`) : null
 
     const verify = new Map<string, VerifyResult>()
@@ -201,6 +260,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
             ...open,
             pulls: trainAt === -1 ? [] : trainPulls((compare?.commits ?? []).slice(0, trainAt + 1)),
             steps: jobs ? deploySteps(jobs.jobs, repo.progress) : [],
+            approval,
           }
         : null,
       recent: trains.filter((run) => run !== open && run.stage !== 'waiting' && run.stage !== 'deploying').slice(0, 5),
@@ -210,6 +270,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
         return at == null ? null : new Date(at).toISOString()
       })(),
       unshipped: compare ? compare.total_commits : null,
+      holdable: repo.holdWorkflow != null,
       day: (() => {
         const slots = todaySlots(repo, timezone, now())
         if (slots.length === 0) return null
@@ -290,7 +351,8 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
       merged.map(async (pr): Promise<ShipRow> => {
         const row = { key: pr.key, repo: pr.repo, number: pr.number, title: pr.title, url: pr.url, mergedAt: pr.at }
         const { config, view } = repos.get(pr.repo)!
-        if (!view) return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.', detailUrl: null, job: null, since: null }
+        if (!view)
+          return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.', detailUrl: null, job: null, runId: null, since: null }
         return { ...row, ...(await placeOf(config, view, pr.number)) }
       }),
     )
@@ -321,6 +383,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
             nextCut: null,
             unshipped: null,
             day: null,
+            holdable: false,
             error: error instanceof Error ? error.message : String(error),
           }
           return { repo, line, view: null }
@@ -347,6 +410,34 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
 
   return {
     read,
+    async approve(name, runId, decision, comment) {
+      const repo = await repoOf(name)
+      const pending = await pendingOf(repo, runId)
+      if (pending.length === 0) throw new Error('This train is no longer waiting for approval.')
+      const yours = pending.filter((item) => item.current_user_can_approve)
+      if (yours.length === 0) throw new Error('GitHub says you cannot approve this train.')
+      await send(`/repos/${repo.repo}/actions/runs/${runId}/pending_deployments`, {
+        environment_ids: yours.map((item) => item.environment.id),
+        state: decision,
+        comment: comment.trim() || (decision === 'approved' ? 'Approved from pr-dash.' : 'Rejected from pr-dash.'),
+      })
+      return afterAction()
+    },
+    async hold(name, action, reason) {
+      const repo = await repoOf(name)
+      if (!repo.holdWorkflow) throw new Error(`The train config names no hold workflow for ${repo.name}.`)
+      if (action === 'set' && !reason.trim()) throw new Error('Say why trains should stop.')
+      await send(`/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.holdWorkflow)}/dispatches`, {
+        ref: repo.defaultBranch,
+        inputs: action === 'set' ? { action, reason: reason.trim() } : { action },
+      })
+      return afterAction()
+    },
+    async rerun(name, runId) {
+      const repo = await repoOf(name)
+      await send(`/repos/${repo.repo}/actions/runs/${runId}/rerun-failed-jobs`, {})
+      return afterAction()
+    },
     async setSource(source) {
       if (source) await readConfig(source)
       db.setTrainSource(source)

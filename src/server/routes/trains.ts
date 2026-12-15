@@ -4,11 +4,41 @@ import { loadGithubToken } from '../github-client.ts'
 import { createTrains } from '../trains.ts'
 import { read, tagged, type Routes } from './http.ts'
 
-/** Release trains, read from GitHub. Nothing here starts, holds or approves a train. */
+/** Release trains, read from GitHub, and the few things you can ask of them: approve, hold, run failed checks again. */
 export const trainRoutes: Routes = (app, db) => {
   const trains = createTrains({ db, token: loadGithubToken })
 
   app.get('/api/trains', async (c) => tagged(c, JSON.stringify(await trains.read())))
+
+  /** GitHub's refusal, or a check here failing, goes back as the reason, not a server error. */
+  async function act(run: () => Promise<unknown>) {
+    try {
+      return await run()
+    } catch (error) {
+      if (error instanceof Refused) throw error
+      throw new Refused(messageOf(error))
+    }
+  }
+
+  app.post('/api/trains/approve', async (c) => {
+    const { repo, runId, decision, comment } = await read<{ repo: unknown; runId: unknown; decision: unknown; comment: unknown }>(c)
+    if (typeof repo !== 'string' || typeof runId !== 'number' || (decision !== 'approved' && decision !== 'rejected')) {
+      throw new Refused('Send the repository, the run and approved or rejected.')
+    }
+    return c.json(await act(() => trains.approve(repo, runId, decision, typeof comment === 'string' ? comment : '')))
+  })
+
+  app.post('/api/trains/hold', async (c) => {
+    const { repo, action, reason } = await read<{ repo: unknown; action: unknown; reason: unknown }>(c)
+    if (typeof repo !== 'string' || (action !== 'set' && action !== 'release')) throw new Refused('Send the repository and set or release.')
+    return c.json(await act(() => trains.hold(repo, action, typeof reason === 'string' ? reason : '')))
+  })
+
+  app.post('/api/trains/rerun', async (c) => {
+    const { repo, runId } = await read<{ repo: unknown; runId: unknown }>(c)
+    if (typeof repo !== 'string' || typeof runId !== 'number') throw new Refused('Send the repository and the run.')
+    return c.json(await act(() => trains.rerun(repo, runId)))
+  })
 
   app.post('/api/trains/source', async (c) => {
     const { source } = await read<{ source: string | null }>(c)

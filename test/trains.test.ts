@@ -54,10 +54,16 @@ describe('parseTrainConfig', () => {
           verify: { workflow: 'ci.yml', jobs: ['build'] },
           releaseWorkflow: 'release.yml',
           holdVariable: 'RELEASE_HOLD',
+          holdWorkflow: null,
           progress: [{ title: 'Deploy', job: 'deploy' }],
         },
       ],
     })
+  })
+
+  it('reads the hold workflow when one is named', () => {
+    const config = parseTrainConfig(JSON.stringify({ repos: { 'acme/api': { ...repo, holdWorkflow: 'release-hold.yml' } } }))
+    expect(config.repos[0]?.holdWorkflow).toBe('release-hold.yml')
   })
 
   const bad: { name: string; body: string; error: RegExp }[] = [
@@ -223,8 +229,8 @@ describe('shipStatus', () => {
     train: { sha: 's3', tag: 'v2.0.0', stage: 'waiting' },
     newestVerified: 's4',
     verify: new Map([
-      ['s5', { state: 'failed', reason: 'test failure', job: 'test', url: 'https://example.test/job/5', since: '2026-12-15T10:00:00Z' }],
-      ['s6', { state: 'running', reason: 'test is running', job: 'test', url: 'https://example.test/job/6', since: '2026-12-15T11:00:00Z' }],
+      ['s5', { state: 'failed', reason: 'test failure', job: 'test', runId: 5, url: 'https://example.test/job/5', since: '2026-12-15T10:00:00Z' }],
+      ['s6', { state: 'running', reason: 'test is running', job: 'test', runId: 6, url: 'https://example.test/job/6', since: '2026-12-15T11:00:00Z' }],
     ]),
   }
   const cases: { name: string; commit: string | null; onBranch: boolean | null; view?: Partial<BranchView>; want: Partial<ReturnType<typeof shipStatus>> }[] = [

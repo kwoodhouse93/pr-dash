@@ -67,6 +67,10 @@ app.get('/api/agents/checks', (c) => c.json(agentChecks(snap)))
 app.get('/api/merge-queue', (c) => c.json(merges))
 app.get('/api/trains', (c) => c.json(releases))
 app.post('/api/trains/source', (c) => c.json(releases))
+// Nothing reaches GitHub, so an action leaves the trains as they were.
+app.post('/api/trains/approve', (c) => c.json(releases))
+app.post('/api/trains/hold', (c) => c.json(releases))
+app.post('/api/trains/rerun', (c) => c.json(releases))
 
 // Nothing is read from anywhere, so a refresh has nothing new to say.
 app.post('/api/refresh', sameSnapshot)

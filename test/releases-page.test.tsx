@@ -4,7 +4,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ShipRow, TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
 import { cardState, cutLabel, dayStops, needsYou, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
+import { api } from '../src/web/api.ts'
 import { wentLive } from '../src/web/use-trains.ts'
+
+vi.mock('../src/web/api.ts', () => ({ api: { approveTrain: vi.fn(), holdTrains: vi.fn(), rerunChecks: vi.fn() } }))
+vi.mock('../src/web/toasts.tsx', () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }))
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -31,6 +35,7 @@ const line: TrainLine = {
       { number: null, title: 'Bump a version', sha: 'c'.repeat(40), author: 'bot' },
     ],
     steps: [],
+    approval: { environments: ['production'], canApprove: true },
   },
   recent: [
     {
@@ -47,6 +52,7 @@ const line: TrainLine = {
   nextCut: '2026-12-15T14:00:00Z',
   unshipped: 3,
   day: null,
+  holdable: true,
   error: null,
 }
 
@@ -66,6 +72,7 @@ const trains: TrainsSnapshot = {
       detail: null,
       detailUrl: null,
       job: null,
+      runId: null,
       since: null,
     },
     {
@@ -80,6 +87,7 @@ const trains: TrainsSnapshot = {
       detail: 'test / unit failure',
       detailUrl: 'https://github.com/acme/api/actions/runs/9/job/1',
       job: 'test / unit',
+      runId: 9,
       since: null,
     },
   ],
@@ -105,7 +113,7 @@ describe('the Releases page', () => {
   })
 
   it('leads with one state for each repository and groups your pull requests by where they are', () => {
-    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
     const card = host.querySelector('.release-card')!
     expect(card.querySelector('.release-card-state')?.textContent).toBe('Held')
     expect(card.textContent).toContain('by grace: staging is down')
@@ -120,13 +128,13 @@ describe('the Releases page', () => {
 
   it('draws today on a card when the repository has slots today', () => {
     const day = { slots: ['2026-12-15T10:00:00Z', '2026-12-15T14:00:00Z'], runs: [{ tag: 'v1.2.0', stage: 'shipped' as const, at: '2026-12-15T10:00:30Z' }] }
-    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, day }] }} now={now} onSettings={() => {}} />)
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, day }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
     expect(host.querySelector('.release-day')?.getAttribute('aria-label')).toBe('Today: 2 trains scheduled or run, 1 shipped')
     expect(host.querySelectorAll('.release-day-stop')).toHaveLength(2)
   })
 
   it('opens the train of a repository from its card, with history behind a toggle', () => {
-    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
     act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
     const details = host.querySelector('.release-details')!
     expect(details.textContent).toContain('Speed up search')
@@ -141,10 +149,91 @@ describe('the Releases page', () => {
 
   it('points to Settings when no train config is set', () => {
     const onSettings = vi.fn()
-    render(<ReleasesPage trains={{ ...trains, source: null, lines: [], shipping: [] }} now={now} onSettings={onSettings} />)
+    render(<ReleasesPage trains={{ ...trains, source: null, lines: [], shipping: [] }} now={now} onSettings={onSettings} onTrains={() => {}} />)
     expect(host.textContent).toContain('No release trains set up')
     act(() => host.querySelector<HTMLButtonElement>('button.primary')!.click())
     expect(onSettings).toHaveBeenCalledOnce()
+  })
+
+  function typeReason(text: string) {
+    const field = host.querySelector('textarea')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  async function submit() {
+    await act(async () => {
+      host.querySelector('form.release-dialog')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+  }
+
+  it('offers approve, reject and lifting the hold for a waiting, held train you may approve', () => {
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    const actions = [...host.querySelectorAll('.release-actions button')].map((button) => button.textContent)
+    expect(actions).toEqual(['Approve…', 'Reject…', 'Lift the hold…'])
+  })
+
+  it('approves a train only after showing its changes, and takes the trains GitHub returns', async () => {
+    const after = { ...trains, readAt: '2026-12-15T12:01:00Z' }
+    vi.mocked(api.approveTrain).mockResolvedValue(after)
+    const onTrains = vi.fn()
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={onTrains} />)
+    const approve = [...host.querySelectorAll<HTMLButtonElement>('.release-need button')].find((button) => button.textContent === 'Approve…')!
+    act(() => approve.click())
+    const dialog = host.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Approve v1.3.0?')
+    expect(dialog.textContent).toContain('This deploys api to production')
+    expect(dialog.textContent).toContain('#12 Speed up search')
+    expect(api.approveTrain).not.toHaveBeenCalled()
+    typeReason('Looks good')
+    await submit()
+    expect(api.approveTrain).toHaveBeenCalledWith('acme/api', 7, 'approved', 'Looks good')
+    expect(onTrains).toHaveBeenCalledWith(after)
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('keeps the dialog open with GitHub\u2019s reason when it refuses', async () => {
+    vi.mocked(api.holdTrains).mockRejectedValue(new Error('Resource not accessible by integration'))
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    act(() => [...host.querySelectorAll<HTMLButtonElement>('.release-actions button')].find((button) => button.textContent === 'Lift the hold…')!.click())
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain('may cut one straight away')
+    await submit()
+    expect(api.holdTrains).toHaveBeenCalledWith('acme/api', 'release', '')
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain('Resource not accessible by integration')
+  })
+
+  it('needs a reason before it holds trains', async () => {
+    vi.mocked(api.holdTrains).mockResolvedValue(trains)
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, hold: null, current: null }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    act(() => host.querySelector<HTMLButtonElement>('.release-actions button')!.click())
+    const confirm = () => host.querySelector<HTMLButtonElement>('.release-dialog button[type="submit"]')!
+    expect(confirm().disabled).toBe(true)
+    typeReason('Database upgrade')
+    expect(confirm().disabled).toBe(false)
+    await submit()
+    expect(api.holdTrains).toHaveBeenCalledWith('acme/api', 'set', 'Database upgrade')
+  })
+
+  it('runs a failing staging job again from its line, with no dialog', async () => {
+    vi.mocked(api.rerunChecks).mockResolvedValue(trains)
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    const rerun = [...host.querySelectorAll<HTMLButtonElement>('.release-need button')].find((button) => button.textContent === 'Run again')!
+    await act(async () => rerun.click())
+    expect(api.rerunChecks).toHaveBeenCalledWith('acme/api', 9)
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('offers no approval when GitHub says you may not approve', () => {
+    const current = { ...line.current!, approval: { environments: ['production'], canApprove: false } }
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current, holdable: false }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    expect(host.querySelector('.release-actions')).toBeNull()
+    expect([...host.querySelectorAll('.release-need button')].map((button) => button.textContent)).toEqual(['Run again'])
   })
 
   it('marks the top bar button when one of your pull requests waits for approval', () => {
