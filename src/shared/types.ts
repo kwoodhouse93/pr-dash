@@ -315,6 +315,8 @@ export type Snapshot = {
   syncedAt: string | null
   mineSyncedAt: string | null
   reviewSyncedAt: string | null
+  /** Lists the server is following on GitHub, so a change shows within seconds and they need no refresh. */
+  live?: ListName[]
   /** Repositories a refresh is allowed to ask GitHub about. Empty until the user selects some. */
   repos: string[]
   /** Icon and colour the user picked for a repository. A repository without one gets a default from its name. */

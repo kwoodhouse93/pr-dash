@@ -4,6 +4,10 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 15 December 2026
 
+### Changes on GitHub show within seconds
+
+Both lists now keep up with GitHub by themselves. A finished check, a new pull request, a push, a review or a merge shows within about ten to twenty seconds, where it used to take a minute or more, and Review stays current while you are on My PRs. Switching between the two no longer starts a refresh. The dot on the Refresh button is green while this is working. If it cannot, because GitHub is not answering or its request budget is low, the open list goes back to refreshing about every minute.
+
 ### Also
 
 - A required check that was skipped counts as passed everywhere, as it does on GitHub. Merge without approval is offered again when a required check only runs for some changes, and the list of checks shows it as Skipped.

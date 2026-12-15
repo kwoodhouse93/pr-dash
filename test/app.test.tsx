@@ -108,6 +108,19 @@ describe('the dashboard', () => {
     expect([...host.querySelectorAll('tr[data-row]')].map((row) => row.getAttribute('data-row'))).toEqual(['initech/frontend#2', 'initech/frontend#1'])
   })
 
+  it('does not ask for a refresh of a list the server is following, however old it is, until Refresh is pressed', async () => {
+    const followed = snapshot({ mineSyncedAt: '2026-10-21T00:00:00Z', live: ['mine'] })
+    server.snapshot.mockResolvedValue(followed)
+    server.refresh.mockResolvedValue(followed)
+    const host = await open()
+    expect(server.refresh).not.toHaveBeenCalled()
+    const button = host.querySelector<HTMLButtonElement>('.refresh-tool')!
+    expect(button.title).toBe('Refresh. Up to date with GitHub')
+    expect(button.querySelector('.pip')?.className).toBe('pip fresh')
+    await act(async () => button.click())
+    expect(server.refresh).toHaveBeenCalledWith('mine', false, true)
+  })
+
   it('counts the agents started today in the header, and opens their side of Activity from the count', async () => {
     server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
     const run = (id: string, at: Date) => ({

@@ -13,6 +13,7 @@ function snapshotKey(snap: Snapshot): string {
   return JSON.stringify([
     snap.mineSyncedAt,
     snap.reviewSyncedAt,
+    snap.live,
     snap.warning,
     snap.repos,
     snap.agents,
@@ -30,7 +31,7 @@ type RefreshOptions = { force?: boolean; focus?: ListName; full?: boolean; feedb
 /**
  * The saved lists and the refreshes that keep them current. The server holds the lists; this reads them when the
  * page opens, every few seconds after, and whenever the server says a refresh is under way, and asks for a
- * refresh when a list is opened or has gone stale. Each change made here supersedes a read that was already on its way.
+ * refresh when a list is opened or has gone stale. A list the server is following on GitHub needs no refresh. Each change made here supersedes a read that was already on its way.
  */
 export function useSnapshot(page: DashboardPage) {
   const [data, setData] = useState<Snapshot | null>(null)
@@ -80,7 +81,8 @@ export function useSnapshot(page: DashboardPage) {
     const stamp = focus === 'review' ? dataRef.current?.reviewSyncedAt : dataRef.current?.mineSyncedAt
     const syncedMs = stamp ? Date.parse(stamp) : Number.NaN
     const recent = !options.force && !options.full && Number.isFinite(syncedMs) && Date.now() - syncedMs < REFRESH_MS
-    if (recent) {
+    const followed = !options.force && !options.full && dataRef.current?.live?.includes(focus) === true
+    if (recent || followed) {
       if (feedback === 'always') await showFeedback(focus)
       return false
     }

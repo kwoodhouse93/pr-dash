@@ -137,7 +137,7 @@ describe('settings sync queue', () => {
     await renderSync(status(), [])
     expect(button('Full sync')?.disabled).toBe(true)
     expect(button('Sync rulesets')?.disabled).toBe(true)
-    expect(document.querySelector('.sync-what')?.textContent).toBe('Idle. Lists refresh about every minute.')
+    expect(document.querySelector('.sync-what')?.textContent).toBe('Idle. The open list refreshes about every minute.')
     expect(document.body.textContent).toContain('No full or ruleset syncs yet.')
   })
 

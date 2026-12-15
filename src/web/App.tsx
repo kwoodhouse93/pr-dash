@@ -560,6 +560,7 @@ export function App() {
                           status={status}
                           progress={progress}
                           syncedAt={syncedAt}
+                          live={data?.live?.includes(snapshot.focus()) === true}
                           now={now}
                           onRefresh={() => void refresh({ force: true })}
                         />
@@ -624,6 +625,7 @@ export function App() {
                         repos={data?.repos ?? []}
                         mineSyncedAt={data?.mineSyncedAt ?? null}
                         reviewSyncedAt={data?.reviewSyncedAt ?? null}
+                        live={(data?.live?.length ?? 0) > 0}
                         onEnqueue={function enqueue(kind) {
                           void api
                             .enqueueSync(kind, snapshot.focus())

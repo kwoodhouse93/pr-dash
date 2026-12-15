@@ -59,6 +59,7 @@ export function SettingsPage({
   repos,
   mineSyncedAt,
   reviewSyncedAt,
+  live = false,
   onEnqueue,
   onCancelSync,
   onAddRepo,
@@ -102,6 +103,7 @@ export function SettingsPage({
   repos: string[]
   mineSyncedAt: string | null
   reviewSyncedAt: string | null
+  live?: boolean
   onEnqueue: (kind: 'full' | 'rules') => void
   onCancelSync: (id: string) => void
   onAddRepo: (repo: string) => Promise<void>
@@ -569,14 +571,16 @@ export function SettingsPage({
                   </button>
                 </>
               ) : (
-                <span className="sync-what panel-note">Idle. Lists refresh about every minute.</span>
+                <span className="sync-what panel-note">
+                  {live ? 'Idle. Changes on GitHub show within seconds.' : 'Idle. The open list refreshes about every minute.'}
+                </span>
               )}
               <div className="meter" data-tone="running">
                 <i style={{ width: `${activity && status ? percent(status.completed, status.total) : 0}%` }} />
               </div>
             </div>
             <dl className="sync-facts">
-              <dt>Last refresh</dt>
+              <dt>Last full read</dt>
               <dd>
                 <div className="sync-fact">
                   <span>My PRs</span>

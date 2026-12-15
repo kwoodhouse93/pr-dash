@@ -58,9 +58,18 @@ export type DashboardDb = {
     mineSyncedAt?: string | null
     reviewSyncedAt?: string | null
   }): Snapshot
+  /** Changes the saved lists in place. Both are kept as read in full when they were. */
+  changePulls(change: (list: PullRequest[], name: ListName) => PullRequest[], viewer?: string): Snapshot
+  viewer(): string | null
+  /** When each list was last read in full. */
+  syncedAt(): Record<ListName, string | null>
+  /** Says which lists are being followed. It is for this run of the server only, so it is not stored. */
+  setLive(lists: ListName[]): void
   ruleCache(): CachedRules[]
   saveRules(repo: string, rules: { checks: string[]; requiredApprovals: number; dismissStale: boolean; pathReviews?: PathReview[] }, fetchedAt: string): void
   watchedRepos(): string[]
+  /** The selected repositories, with when each was selected. */
+  watchedSince(): Map<string, string>
   watchRepo(repo: string): void
   storedRepos(): string[]
   setRepoMark(repo: string, mark: RepoMark): void
@@ -460,6 +469,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
       syncedAt: row?.synced_at ?? null,
       mineSyncedAt: row?.mine_synced_at ?? null,
       reviewSyncedAt: row?.review_synced_at ?? null,
+      live,
       repos,
       repoMarks: repoMarks(),
       approvalChecks: approvals,
@@ -477,9 +487,10 @@ export function openDatabase(file = databasePath()): DashboardDb {
 
   // Every write goes through this connection, so its running count of changed rows says whether the snapshot could differ.
   const readChanges = db.prepare('SELECT total_changes() AS changes')
+  let live: ListName[] = []
   let built: { mark: string; body: string; etag: string } | null = null
   function snapshotJson(): { body: string; etag: string } {
-    const mark = `${(readChanges.get() as { changes: number }).changes}:${Math.floor(Date.now() / 60_000)}`
+    const mark = `${(readChanges.get() as { changes: number }).changes}:${Math.floor(Date.now() / 60_000)}:${live.join()}`
     if (built?.mark === mark) return built
     const body = JSON.stringify(snapshot())
     // A rebuild that comes out the same keeps its tag, so a page that has it is told nothing changed.
@@ -574,6 +585,31 @@ export function openDatabase(file = databasePath()): DashboardDb {
         JSON.stringify(strip(keep(review))),
       )
       return snapshot()
+    },
+    changePulls(change, viewer) {
+      const row = readSnapshotRow.get() as SnapshotRow | undefined
+      return this.saveSnapshot({
+        viewer: viewer || row?.viewer || '',
+        syncedAt: new Date().toISOString(),
+        pullRequests: change(parseList(row?.pull_requests), 'mine'),
+        reviewPullRequests: change(parseList(row?.review_pull_requests), 'review'),
+        linearConfigured: row?.linear_configured === 1,
+        warning: row?.warning ?? null,
+      })
+    },
+    viewer() {
+      return (readSnapshotRow.get() as SnapshotRow | undefined)?.viewer ?? null
+    },
+    syncedAt() {
+      const row = readSnapshotRow.get() as SnapshotRow | undefined
+      return { mine: row?.mine_synced_at ?? null, review: row?.review_synced_at ?? null }
+    },
+    setLive(lists) {
+      live = lists
+    },
+    watchedSince() {
+      const rows = db.prepare('SELECT repo, created_at FROM watched_repos').all() as { repo: string; created_at: string }[]
+      return new Map(rows.map((row) => [row.repo, row.created_at]))
     },
     ruleCache() {
       return (
