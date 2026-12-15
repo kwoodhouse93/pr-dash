@@ -77,5 +77,5 @@ Changes to `main` go through a pull request: one approval, every review thread r
 
 - `src/shared` is what the server, the page and the desktop app all use: the types, and the rules for stacks, checks, reviews and the merge queue. Nothing in it touches the network, the database or the page.
 - `src/server` is the API. `app.ts` builds it from the route files in `routes/`, which throw what went wrong for one handler to answer. `change-probes.ts` notices changes on GitHub, by the rules in `src/shared/probe.ts`, and `change-tracker.ts` decides when a pull request that may have changed is read again. `github.ts` reads the lists, `github-pull.ts` reads and changes one pull request, and `github-feedback.ts` is review threads. `schema.ts` holds the database's tables as numbered steps; a change to a table is a new step at the end.
-- `src/web` is the page. `App.tsx` is the layout, `use-snapshot.ts` reads the lists and asks for refreshes, and `table.tsx` with the files in `table/` is the list itself.
+- `src/web` is the page. `App.tsx` is the layout, `changes.ts` hears from the server when something changed, `use-snapshot.ts` reads the lists and asks for refreshes, and `table.tsx` with the files in `table/` is the list itself.
 - `desktop` is the Electron app. It takes what it shares with the page from `src/shared`.

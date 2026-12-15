@@ -3,6 +3,8 @@ import path from 'node:path'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
+import { createChangeFeed } from '../server/change-feed.ts'
+import { tagOf } from '../server/tag.ts'
 import { parseAgentRequest, sessionNote } from '../shared/agents.ts'
 import { stackMethodOf, type MergeEntry, type StackMethod } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
@@ -52,6 +54,10 @@ function pullAt(key: unknown): PullRequest | undefined {
 const sameSnapshot = (c: Context) => c.json(snap)
 
 app.get('/api/snapshot', sameSnapshot)
+app.get(
+  '/api/changes',
+  createChangeFeed(() => ({ snapshot: tagOf(JSON.stringify(snap)), queue: tagOf(JSON.stringify(merges)) })),
+)
 app.get('/api/status', (c) => c.json(syncStatus(snap)))
 app.get('/api/activity', (c) => c.json(events))
 app.get('/api/repos', (c) => c.json(catalog(snap)))

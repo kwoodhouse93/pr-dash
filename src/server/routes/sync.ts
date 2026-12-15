@@ -14,7 +14,10 @@ export const syncRoutes: Routes = (app, db) => {
     const focus = c.req.query('focus')
     if (focus === 'mine' || focus === 'review') noteListFocus(focus)
     const { body, etag } = db.snapshotJson()
-    return tagged(c, body, etag)
+    // A page that has a recent one can ask for only what changed since. `patch` says it knows how to read that.
+    const held = c.req.header('if-none-match')
+    const patch = c.req.query('patch') && held && held !== etag ? db.snapshotPatch(held) : null
+    return tagged(c, patch ?? body, etag)
   })
 
   app.get('/api/activity', (c) => c.json(db.activity()))

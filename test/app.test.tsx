@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QueueSnapshot } from '../src/shared/queue.ts'
 import { SYNC_CANCELLED, type SyncStatus } from '../src/shared/sync.ts'
 import type { Snapshot } from '../src/shared/types.ts'
+import { FakeEventSource } from './support/event-source.ts'
 import { pullRequest } from './support/pull.ts'
 
 declare global {
@@ -70,6 +71,8 @@ describe('the dashboard', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    FakeEventSource.made = []
+    vi.stubGlobal('EventSource', FakeEventSource)
     for (const call of Object.values(server)) call.mockReset()
     server.mergeQueue.mockResolvedValue({ entries: [], history: [] } satisfies QueueSnapshot)
     server.status.mockResolvedValue(idle)
@@ -83,6 +86,7 @@ describe('the dashboard', () => {
     act(() => root?.unmount())
     root = null
     document.body.innerHTML = ''
+    vi.unstubAllGlobals()
     // The app writes its page to the address, which outlives a test.
     history.replaceState(null, '', '/')
   })
@@ -119,6 +123,31 @@ describe('the dashboard', () => {
     expect(button.querySelector('.pip')?.className).toBe('pip fresh')
     await act(async () => button.click())
     expect(server.refresh).toHaveBeenCalledWith('mine', false, true)
+  })
+
+  it('shows a change as soon as the server says there is one', async () => {
+    const followed = snapshot({ live: ['mine'] })
+    server.snapshot.mockResolvedValue(followed)
+    const host = await open()
+    server.snapshot.mockResolvedValue({ ...followed, pullRequests: [pullRequest(1), pullRequest(2)] })
+    await act(async () => FakeEventSource.last.say({ snapshot: 'b', queue: 'a' }))
+    await settle()
+    expect(host.querySelectorAll('tr[data-row]')).toHaveLength(2)
+  })
+
+  it('reads a change again when a click superseded the read of it', async () => {
+    const followed = snapshot({ live: ['mine'] })
+    server.snapshot.mockResolvedValue(followed)
+    const host = await open()
+    let answer = (_: Snapshot) => {}
+    server.snapshot.mockReturnValueOnce(new Promise<Snapshot>((resolve) => (answer = resolve)))
+    await act(async () => FakeEventSource.last.say({ snapshot: 'b', queue: 'a' }))
+    server.refresh.mockRejectedValue(Object.assign(new Error('Sync cancelled'), { body: { code: SYNC_CANCELLED } }))
+    await act(async () => host.querySelector<HTMLButtonElement>('.refresh-tool')!.click())
+    server.snapshot.mockResolvedValue({ ...followed, pullRequests: [pullRequest(1), pullRequest(2)] })
+    await act(async () => answer(followed))
+    await settle()
+    expect(host.querySelectorAll('tr[data-row]')).toHaveLength(2)
   })
 
   it('counts the agents started today in the header, and opens their side of Activity from the count', async () => {

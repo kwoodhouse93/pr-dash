@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -31,6 +30,8 @@ import type { PathReview } from '../shared/rules.ts'
 import { pullGone, Refused } from './errors.ts'
 import { attachQueue, type QueueStore } from './queue-store.ts'
 import { migrate, reviewLogger } from './schema.ts'
+import { tagOf } from './tag.ts'
+import { diffSnapshot } from '../shared/snapshot-patch.ts'
 
 export type CachedRules = {
   repo: string
@@ -45,9 +46,13 @@ export type DashboardDb = {
   snapshot(): Snapshot
   /**
    * The snapshot as JSON, with a tag that changes when the JSON does. It is built again only after a write to the
-   * database, or once a minute, since a little of it depends on the time. Pages read it every few seconds.
+   * database, or once a minute, since a little of it depends on the time. An open page asks for its tag several times a second.
    */
   snapshotJson(): { body: string; etag: string }
+  /** What changed since the snapshot with this tag, or null when that one is no longer kept. */
+  snapshotPatch(base: string): string | null
+  /** Rows written since this connection opened. The same number means nothing has been written. */
+  writes(): number
   saveSnapshot(input: {
     viewer: string
     syncedAt: string
@@ -150,6 +155,9 @@ type SnapshotRow = {
 }
 
 /** Where the database file is. What else the server keeps on disk goes in the same folder. */
+/** A page asks again as soon as it is told of a change, so it is rarely more than one behind. */
+const RECENT_SNAPSHOTS = 5
+
 export function databasePath(): string {
   return process.env.DATABASE_PATH ?? path.join(process.cwd(), 'data', 'pr-dash.sqlite')
 }
@@ -488,14 +496,31 @@ export function openDatabase(file = databasePath()): DashboardDb {
   // Every write goes through this connection, so its running count of changed rows says whether the snapshot could differ.
   const readChanges = db.prepare('SELECT total_changes() AS changes')
   let live: ListName[] = []
-  let built: { mark: string; body: string; etag: string } | null = null
-  function snapshotJson(): { body: string; etag: string } {
-    const mark = `${(readChanges.get() as { changes: number }).changes}:${Math.floor(Date.now() / 60_000)}:${live.join()}`
+  let built: { mark: string; body: string; etag: string; snap: Snapshot } | null = null
+  /** The last few snapshots by tag, for telling a page that has one of them only what changed. */
+  const recent = new Map<string, Snapshot>()
+  function writes(): number {
+    return (readChanges.get() as { changes: number }).changes
+  }
+  function snapshotJson() {
+    const mark = `${writes()}:${Math.floor(Date.now() / 60_000)}:${live.join()}`
     if (built?.mark === mark) return built
-    const body = JSON.stringify(snapshot())
+    const snap = snapshot()
+    const body = JSON.stringify(snap)
     // A rebuild that comes out the same keeps its tag, so a page that has it is told nothing changed.
-    built = { mark, body, etag: `"${createHash('sha1').update(body).digest('base64url')}"` }
+    built = { mark, body, etag: tagOf(body), snap }
+    recent.delete(built.etag)
+    recent.set(built.etag, snap)
+    for (const tag of recent.keys()) {
+      if (recent.size <= RECENT_SNAPSHOTS) break
+      recent.delete(tag)
+    }
     return built
+  }
+
+  function snapshotPatch(base: string): string | null {
+    const before = recent.get(base)
+    return before ? JSON.stringify(diffSnapshot(base, before, snapshotJson().snap)) : null
   }
 
   function watchedRepos(): string[] {
@@ -549,6 +574,8 @@ export function openDatabase(file = databasePath()): DashboardDb {
   return {
     snapshot,
     snapshotJson,
+    snapshotPatch,
+    writes,
     saveSnapshot(input) {
       const strip = stripStored
       const links = linearLinks()

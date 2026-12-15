@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import { parseRepoName } from '../../shared/repos.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import type { DashboardDb } from '../db.ts'
 import { messageOf, pullGone, Refused } from '../errors.ts'
+import { tagOf } from '../tag.ts'
 
 /** `loopbackOnly` is true when the dashboard serves this machine alone. `address` is where this server answers, such as `http://127.0.0.1:4317`. */
 export type RouteOptions = { loopbackOnly: boolean; address: string }
@@ -21,7 +21,7 @@ export async function read<T extends object>(c: Context): Promise<Partial<T>> {
  * A JSON answer for a page that reads it again and again. It is tagged with a hash of its body, so a reader that
  * already has this one is told so and sent nothing.
  */
-export function tagged(c: Context, body: string, etag = `"${createHash('sha1').update(body).digest('base64url')}"`) {
+export function tagged(c: Context, body: string, etag = tagOf(body)) {
   c.header('ETag', etag)
   c.header('Cache-Control', 'no-cache')
   if (c.req.header('if-none-match') === etag) return c.body(null, 304)
