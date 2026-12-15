@@ -46,7 +46,7 @@ export type DashboardDb = {
   snapshot(): Snapshot
   /**
    * The snapshot as JSON, with a tag that changes when the JSON does. It is built again only after a write to the
-   * database, or once a minute, since a little of it depends on the time. Pages read it every few seconds.
+   * database, or once a minute, since a little of it depends on the time. An open page asks for its tag several times a second.
    */
   snapshotJson(): { body: string; etag: string }
   /** What changed since the snapshot with this tag, or null when that one is no longer kept. */
