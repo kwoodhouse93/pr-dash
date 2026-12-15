@@ -6,8 +6,8 @@ export type TokenKind = 'kw' | 'str' | 'com' | 'num' | 'type' | 'fn' | 'lit' | '
 
 export type Token = { kind: TokenKind; text: string }
 
-/** Inside a block comment or a string that runs on, and what closes it. */
-export type ScanState = { close: string; kind: 'com' | 'str' } | null
+/** Inside a block comment or a string that runs on, and what closes it. A heredoc closes only on a line holding nothing else. */
+export type ScanState = { close: string; kind: 'com' | 'str'; ownLine?: true } | null
 
 type Language = {
   name: string
@@ -23,6 +23,8 @@ type Language = {
   strings?: string[]
   /** Strings that can run over lines, and take no escapes while they do. */
   multiline?: string[]
+  /** `<<EOT` and `<<-EOT` open a string that runs to a line holding only `EOT`. */
+  heredocs?: boolean
   /** JSX: `<div` and `</Card` name an element. */
   tags?: boolean
 }
@@ -143,6 +145,21 @@ const GRAPHQL: Language = {
   multiline: ['"""'],
 }
 
+const HCL: Language = {
+  name: 'HCL',
+  keywords: words(
+    'resource data variable output module provider terraform locals moved import removed check ephemeral backend lifecycle provisioner dynamic for in if else endif endfor',
+  ),
+  literals: words('true false null'),
+  types: words('string number bool list map set object tuple any'),
+  lineComments: ['#', '//'],
+  blocks: [['/*', '*/']],
+  strings: ['"'],
+  heredocs: true,
+}
+
+const TERRAFORM: Language = { ...HCL, name: 'Terraform' }
+
 const BY_EXTENSION: Record<string, Language> = {
   go: GO,
   ts: typescript('TypeScript'),
@@ -169,6 +186,9 @@ const BY_EXTENSION: Record<string, Language> = {
   graphql: GRAPHQL,
   graphqls: GRAPHQL,
   gql: GRAPHQL,
+  tf: TERRAFORM,
+  tfvars: TERRAFORM,
+  hcl: HCL,
 }
 
 /** The language a file is written in, judged by its name. Null for anything not coloured. */
@@ -181,6 +201,7 @@ export function languageOf(path: string): Language | null {
 
 const NUMBER = /\d[\w.]*/y
 const WORD = /[A-Za-z_$][\w$]*/y
+const HEREDOC = /<<-?([A-Za-z_][\w-]*)\s*$/y
 const TAG = /(<\/?)([A-Za-z][\w.-]*)/y
 
 export function highlightLine(text: string, language: Language | null, state: ScanState): { tokens: Token[]; state: ScanState } {
@@ -204,7 +225,7 @@ export function highlightLine(text: string, language: Language | null, state: Sc
 
   let at = 0
   if (state) {
-    const end = text.indexOf(state.close)
+    const end = state.ownLine && text.trim() !== state.close ? -1 : text.indexOf(state.close)
     if (end < 0) {
       push(state.kind, text)
       return done(state)
@@ -241,6 +262,12 @@ export function highlightLine(text: string, language: Language | null, state: Sc
       push('str', text.slice(at, end + quote.length))
       at = end + quote.length
       continue
+    }
+    HEREDOC.lastIndex = at
+    const heredoc = language.heredocs ? HEREDOC.exec(text) : null
+    if (heredoc) {
+      push('str', heredoc[0])
+      return done({ close: heredoc[1]!, kind: 'str', ownLine: true })
     }
     const before = at > 0 ? text[at - 1]! : ''
     // After a name, `<` opens type arguments, as in `useState<string>`, so only a `<` that follows anything else is a tag.

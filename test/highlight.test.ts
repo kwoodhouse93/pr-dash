@@ -28,6 +28,13 @@ describe('highlightLine', () => {
       text: 'type Deal implements Node { id: ID!, name(locale: String = "en"): String } # shown',
       want: ['kw:type', 'type:Deal', 'kw:implements', 'type:Node', 'type:ID', 'fn:name', 'type:String', 'str:"en"', 'type:String', 'com:# shown'],
     },
+    {
+      name: 'Terraform',
+      path: 'main.tf',
+      text: 'resource "aws_s3_bucket" "logs" { count = var.on ? 1 : length(var.names) } # kept',
+      want: ['kw:resource', 'str:"aws_s3_bucket"', 'str:"logs"', 'num:1', 'fn:length', 'com:# kept'],
+    },
+    { name: 'a Terraform variables file', path: 'prod.tfvars', text: 'enabled = true // on', want: ['lit:true', 'com:// on'] },
     { name: 'an escaped quote', path: 'a.ts', text: 'say("a \\"b\\" c")', want: ['fn:say', 'str:"a \\"b\\" c"'] },
     { name: 'a field named like a keyword', path: 'a.ts', text: 'item.default = 1', want: ['num:1'] },
     {
@@ -45,6 +52,17 @@ describe('highlightLine', () => {
     expect(opened.state).toEqual({ close: '*/', kind: 'com' })
     expect(kinds('still */ y := `raw', 'a.go', opened.state)).toEqual(['com:still */', 'str:`raw'])
     expect(highlightLine('still */ y := `raw', languageOf('a.go'), opened.state).state).toEqual({ close: '`', kind: 'str' })
+  })
+
+  it('reads a Terraform heredoc as a string up to the line that holds only its marker', () => {
+    const opened = highlightLine('  user_data = <<-EOT', languageOf('main.tf'), null).state
+    expect(kinds('  user_data = <<-EOT', 'main.tf')).toEqual(['str:<<-EOT'])
+    for (const line of ['rm -rf /var/log/*', 'echo "EOT is not the end"']) {
+      const read = highlightLine(line, languageOf('main.tf'), opened)
+      expect(read.tokens).toEqual([{ kind: 'str', text: line }])
+      expect(read.state).toEqual(opened)
+    }
+    expect(highlightLine('  EOT', languageOf('main.tf'), opened)).toEqual({ tokens: [{ kind: 'str', text: '  EOT' }], state: null })
   })
 
   it('leaves a file it does not know as plain text', () => {
