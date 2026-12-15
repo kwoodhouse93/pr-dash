@@ -1,0 +1,151 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { REREAD_AFTER_MS } from '../src/server/change-tracker.ts'
+import { openDatabase, type DashboardDb } from '../src/server/db.ts'
+import { fetchPulls } from '../src/server/github.ts'
+import { refreshPull, startChangeTracker } from '../src/server/sync.ts'
+import { pullRequest } from './support/pull.ts'
+
+type Answer = Record<string, unknown> | Error
+
+function node(number: number, over: Record<string, unknown> = {}) {
+  return {
+    id: `pr-${number}`,
+    number,
+    state: 'OPEN',
+    title: `Change ${number}`,
+    url: `https://github.com/initech/frontend/pull/${number}`,
+    isDraft: false,
+    createdAt: '2026-10-01T00:00:00Z',
+    updatedAt: '2026-10-03T00:00:00Z',
+    additions: 1,
+    deletions: 0,
+    changedFiles: 1,
+    baseRefName: 'main',
+    headRefName: `branch-${number}`,
+    headRefOid: 'abc',
+    reviewDecision: 'APPROVED',
+    mergeStateStatus: 'CLEAN',
+    mergeable: 'MERGEABLE',
+    author: { __typename: 'User', login: 'ada' },
+    repository: { nameWithOwner: 'initech/frontend', name: 'frontend', squashMergeAllowed: true, defaultBranchRef: { name: 'main' } },
+    reviews: { nodes: [] },
+    reviewThreads: { nodes: [] },
+    comments: { nodes: [] },
+    reviewRequests: { nodes: [] },
+    commits: { nodes: [{ commit: { oid: 'abc', committedDate: '2026-10-02T00:00:00Z', statusCheckRollup: null } }] },
+    ...over,
+  }
+}
+
+/** Answers GitHub's API. `pull` says what each pull request reads as, and every request for them is kept. */
+function stubGithub(pull: (id: string, read: number) => Answer) {
+  const asked: string[][] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+    if (!String(url).endsWith('/graphql')) return json([])
+    const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: Record<string, string> }
+    if (query.includes('query Pulls(')) {
+      const ids = Object.values(variables)
+      asked.push(ids)
+      const answers = ids.map((id) => pull(id, asked.length))
+      const failed = answers.find((answer) => answer instanceof Error)
+      if (failed) return json({ data: null, errors: [{ message: (failed as Error).message }] })
+      return json({ data: Object.fromEntries(answers.map((answer, index) => [`p${index}`, answer])) })
+    }
+    if (query.includes('query Viewer')) return json({ data: { viewer: { login: 'ada' } } })
+    if (query.includes('query Teams')) return json({ data: { viewer: { organizations: { nodes: [] } } } })
+    if (query.includes('query PullOutcomes')) {
+      return json({ data: { p0: { pullRequest: { state: 'MERGED', mergedAt: new Date().toISOString(), closedAt: null } } } })
+    }
+    return json({ data: {} })
+  })
+  return asked
+}
+
+describe('refreshing pull requests', () => {
+  let dir = ''
+  let db: DashboardDb
+  let stop: () => void = () => undefined
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'pr-dash-refresh-'))
+    db = openDatabase(path.join(dir, 'db.sqlite'))
+    db.watchRepo('initech/frontend')
+    db.saveSnapshot({ viewer: 'ada', syncedAt: '2026-10-02T00:00:00Z', pullRequests: [pullRequest(1), pullRequest(2)], linearConfigured: false, warning: null })
+    vi.stubEnv('GITHUB_TOKEN', 'token')
+    vi.stubEnv('LINEAR_API_KEY', '')
+  })
+
+  afterEach(() => {
+    stop()
+    stop = () => undefined
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  const listed = (number: number) => db.snapshot().pullRequests.find((pr) => pr.number === number)
+
+  it('saves the one that was read and leaves the rest', async () => {
+    stubGithub(() => node(1, { title: 'Renamed' }))
+    const snap = await refreshPull(db, 'initech/frontend#1')
+    expect(snap.pullRequests.map((pr) => pr.title)).toEqual(['Renamed', 'Change 2'])
+  })
+
+  it('reads it again by itself until GitHub has worked out the merge state', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    stop = startChangeTracker(db)
+    const asked = stubGithub((_, read) => node(1, read < 3 ? { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' } : {}))
+    await refreshPull(db, 'initech/frontend#1')
+    expect(listed(1)?.mergeable).toBe('UNKNOWN')
+    await vi.advanceTimersByTimeAsync(REREAD_AFTER_MS[0]!)
+    await vi.advanceTimersByTimeAsync(REREAD_AFTER_MS[1]! + 1_000)
+    await vi.waitFor(() => expect(listed(1)?.mergeable).toBe('MERGEABLE'))
+    expect(asked).toHaveLength(3)
+  })
+
+  it('keeps what is listed when GitHub answers with an older copy', async () => {
+    stubGithub(() => node(1, { title: 'Before', updatedAt: '2026-10-01T12:00:00Z' }))
+    await refreshPull(db, 'initech/frontend#1')
+    expect(listed(1)).toMatchObject({ title: 'Change 1', updatedAt: '2026-10-02T00:00:00Z' })
+  })
+
+  it('drops one that has merged, and says what became of it', async () => {
+    stubGithub(() => node(1, { state: 'MERGED' }))
+    const snap = await refreshPull(db, 'initech/frontend#1')
+    expect(snap.pullRequests.map((pr) => pr.number)).toEqual([2])
+    expect(snap.departed).toMatchObject([{ key: 'initech/frontend#1', outcome: 'merged' }])
+  })
+
+  it('refuses one that is on neither list', async () => {
+    stubGithub(() => node(9))
+    await expect(refreshPull(db, 'initech/frontend#9')).rejects.toThrow(/no longer in this list/)
+  })
+})
+
+describe('fetchPulls', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('reads several in one request', async () => {
+    const asked = stubGithub((id) => node(Number(id.slice(3))))
+    const found = await fetchPulls('token', ['pr-1', 'pr-2'])
+    expect([...found.keys()]).toEqual(['pr-1', 'pr-2'])
+    expect(asked).toEqual([['pr-1', 'pr-2']])
+  })
+
+  it('still reads the others when one cannot be read', async () => {
+    stubGithub((id) => (id === 'pr-2' ? new Error('Could not resolve to a node') : node(1)))
+    expect([...(await fetchPulls('token', ['pr-1', 'pr-2'])).keys()]).toEqual(['pr-1'])
+  })
+
+  it('fails when none can be read', async () => {
+    stubGithub(() => new Error('Could not resolve to a node'))
+    await expect(fetchPulls('token', ['pr-1', 'pr-2'])).rejects.toThrow('Could not resolve to a node')
+  })
+})

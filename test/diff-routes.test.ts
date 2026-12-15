@@ -183,7 +183,7 @@ describe('diff and review routes', () => {
       const declared = query.slice(0, query.indexOf('{'))
       for (const name of query.match(/\$\w+/g) ?? []) expect(declared).toContain(name)
       if (query.includes('PullId')) return Response.json({ data: { repository: { pullRequest: { id: 'PR_42' } } } })
-      if (query.includes('query One(')) return Response.json({ data: { node: { ...githubPull(), state: 'MERGED', commits: { nodes: [] } } } })
+      if (query.includes('query Pulls(')) return Response.json({ data: { p0: { ...githubPull(), state: 'MERGED', commits: { nodes: [] } } } })
       if (query.includes('viewer')) return Response.json({ data: { viewer: { login: 'ada' } } })
       return Response.json({ data: {} })
     }

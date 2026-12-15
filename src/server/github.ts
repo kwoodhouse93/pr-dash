@@ -578,19 +578,10 @@ export async function repositoryVisible(token: string, repo: string): Promise<bo
   throw new Error(`GitHub ${response.status}: ${text.slice(0, 180)}`)
 }
 
-const CHECK_NODES = `
-  __typename
-  ... on CheckRun {
-    name title conclusion status detailsUrl startedAt completedAt
-    isRequired(pullRequestId: $id)
-    checkSuite { workflowRun { databaseId workflow { name } } }
-  }
-  ... on StatusContext { context state targetUrl createdAt }
-`
-
-const ONE_QUERY = `
-  query One($id: ID!) {
-    node(id: $id) {
+/** One pull request in full. `id` is the name of the query variable that holds its node id. */
+function wholePull(id: string): string {
+  return `
+    node(id: $${id}) {
       ... on PullRequest {
         state
         ${pullFields(true)}
@@ -601,7 +592,18 @@ const ONE_QUERY = `
               committedDate
               statusCheckRollup {
                 state
-                contexts(first: 80) { totalCount nodes { ${CHECK_NODES} } }
+                contexts(first: 80) {
+                  totalCount
+                  nodes {
+                    __typename
+                    ... on CheckRun {
+                      name title conclusion status detailsUrl startedAt completedAt
+                      isRequired(pullRequestId: $${id})
+                      checkSuite { workflowRun { databaseId workflow { name } } }
+                    }
+                    ... on StatusContext { context state targetUrl createdAt }
+                  }
+                }
               }
               ${ACTION_SUITES}
             }
@@ -609,8 +611,8 @@ const ONE_QUERY = `
         }
       }
     }
-  }
-`
+  `
+}
 
 // The check fields ask whether each check is required for the pull request by its node id, so that is looked up first.
 const PULL_ID_QUERY = `
@@ -639,9 +641,33 @@ export type LoadedPull = {
   cursor: CheckCursor | null
 }
 
-export async function fetchOnePull(token: string, id: string): Promise<LoadedPull | null> {
-  const data = await graphql<{ node: OneNode | null }>(token, ONE_QUERY, { id })
-  return data.node ? loadedPull(token, data.node) : null
+/**
+ * These pull requests in full, by node id, in one request. GitHub fails the whole request over one it cannot read,
+ * so then each is asked for alone and the ones that fail are left out. When none can be read, it throws.
+ */
+export async function fetchPulls(token: string, ids: string[]): Promise<Map<string, LoadedPull>> {
+  const nodes = await fetchNodes(token, ids)
+  const behind = await fetchBehind(
+    token,
+    nodes.map((node) => ({ id: node.id, number: node.number })),
+  )
+  return new Map(nodes.map((node) => [node.id, loadedPull(node, behind.get(node.id) ?? null)]))
+}
+
+async function fetchNodes(token: string, ids: string[]): Promise<OneNode[]> {
+  if (ids.length === 0) return []
+  const query = `query Pulls(${ids.map((_, index) => `$id${index}: ID!`).join(', ')}) {
+    ${ids.map((_, index) => `p${index}: ${wholePull(`id${index}`)}`).join('\n')}
+  }`
+  try {
+    const data = await graphql<Record<string, OneNode | null>>(token, query, Object.fromEntries(ids.map((id, index) => [`id${index}`, id])))
+    return ids.flatMap((_, index) => data[`p${index}`] ?? [])
+  } catch (error) {
+    if (ids.length === 1 || error instanceof GraphqlPaused || (error instanceof Error && error.name === 'AbortError')) throw error
+    const alone = await Promise.allSettled(ids.map((id) => fetchNodes(token, [id])))
+    if (alone.every((result) => result.status === 'rejected')) throw error
+    return alone.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
+  }
 }
 
 /** Any pull request the token can read, by its repository and number. */
@@ -649,12 +675,11 @@ export async function fetchPullByNumber(token: string, repo: string, number: num
   const [owner, name] = repo.split('/')
   const data = await graphql<{ repository: { pullRequest: { id: string } | null } | null }>(token, PULL_ID_QUERY, { owner, name, number })
   const id = data.repository?.pullRequest?.id
-  return id ? fetchOnePull(token, id) : null
+  return id ? ((await fetchPulls(token, [id])).get(id) ?? null) : null
 }
 
-async function loadedPull(token: string, node: OneNode): Promise<LoadedPull> {
+function loadedPull(node: OneNode, behindBy: number | null): LoadedPull {
   const commit = readCommitChecks(node.commits?.nodes?.[0]?.commit)
-  const behind = await fetchBehind(token, [{ id: node.id, number: node.number }])
   const state = node.state === 'MERGED' ? 'merged' : node.state === 'CLOSED' ? 'closed' : 'open'
   return {
     pull: node,
@@ -663,7 +688,7 @@ async function loadedPull(token: string, node: OneNode): Promise<LoadedPull> {
     committedAt: commit.committedAt,
     checks: commit.checks,
     suites: commit.suites,
-    behindBy: behind.get(node.id) ?? null,
+    behindBy,
     cursor: stampCursor(commit.rollup),
   }
 }
