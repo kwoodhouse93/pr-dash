@@ -10,6 +10,7 @@ import {
   pullNumberOf,
   runStage,
   SHIPPING_WINDOW_MS,
+  type ShipPlace,
   shipStatus,
   type ShipRow,
   type TrainConfig,
@@ -30,6 +31,9 @@ import { messageFrom } from './github-client.ts'
 /** A read this recent is answered again rather than asking GitHub. Pages ask every half a minute or so, and every ten seconds while a train deploys. */
 const FRESH_MS = 20_000
 const DEPLOYING_FRESH_MS = 8_000
+/** How many pull requests up a stack a merged pull request is followed. */
+const STACK_DEPTH = 5
+
 /** How many unshipped commits are checked, newest first, for the newest one that passed staging checks. */
 const VERIFY_WALK = 10
 /** Conditional reads are remembered by path. Paths for commits change as work lands, so the oldest are let go. */
@@ -47,8 +51,15 @@ type WorkflowRun = {
   updated_at: string
 }
 
+type PullInfo = { number: number; merged_at: string | null; merge_commit_sha: string | null; base: { ref: string } }
+
+type MergedPull = { base: string; mergeSha: string | null }
+
+/** What the trains need from the dashboard's database: where the config is, and your merged pull requests. */
+type TrainsDb = Pick<DashboardDb, 'trainSource' | 'setTrainSource'> & { snapshot(): Pick<ReturnType<DashboardDb['snapshot']>, 'departed'> }
+
 type Deps = {
-  db: DashboardDb
+  db: TrainsDb
   token: () => string
   fetch?: typeof fetch
   now?: () => number
@@ -65,9 +76,10 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
   // GitHub does not count a conditional read that comes back unchanged against the rate limit, so every read sends
   // the tag of the answer it last had.
   const remembered = new Map<string, { etag: string; body: unknown }>()
-  // A commit's staging checks do not change once they have finished, and a merged pull request keeps its base.
-  const settledVerify = new Map<string, VerifyResult>()
-  const baseOf = new Map<string, string>()
+  // Staging checks that passed stay passed. A failure is asked again, since a rerun can pass.
+  const passedVerify = new Map<string, VerifyResult>()
+  // A merged pull request keeps its base and merge commit.
+  const mergedPulls = new Map<string, MergedPull>()
   let last: { at: number; snapshot: TrainsSnapshot } | null = null
   let running: Promise<TrainsSnapshot> | null = null
 
@@ -110,8 +122,8 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
 
   async function verifyOf(repo: TrainRepoConfig, sha: string): Promise<VerifyResult> {
     if (!repo.verify) return { state: 'passed', reason: null, url: null, since: null }
-    const settled = settledVerify.get(sha)
-    if (settled) return settled
+    const passed = passedVerify.get(sha)
+    if (passed) return passed
     const runs = await get<{ workflow_runs: WorkflowRun[] }>(
       `/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.verify.workflow)}/runs?head_sha=${sha}&per_page=5`,
     )
@@ -128,7 +140,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
       const verdict = verifyJobs(jobs?.jobs ?? [], repo.verify.jobs)
       result = { ...verdict, url: verdict.url ?? run.html_url, since }
     }
-    if (result.state !== 'running') settledVerify.set(sha, result)
+    if (result.state === 'passed') passedVerify.set(sha, result)
     return result
   }
 
@@ -227,6 +239,47 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     return { line, view }
   }
 
+  async function mergedPull(repo: string, number: number): Promise<MergedPull | null> {
+    const key = `${repo}#${number}`
+    const known = mergedPulls.get(key)
+    if (known) return known
+    const pull = await get<PullInfo>(`/repos/${repo}/pulls/${number}`)
+    if (!pull?.merged_at) return null
+    const merged = { base: pull.base.ref, mergeSha: pull.merge_commit_sha }
+    mergedPulls.set(key, merged)
+    return merged
+  }
+
+  /** The pull request whose branch `branch` is, most recently opened first. */
+  async function pullFor(repo: string, branch: string): Promise<{ number: number; merged: boolean } | null> {
+    const owner = repo.split('/')[0]
+    const pulls = await get<PullInfo[]>(`/repos/${repo}/pulls?head=${encodeURIComponent(`${owner}:${branch}`)}&state=all&per_page=5`)
+    const pull = pulls?.find((item) => item.merged_at) ?? pulls?.[0]
+    return pull ? { number: pull.number, merged: pull.merged_at != null } : null
+  }
+
+  /**
+   * Where a merged pull request is on its way to production. Its commit is found by the number in its title, then by
+   * its merge commit, since a rebase merge or an edited title carries no number. One merged into another pull
+   * request's branch goes where that one goes.
+   */
+  async function placeOf(config: TrainRepoConfig, view: BranchView, number: number, depth = 0): Promise<ShipPlace> {
+    let commit = view.unshipped.find((sha) => view.pullOf.get(sha) === number) ?? null
+    let onBranch: boolean | null = null
+    if (!commit) {
+      const pull = await mergedPull(config.repo, number)
+      if (pull?.mergeSha && view.unshipped.includes(pull.mergeSha)) commit = pull.mergeSha
+      else if (pull) onBranch = pull.base === config.defaultBranch
+      if (pull && !commit && !onBranch) {
+        const parent = depth < STACK_DEPTH ? await pullFor(config.repo, pull.base) : null
+        if (parent && !parent.merged) return { ...shipStatus(null, false, view), detail: `It merged into #${parent.number}, which is not merged yet.` }
+        if (parent) return placeOf(config, view, parent.number, depth + 1)
+      }
+    }
+    if (commit && !view.verify.has(commit)) view.verify.set(commit, await verifyOf(config, commit))
+    return shipStatus(commit, onBranch, view)
+  }
+
   async function shipping(repos: Map<string, { config: TrainRepoConfig; view: BranchView | null }>): Promise<ShipRow[]> {
     const since = now() - SHIPPING_WINDOW_MS
     const merged = (db.snapshot().departed ?? []).filter(
@@ -237,19 +290,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
         const row = { key: pr.key, repo: pr.repo, number: pr.number, title: pr.title, url: pr.url, mergedAt: pr.at }
         const { config, view } = repos.get(pr.repo)!
         if (!view) return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.', detailUrl: null, since: null }
-        const commit = view.unshipped.find((sha) => view.pullOf.get(sha) === pr.number)
-        if (commit && !view.verify.has(commit)) view.verify.set(commit, await verifyOf(config, commit))
-        let onBranch: boolean | null = null
-        if (!commit && view.complete) {
-          let base = baseOf.get(pr.key)
-          if (!base) {
-            const pull = await get<{ base: { ref: string } }>(`/repos/${pr.repo}/pulls/${pr.number}`)
-            base = pull?.base.ref
-            if (base) baseOf.set(pr.key, base)
-          }
-          onBranch = base == null ? null : base === config.defaultBranch
-        }
-        return { ...row, ...shipStatus(pr.number, onBranch, view) }
+        return { ...row, ...(await placeOf(config, view, pr.number)) }
       }),
     )
   }

@@ -403,8 +403,9 @@ function place(status: ShipStatus, rest: Partial<Omit<ShipPlace, 'status'>> = {}
   return { status, train: null, detail: null, detailUrl: null, since: null, ...rest }
 }
 
-export function shipStatus(number: number, onBranch: boolean | null, view: BranchView): ShipPlace {
-  const at = view.unshipped.findIndex((sha) => view.pullOf.get(sha) === number)
+/** Where a pull request is, from its commit among those waiting for production, or null when it is not among them. */
+export function shipStatus(commit: string | null, onBranch: boolean | null, view: BranchView): ShipPlace {
+  const at = commit == null ? -1 : view.unshipped.indexOf(commit)
   if (at === -1) {
     if (!view.complete) return place('unknown', { detail: 'Too many commits wait for production to place it.' })
     if (onBranch === false) return place('unknown', { detail: 'It merged into another branch.' })

@@ -227,40 +227,47 @@ describe('shipStatus', () => {
       ['s6', { state: 'running', reason: 'test is running', url: 'https://example.test/job/6', since: '2026-12-15T11:00:00Z' }],
     ]),
   }
-  const cases: { name: string; number: number; onBranch: boolean | null; view?: Partial<BranchView>; want: Partial<ReturnType<typeof shipStatus>> }[] = [
-    { name: 'in the waiting train', number: 2, onBranch: null, want: { status: 'waiting', train: 'v2.0.0', detail: null } },
+  const cases: { name: string; commit: string | null; onBranch: boolean | null; view?: Partial<BranchView>; want: Partial<ReturnType<typeof shipStatus>> }[] = [
+    { name: 'in the waiting train', commit: 's2', onBranch: null, want: { status: 'waiting', train: 'v2.0.0', detail: null } },
     {
       name: 'in a deploying train',
-      number: 1,
+      commit: 's1',
       onBranch: null,
       view: { train: { sha: 's3', tag: 'v2.0.0', stage: 'deploying' } },
       want: { status: 'deploying', train: 'v2.0.0', detail: null },
     },
-    { name: 'verified and ready for the next train', number: 4, onBranch: null, want: { status: 'ready', train: null, detail: null } },
+    { name: 'verified and ready for the next train', commit: 's4', onBranch: null, want: { status: 'ready', train: null, detail: null } },
     {
       name: 'failed staging checks, with the job to look at',
-      number: 5,
+      commit: 's5',
       onBranch: null,
       want: { status: 'failed', train: null, detail: 'test failure', detailUrl: 'https://example.test/job/5', since: null },
     },
     {
       name: 'still checking, since its run started',
-      number: 6,
+      commit: 's6',
       onBranch: null,
       want: { status: 'verifying', detail: 'test is running', detailUrl: 'https://example.test/job/6', since: '2026-12-15T11:00:00Z' },
     },
     {
       name: 'covered by a newer verified commit though its own checks failed',
-      number: 5,
+      commit: 's5',
       onBranch: null,
       view: { newestVerified: 's6' },
       want: { status: 'ready', train: null, detail: null },
     },
-    { name: 'gone from the unshipped commits on the branch', number: 9, onBranch: true, want: { status: 'live', train: null, detail: null } },
-    { name: 'merged into another branch', number: 9, onBranch: false, want: { status: 'unknown', train: null, detail: 'It merged into another branch.' } },
+    {
+      name: 'waiting by its merge commit, though its title names no pull request',
+      commit: 's7',
+      onBranch: null,
+      view: { unshipped: [...view.unshipped, 's7'] },
+      want: { status: 'verifying', train: null },
+    },
+    { name: 'gone from the unshipped commits on the branch', commit: null, onBranch: true, want: { status: 'live', train: null, detail: null } },
+    { name: 'merged into another branch', commit: null, onBranch: false, want: { status: 'unknown', train: null, detail: 'It merged into another branch.' } },
     {
       name: 'not listed when the list is cut short',
-      number: 9,
+      commit: null,
       onBranch: true,
       view: { complete: false },
       want: { status: 'unknown', train: null, detail: 'Too many commits wait for production to place it.' },
@@ -268,7 +275,7 @@ describe('shipStatus', () => {
   ]
   for (const tt of cases) {
     it(tt.name, () => {
-      expect(shipStatus(tt.number, tt.onBranch, { ...view, ...tt.view })).toMatchObject(tt.want)
+      expect(shipStatus(tt.commit, tt.onBranch, { ...view, ...tt.view })).toMatchObject(tt.want)
     })
   }
 })

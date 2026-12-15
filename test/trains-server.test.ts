@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest'
+import { createTrains } from '../src/server/trains.ts'
+import type { TrainSource } from '../src/shared/trains.ts'
+import type { DepartedPull } from '../src/shared/types.ts'
+
+const REPO = 'acme/api'
+const NOW = Date.parse('2026-12-15T12:00:00Z')
+
+const config = {
+  timezone: 'Europe/London',
+  repos: {
+    [REPO]: {
+      defaultBranch: 'main',
+      prodBranch: 'prod',
+      slots: ['16:00'],
+      verify: { workflow: 'verify.yml', jobs: ['test'] },
+      releaseWorkflow: 'release.yml',
+    },
+  },
+}
+
+function merged(number: number): DepartedPull {
+  return {
+    key: `${REPO}#${number}`,
+    repo: REPO,
+    repoName: 'api',
+    number,
+    title: `PR ${number}`,
+    url: `https://github.com/${REPO}/pull/${number}`,
+    author: 'ada',
+    list: 'mine',
+    outcome: 'merged',
+    at: new Date(NOW - 60 * 60 * 1000).toISOString(),
+    linearIssues: [],
+    initiativeIds: [],
+    agentSessions: [],
+  }
+}
+
+type Pull = { number: number; merged_at: string | null; merge_commit_sha: string | null; base: { ref: string }; head: { ref: string } }
+
+/** A GitHub that answers the reads the trains make, from what each test sets. Prod is at p0; main has `commits` on top, oldest first. */
+function github(state: { commits: { sha: string; message: string }[]; pulls: Pull[]; verify: Record<string, 'success' | 'failure'> }) {
+  const reads: string[] = []
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+  const fetcher = async (input: string | URL | Request) => {
+    const url = new URL(String(input))
+    const path = url.pathname
+    reads.push(`${path}${url.search}`)
+    if (path === '/repos/acme/config/contents/trains.json') return json({ content: Buffer.from(JSON.stringify(config)).toString('base64') })
+    if (path === `/repos/${REPO}/git/ref/heads/prod`) return json({ object: { sha: 'p0' } })
+    if (path === `/repos/${REPO}/actions/workflows/release.yml/runs`) return json({ workflow_runs: [] })
+    if (path === `/repos/${REPO}/compare/prod...main`) {
+      return json({
+        total_commits: state.commits.length,
+        commits: state.commits.map((commit) => ({ sha: commit.sha, commit: { message: commit.message, author: { name: 'ada' } } })),
+      })
+    }
+    if (path === `/repos/${REPO}/actions/workflows/verify.yml/runs`) {
+      const sha = url.searchParams.get('head_sha')!
+      return json({
+        workflow_runs: [
+          {
+            id: Number.parseInt(sha.replace(/\D/g, ''), 10) || 1,
+            head_sha: sha,
+            status: 'completed',
+            conclusion: state.verify[sha],
+            html_url: `https://github.com/${REPO}/actions/runs/${sha}`,
+            created_at: '2026-12-15T11:00:00Z',
+          },
+        ],
+      })
+    }
+    const jobs = path.match(/\/actions\/runs\/(\d+)\/jobs$/)
+    if (jobs) {
+      const sha = state.commits.find((commit) => (Number.parseInt(commit.sha.replace(/\D/g, ''), 10) || 1) === Number(jobs[1]))?.sha ?? ''
+      const conclusion = state.verify[sha] ?? 'success'
+      return json({ jobs: [{ name: 'test', status: 'completed', conclusion, html_url: `https://github.com/${REPO}/actions/runs/${jobs[1]}/job/1` }] })
+    }
+    const pull = path.match(new RegExp(`^/repos/${REPO}/pulls/(\\d+)$`))
+    if (pull) {
+      const found = state.pulls.find((item) => item.number === Number(pull[1]))
+      return found ? json(found) : new Response('', { status: 404 })
+    }
+    if (path === `/repos/${REPO}/pulls`) {
+      const head = url.searchParams.get('head')!.split(':')[1]
+      return json(state.pulls.filter((item) => item.head.ref === head))
+    }
+    return new Response('', { status: 404 })
+  }
+  return { fetcher, reads }
+}
+
+function trains(gh: ReturnType<typeof github>, departed: DepartedPull[], clock = { now: NOW }) {
+  const source: TrainSource = { repo: 'acme/config', path: 'trains.json' }
+  return createTrains({
+    db: { trainSource: () => source, setTrainSource: () => {}, snapshot: () => ({ departed }) },
+    token: () => 'token',
+    fetch: gh.fetcher as typeof fetch,
+    now: () => clock.now,
+  })
+}
+
+const pull = (number: number, over: Partial<Pull> = {}): Pull => ({
+  number,
+  merged_at: '2026-12-15T11:00:00Z',
+  merge_commit_sha: null,
+  base: { ref: 'main' },
+  head: { ref: `branch-${number}` },
+  ...over,
+})
+
+describe('the trains read', () => {
+  it('finds a pull request by its merge commit when its title carries no number, so it is not called live', async () => {
+    const gh = github({
+      commits: [{ sha: 'c1', message: 'An edited squash title' }],
+      pulls: [pull(7, { merge_commit_sha: 'c1' })],
+      verify: { c1: 'failure' },
+    })
+    const snapshot = await trains(gh, [merged(7)]).read()
+    expect(snapshot.shipping[0]).toMatchObject({ number: 7, status: 'failed' })
+  })
+
+  it('calls a pull request live when its commit has left the branch for production', async () => {
+    const gh = github({ commits: [], pulls: [pull(7, { merge_commit_sha: 'c1' })], verify: {} })
+    const snapshot = await trains(gh, [merged(7)]).read()
+    expect(snapshot.shipping[0]?.status).toBe('live')
+  })
+
+  it('picks up a rerun that passed after its checks failed', async () => {
+    const state = {
+      commits: [{ sha: 'c1', message: 'Fix checkout (#7)' }],
+      pulls: [pull(7)],
+      verify: { c1: 'failure' } as Record<string, 'success' | 'failure'>,
+    }
+    const gh = github(state)
+    const clock = { now: NOW }
+    const read = trains(gh, [merged(7)], clock)
+    expect((await read.read()).shipping[0]?.status).toBe('failed')
+    state.verify.c1 = 'success'
+    clock.now += 60_000
+    expect((await read.read()).shipping[0]?.status).toBe('ready')
+  })
+
+  it('gives a pull request merged into another one the place of the one it merged into, up the stack', async () => {
+    const gh = github({
+      commits: [{ sha: 'c1', message: 'Bottom of the stack (#5)' }],
+      pulls: [pull(5), pull(6, { base: { ref: 'branch-5' } }), pull(7, { base: { ref: 'branch-6' } })],
+      verify: { c1: 'success' },
+    })
+    const snapshot = await trains(gh, [merged(7)]).read()
+    expect(snapshot.shipping[0]).toMatchObject({ number: 7, status: 'ready' })
+  })
+
+  it('says which pull request one is waiting on when it merged into one still open', async () => {
+    const gh = github({
+      commits: [],
+      pulls: [pull(5, { merged_at: null }), pull(7, { base: { ref: 'branch-5' } })],
+      verify: {},
+    })
+    const snapshot = await trains(gh, [merged(7)]).read()
+    expect(snapshot.shipping[0]).toMatchObject({ status: 'unknown', detail: 'It merged into #5, which is not merged yet.' })
+  })
+})
