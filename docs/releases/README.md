@@ -12,9 +12,9 @@ The page also shows each change the moment the server has it, rather than lookin
 
 ### Follow release trains and your merged pull requests to production
 
-For a team that ships with release trains in GitHub Actions, a new Releases page shows each repository's trains: what is live, the train waiting for approval or deploying and the changes in it, the deploy's progress, recent trains, any hold, and when the next train is cut. At the top, your pull requests merged in the last week each say where they are: checking on staging, failed staging checks, ready for the next train, in a train, or live. Set the train config in Settings, under Workspace; the train button then appears in the top bar, with a dot when one of your pull requests is in a train waiting for approval. The page only reads; nothing is started or approved from it.
+For a team that ships with release trains in GitHub Actions, a new Releases page leads with a card for each repository that says the one thing to know: deploying, waiting for approval, held, or up to date, with what is live and when the next train is cut. Click a card for the train's changes, its deploy progress and recent trains. Below, your pull requests merged in the last week are grouped by where they are: in a train, ready for the next train, on staging, or live. Set the train config in Settings, under Workspace; the train button then appears in the top bar, with a dot when one of your pull requests is in a train waiting for approval. The page only reads; nothing is started or approved from it.
 
-![The Releases page, with merged pull requests at the top and a deploying train below](media/2026-12-15/releases-page.png)
+![The Releases page, with a card for each repository above your pull requests grouped by where they are](media/2026-12-15/releases-page.png)
 
 ### Also
 

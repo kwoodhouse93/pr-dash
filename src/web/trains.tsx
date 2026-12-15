@@ -6,16 +6,6 @@ import { Icon } from './icons.tsx'
 import { PrLink } from './pr-links.tsx'
 import { RepoIcon } from './repo-mark.tsx'
 
-const SHIP_LABELS: Record<ShipStatus, string> = {
-  verifying: 'Checking on staging',
-  failed: 'Staging checks failed',
-  ready: 'Ready for the next train',
-  waiting: 'In a train waiting for approval',
-  deploying: 'Deploying',
-  live: 'Live',
-  unknown: 'Not known',
-}
-
 const SHIP_DOTS: Record<ShipStatus, string> = {
   verifying: '',
   failed: 'failed',
@@ -69,6 +59,7 @@ export function ReleasesButton({ trains, pressed, onClick }: { trains: TrainsSna
 }
 
 export function ReleasesPage({ trains, now, onSettings }: { trains: TrainsSnapshot | null; now: number; onSettings: () => void }) {
+  const [open, setOpen] = useState<string | null>(null)
   if (!trains) {
     return (
       <div className="queue-page releases-page">
@@ -93,93 +84,85 @@ export function ReleasesPage({ trains, now, onSettings }: { trains: TrainsSnapsh
       </div>
     )
   }
+  const opened = trains.lines.find((line) => line.repo === open) ?? null
   return (
     <div className="queue-page releases-page">
       {trains.error ? <p className="queue-error">{trains.error}</p> : null}
-      {trains.shipping.length > 0 ? <Shipping rows={trains.shipping} now={now} /> : null}
-      {trains.lines.map((line) => (
-        <Line key={line.repo} line={line} now={now} />
-      ))}
+      {trains.lines.length > 0 ? (
+        <div className="release-cards">
+          {trains.lines.map((line) => (
+            <RepoCard key={line.repo} line={line} now={now} open={line.repo === open} onToggle={() => setOpen(line.repo === open ? null : line.repo)} />
+          ))}
+        </div>
+      ) : null}
+      {opened ? <TrainDetails line={opened} now={now} /> : null}
+      <Shipping rows={trains.shipping} now={now} />
       {trains.readAt ? <p className="releases-read">Read from GitHub {formatAgo(trains.readAt, now)}.</p> : null}
     </div>
   )
 }
 
-function Shipping({ rows, now }: { rows: ShipRow[]; now: number }) {
+type CardState = { tone: 'quiet' | 'busy' | 'bad'; title: string; note: string | null }
+
+/** The one thing to know about a repository's trains right now. */
+export function cardState(line: TrainLine): CardState {
+  if (line.error) return { tone: 'bad', title: 'Could not read', note: line.error }
+  if (line.hold) return { tone: 'bad', title: 'Held', note: `by ${line.hold.by}${line.hold.reason ? `: ${line.hold.reason}` : ''}` }
+  const current = line.current
+  if (current?.stage === 'waiting') return { tone: 'busy', title: 'Waiting for approval', note: `${current.tag} · ${changes(current.pulls.length)}` }
+  if (current) {
+    const done = current.steps.filter((step) => step.state === 'done' || step.state === 'skipped').length
+    const progress = current.steps.length > 0 ? `${done} of ${current.steps.length} steps` : changes(current.pulls.length)
+    return { tone: 'busy', title: 'Deploying', note: `${current.tag} · ${progress}` }
+  }
+  if (line.unshipped === 0) return { tone: 'quiet', title: 'Up to date', note: null }
+  return {
+    tone: 'quiet',
+    title: 'No train running',
+    note: line.unshipped == null ? null : `${line.unshipped} ${line.unshipped === 1 ? 'commit' : 'commits'} not live yet`,
+  }
+}
+
+function changes(count: number): string {
+  return `${count} ${count === 1 ? 'change' : 'changes'}`
+}
+
+function RepoCard({ line, now, open, onToggle }: { line: TrainLine; now: number; open: boolean; onToggle: () => void }) {
+  const state = cardState(line)
   return (
-    <section>
-      <h2 className="queue-label">Your merged pull requests</h2>
-      <ol className="queue-rows ship-rows">
-        {rows.map((row) => (
-          <li key={row.key}>
-            <div className="queue-row">
-              <span className={`queue-dot ${SHIP_DOTS[row.status]}`} aria-hidden="true" />
-              <PrLink className="queue-row-main" url={row.url}>
-                <span className="queue-num">#{row.number}</span>
-                <span className="queue-row-title">{row.title}</span>
-              </PrLink>
-              <span className="queue-repo">
-                <RepoIcon repo={row.repo} />
-                {row.repo.split('/')[1]}
-              </span>
-              <span className={`ship-status ${row.status}`} title={row.detail ?? undefined}>
-                {SHIP_LABELS[row.status]}
-                {row.train ? <span className="queue-tag">{row.train}</span> : null}
-              </span>
-              <span className="queue-when" title={`Merged ${formatExact(row.mergedAt)}`}>
-                {formatAgo(row.mergedAt, now)}
-              </span>
-            </div>
-            {row.detail && (row.status === 'failed' || row.status === 'unknown') ? <p className="ship-detail">{row.detail}</p> : null}
-          </li>
-        ))}
-      </ol>
-    </section>
+    <button type="button" className={`release-card ${state.tone}`} aria-expanded={open} onClick={onToggle}>
+      <span className="release-card-repo">
+        <RepoIcon repo={line.repo} />
+        {line.name}
+      </span>
+      <span className="release-card-state">{state.title}</span>
+      {state.note ? <span className="release-card-note">{state.note}</span> : null}
+      <span className="release-card-meta">
+        {line.live ? (
+          <span>
+            Live {line.live.tag ?? line.live.sha.slice(0, 7)}
+            {line.live.at ? `, ${formatAgo(line.live.at, now)}` : ''}
+          </span>
+        ) : null}
+        {line.nextCut ? <span>{line.hold ? 'Next train held' : `Next train ${cutLabel(line.nextCut, now)}`}</span> : null}
+      </span>
+    </button>
   )
 }
 
-function lineSummary(line: TrainLine, now: number): string {
-  const parts: string[] = []
-  if (line.live) parts.push(`live ${line.live.tag ?? line.live.sha.slice(0, 7)}`)
-  if (line.unshipped != null) parts.push(line.unshipped === 0 ? 'nothing waiting' : `${line.unshipped} ${line.unshipped === 1 ? 'commit' : 'commits'} not live`)
-  if (line.nextCut) parts.push(`next train ${cutLabel(line.nextCut, now)}`)
-  return parts.join(' · ')
-}
-
-function Line({ line, now }: { line: TrainLine; now: number }) {
+function TrainDetails({ line, now }: { line: TrainLine; now: number }) {
+  const [history, setHistory] = useState(false)
   const current = line.current
   return (
-    <section className="queue-repo-section">
-      <h2 className="queue-repo-head">
-        <span className={`queue-dot ${line.hold || line.error ? 'failed' : current ? 'live' : 'done'}`} aria-hidden="true" />
-        <RepoIcon repo={line.repo} />
-        {line.name}
-        <span className="queue-repo-sum">{lineSummary(line, now)}</span>
-      </h2>
-      {line.error ? <p className="queue-error">{line.error}</p> : null}
-      {line.hold ? (
-        <p className="release-hold">
-          <strong>Trains are held</strong> by {line.hold.by}
-          {line.hold.at ? ` ${formatAgo(line.hold.at, now)}` : ''}
-          {line.hold.reason ? `: ${line.hold.reason}` : ''}
-          {line.nextCut ? '. Scheduled trains are skipped until someone releases it.' : '.'}
-        </p>
-      ) : null}
+    <section className="release-details" aria-label={`${line.name} trains`}>
       {current ? (
-        <article className="queue-now">
-          <header>
-            <div className="queue-now-title">
-              <h3>
-                <a href={current.url} target="_blank" rel="noreferrer">
-                  {current.tag}
-                </a>
-              </h3>
-              <p>
-                {STAGE_LABELS[current.stage]} · cut {formatAgo(current.startedAt, now)} · {current.pulls.length}{' '}
-                {current.pulls.length === 1 ? 'change' : 'changes'}
-              </p>
-            </div>
-          </header>
+        <>
+          <h2 className="queue-label">
+            <a href={current.url} target="_blank" rel="noreferrer">
+              {current.tag}
+            </a>
+            <span>cut {formatAgo(current.startedAt, now)}</span>
+          </h2>
           {current.steps.length > 0 ? <Steps steps={current.steps} now={now} /> : null}
           {current.pulls.length > 0 ? (
             <ol className="queue-rows">
@@ -203,11 +186,106 @@ function Line({ line, now }: { line: TrainLine; now: number }) {
               ))}
             </ol>
           ) : null}
-        </article>
+        </>
+      ) : (
+        <p className="release-empty">No train is waiting or deploying.</p>
+      )}
+      {line.recent.length > 0 ? (
+        <>
+          <button type="button" className="ghost release-toggle" aria-expanded={history} onClick={() => setHistory((shown) => !shown)}>
+            {history ? 'Hide recent trains' : `Recent trains (${line.recent.length})`}
+          </button>
+          {history ? <Recent runs={line.recent} now={now} /> : null}
+        </>
       ) : null}
-      {line.recent.length > 0 ? <Recent runs={line.recent} now={now} /> : null}
     </section>
   )
+}
+
+type ShipGroup = { id: string; title: string; statuses: ShipStatus[]; folded: boolean }
+
+const SHIP_GROUPS: ShipGroup[] = [
+  { id: 'train', title: 'In a train', statuses: ['waiting', 'deploying'], folded: false },
+  { id: 'ready', title: 'Ready for the next train', statuses: ['ready'], folded: false },
+  { id: 'staging', title: 'On staging', statuses: ['verifying', 'failed'], folded: false },
+  { id: 'unknown', title: 'Not placed', statuses: ['unknown'], folded: false },
+  { id: 'live', title: 'Live', statuses: ['live'], folded: true },
+]
+
+function Shipping({ rows, now }: { rows: ShipRow[]; now: number }) {
+  const [unfolded, setUnfolded] = useState<string[]>([])
+  if (rows.length === 0) {
+    return (
+      <section>
+        <h2 className="queue-label">Your pull requests</h2>
+        <p className="release-empty">None of yours merged in the last week.</p>
+      </section>
+    )
+  }
+  return (
+    <section className="release-shipping">
+      <h2 className="queue-label">Your pull requests</h2>
+      {SHIP_GROUPS.map((group) => {
+        const members = rows.filter((row) => group.statuses.includes(row.status))
+        if (members.length === 0) return null
+        const folded = group.folded && !unfolded.includes(group.id)
+        return (
+          <div key={group.id} className="release-group">
+            <h3>
+              {group.folded ? (
+                <button
+                  type="button"
+                  className="release-group-toggle"
+                  aria-expanded={!folded}
+                  onClick={() => setUnfolded((ids) => (folded ? [...ids, group.id] : ids.filter((id) => id !== group.id)))}
+                >
+                  {group.title} <span>{members.length}</span>
+                </button>
+              ) : (
+                <>
+                  {group.title} <span>{members.length}</span>
+                </>
+              )}
+            </h3>
+            {folded ? null : (
+              <ol className="queue-rows ship-rows">
+                {members.map((row) => (
+                  <li key={row.key}>
+                    <div className="queue-row">
+                      <span className={`queue-dot ${SHIP_DOTS[row.status]}`} aria-hidden="true" />
+                      <PrLink className="queue-row-main" url={row.url}>
+                        <span className="queue-num">#{row.number}</span>
+                        <span className="queue-row-title">{row.title}</span>
+                      </PrLink>
+                      <span className={`ship-status ${row.status}`} title={row.detail ?? undefined}>
+                        {shipNote(row)}
+                      </span>
+                      <span className="queue-repo">
+                        <RepoIcon repo={row.repo} />
+                        {row.repo.split('/')[1]}
+                      </span>
+                      <span className="queue-when" title={`Merged ${formatExact(row.mergedAt)}`}>
+                        {formatAgo(row.mergedAt, now)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+/** What a row adds to its group's heading: the train it is in, or why it is stuck. */
+function shipNote(row: ShipRow): string | null {
+  if (row.status === 'waiting') return `${row.train} · waiting for approval`
+  if (row.status === 'deploying') return `${row.train} · deploying`
+  if (row.status === 'failed') return `Failed: ${row.detail ?? 'staging checks'}`
+  if (row.status === 'unknown') return row.detail
+  return null
 }
 
 function Steps({ steps, now }: { steps: DeployStep[]; now: number }) {

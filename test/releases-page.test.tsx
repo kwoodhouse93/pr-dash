@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
-import { cutLabel, ReleasesButton, ReleasesPage } from '../src/web/trains.tsx'
+import { cardState, cutLabel, ReleasesButton, ReleasesPage } from '../src/web/trains.tsx'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -31,7 +31,17 @@ const line: TrainLine = {
     ],
     steps: [],
   },
-  recent: [],
+  recent: [
+    {
+      id: 6,
+      tag: 'v1.2.0',
+      sha: 'a'.repeat(40),
+      url: 'https://github.com/acme/api/actions/runs/6',
+      stage: 'shipped',
+      startedAt: '2026-12-15T10:00:00Z',
+      updatedAt: '2026-12-15T10:20:00Z',
+    },
+  ],
   hold: { by: 'grace', reason: 'staging is down', at: '2026-12-15T11:30:00Z' },
   nextCut: '2026-12-15T14:00:00Z',
   unshipped: 3,
@@ -86,19 +96,31 @@ describe('the Releases page', () => {
     host.remove()
   })
 
-  it('shows where each merged pull request is, the waiting train and the hold', () => {
+  it('leads with one state for each repository and groups your pull requests by where they are', () => {
     render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
-    const text = host.textContent ?? ''
-    expect(text).toContain('In a train waiting for approval')
-    expect(text).toContain('Staging checks failed')
-    expect(text).toContain('test / unit failure')
-    expect(text).toContain('v1.3.0')
-    expect(text).toContain('Waiting for approval')
-    expect(text).toContain('Trains are held by grace')
-    expect(text).toContain('staging is down')
-    expect(text).toContain('3 commits not live')
-    const commit = [...host.querySelectorAll('a')].find((link) => link.textContent?.includes('Bump a version'))
+    const card = host.querySelector('.release-card')!
+    expect(card.querySelector('.release-card-state')?.textContent).toBe('Held')
+    expect(card.textContent).toContain('by grace: staging is down')
+    expect(card.textContent).toContain('Next train held')
+    const groups = [...host.querySelectorAll('.release-group h3')].map((heading) => heading.textContent)
+    expect(groups).toEqual(['In a train 1', 'On staging 1'])
+    expect(host.textContent).toContain('v1.3.0 · waiting for approval')
+    expect(host.textContent).toContain('Failed: test / unit failure')
+    expect(host.querySelector('.release-details')).toBeNull()
+  })
+
+  it('opens the train of a repository from its card, with history behind a toggle', () => {
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    const details = host.querySelector('.release-details')!
+    expect(details.textContent).toContain('Speed up search')
+    const commit = [...details.querySelectorAll('a')].find((link) => link.textContent?.includes('Bump a version'))
     expect(commit?.getAttribute('href')).toBe(`https://github.com/acme/api/commit/${'c'.repeat(40)}`)
+    expect(details.textContent).not.toContain('Shipped')
+    act(() => details.querySelector<HTMLButtonElement>('.release-toggle')!.click())
+    expect(details.textContent).toContain('Shipped')
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    expect(host.querySelector('.release-details')).toBeNull()
   })
 
   it('points to Settings when no train config is set', () => {
@@ -127,4 +149,21 @@ describe('cutLabel', () => {
   it('names the day of a cut on another day', () => {
     expect(cutLabel(new Date(2026, 11, 16, 10, 0).toISOString(), morning)).not.toContain(', in ')
   })
+})
+
+describe('cardState', () => {
+  const quiet: TrainLine = { ...line, hold: null, current: null }
+  const cases: { name: string; line: TrainLine; want: string }[] = [
+    { name: 'an error comes first', line: { ...line, error: 'boom' }, want: 'Could not read' },
+    { name: 'then a hold', line, want: 'Held' },
+    { name: 'then a train waiting', line: { ...line, hold: null }, want: 'Waiting for approval' },
+    { name: 'then one deploying', line: { ...line, hold: null, current: { ...line.current!, stage: 'deploying' } }, want: 'Deploying' },
+    { name: 'nothing waiting for production', line: { ...quiet, unshipped: 0 }, want: 'Up to date' },
+    { name: 'commits waiting for a train', line: quiet, want: 'No train running' },
+  ]
+  for (const tt of cases) {
+    it(tt.name, () => {
+      expect(cardState(tt.line).title).toBe(tt.want)
+    })
+  }
 })
