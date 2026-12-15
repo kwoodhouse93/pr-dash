@@ -30,7 +30,18 @@ export function createApp(db: DashboardDb, options: RouteOptions): Hono {
     return c.json(body, status)
   })
 
-  for (const routes of [syncRoutes, changeRoutes, repoRoutes, initiativeRoutes, linearRoutes, queueRoutes, feedbackRoutes, diffRoutes, agentRoutes, trainRoutes]) {
+  for (const routes of [
+    syncRoutes,
+    changeRoutes,
+    repoRoutes,
+    initiativeRoutes,
+    linearRoutes,
+    queueRoutes,
+    feedbackRoutes,
+    diffRoutes,
+    agentRoutes,
+    trainRoutes,
+  ]) {
     routes(app, db, options)
   }
   return app
