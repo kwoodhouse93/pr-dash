@@ -19,6 +19,7 @@ import {
   withChecks,
 } from '../shared/probe.ts'
 import type { ListName, PullRequest } from '../shared/types.ts'
+import { createBehindWatch } from './behind-watch.ts'
 import type { PullChange } from './change-tracker.ts'
 import type { DashboardDb } from './db.ts'
 import { eachBatch, graphqlStatus } from './github-client.ts'
@@ -87,6 +88,7 @@ const pickStatuses = (body: unknown): RestStatus[] =>
  */
 export function startChangeProbes(db: DashboardDb, note: (change: PullChange) => void) {
   const prober = createProber()
+  const behindWatch = createBehindWatch(prober)
   const trails = new Map<string, Trail>()
   /** The workflow of each run, or null for one that is not among a pull request's checks. */
   const workflows = new Map<number, string | null>()
@@ -101,6 +103,7 @@ export function startChangeProbes(db: DashboardDb, note: (change: PullChange) =>
   let refusedUntil = 0
   let sweptAt = 0
   let sweeping = false
+  let comparing = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
 
@@ -226,7 +229,8 @@ export function startChangeProbes(db: DashboardDb, note: (change: PullChange) =>
     for (const [key, until] of watched) if (until <= now) watched.delete(key)
     for (const [key, last] of reported) if (now - last.at > REPORT_AGAIN_MS) reported.delete(key)
     hot.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-    saveChecks(await watchChecks(hot.slice(0, WATCHED_CHECKS)), lists)
+    const [checks] = await Promise.all([watchChecks(hot.slice(0, WATCHED_CHECKS)), behindWatch.readTips([...pulls.values()])])
+    saveChecks(checks, lists)
     prober.sweep()
   }
 
@@ -290,12 +294,31 @@ export function startChangeProbes(db: DashboardDb, note: (change: PullChange) =>
       })
   }
 
+  /** Marks the pull requests whose base branch has moved on without them. */
+  async function compareBases() {
+    const lists = followed()
+    const behind = await behindWatch.compare([...saved(lists).values()])
+    if (behind.size === 0) return
+    db.changePulls((list) => list.map((pr) => (pr.headOid && behind.get(pr.key) === pr.headOid ? { ...pr, behind: true } : pr)))
+  }
+
+  function compareBeside() {
+    if (comparing || live().length === 0) return
+    comparing = true
+    void compareBases()
+      .catch(() => undefined)
+      .finally(() => {
+        comparing = false
+      })
+  }
+
   async function tick() {
     const began = Date.now()
     try {
       if (began >= refusedUntil && db.watchedRepos().length > 0) {
         await withRequestSignal(AbortSignal.timeout(PROBE_TIMEOUT_MS), probe)
         sweepBeside()
+        compareBeside()
       }
     } catch (error) {
       if (error instanceof ProbeRefused) refusedUntil = Date.now() + error.waitMs

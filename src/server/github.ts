@@ -326,15 +326,19 @@ async function fetchCheckCursors(token: string, ids: string[]): Promise<Map<stri
 
 type BehindNode = {
   id?: string
-  baseRef?: { compare?: { behindBy?: number | null } | null } | null
+  headRefOid?: string
+  baseRef?: { target?: { oid: string } | null; compare?: { behindBy?: number | null } | null } | null
 } | null
+
+/** How many commits the head is missing from its base, and the commits that were compared. */
+export type Behind = { behindBy: number; base: string | null; head: string | null }
 
 /**
  * Commits on the base that the head is missing. A missing comparison is omitted so callers
  * can fall back to mergeStateStatus. One unresolved ref does not fail the rest of the batch.
  */
-export async function fetchBehind(token: string, pulls: { id: string; number: number }[]): Promise<Map<string, number>> {
-  const found = new Map<string, number>()
+export async function fetchBehind(token: string, pulls: { id: string; number: number }[]): Promise<Map<string, Behind>> {
+  const found = new Map<string, Behind>()
   await eachBatch(pulls, 8, 3, async (batch) => {
     const varDefs = batch.map((_, number) => `$id${number}: ID!, $head${number}: String!`).join(', ')
     const fields = batch
@@ -342,8 +346,8 @@ export async function fetchBehind(token: string, pulls: { id: string; number: nu
         (_, number) => `
         p${number}: node(id: $id${number}) {
           ... on PullRequest {
-            id
-            baseRef { compare(headRef: $head${number}) { behindBy } }
+            id headRefOid
+            baseRef { target { oid } compare(headRef: $head${number}) { behindBy } }
           }
         }
       `,
@@ -358,7 +362,9 @@ export async function fetchBehind(token: string, pulls: { id: string; number: nu
     batch.forEach((_, number) => {
       const node = data[`p${number}`]
       const behindBy = node?.baseRef?.compare?.behindBy
-      if (node?.id && typeof behindBy === 'number') found.set(node.id, behindBy)
+      if (node?.id && typeof behindBy === 'number') {
+        found.set(node.id, { behindBy, base: node.baseRef?.target?.oid ?? null, head: node.headRefOid ?? null })
+      }
     })
   })
   return found
@@ -480,7 +486,7 @@ async function hydrate(
     const bundle = loaded.bundles.get(node.id)
     const prior = previousById.get(node.id)
     const rules = required.get(node.repository.nameWithOwner)
-    const behindBy = behind.has(node.id) ? (behind.get(node.id) ?? null) : prior && !needsFreshBehind(prior, node) ? keptBehind(prior) : null
+    const behindBy = behind.has(node.id) ? (behind.get(node.id)?.behindBy ?? null) : prior && !needsFreshBehind(prior, node) ? keptBehind(prior) : null
     if (!bundle && !reuseIds.has(node.id)) warnings.push(`${node.repository.nameWithOwner}#${node.number} is missing checks`)
     const mapped = mapPullRequest(node, {
       viewer,
@@ -663,7 +669,7 @@ export async function fetchPulls(token: string, ids: string[]): Promise<Map<stri
     token,
     nodes.map((node) => ({ id: node.id, number: node.number })),
   )
-  return new Map(nodes.map((node) => [node.id, loadedPull(node, behind.get(node.id) ?? null)]))
+  return new Map(nodes.map((node) => [node.id, loadedPull(node, behind.get(node.id)?.behindBy ?? null)]))
 }
 
 async function fetchNodes(token: string, ids: string[]): Promise<OneNode[]> {
