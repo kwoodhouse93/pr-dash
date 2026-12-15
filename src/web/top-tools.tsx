@@ -26,6 +26,7 @@ export function RefreshControl({
   status,
   progress,
   syncedAt,
+  live,
   now,
   onRefresh,
 }: {
@@ -33,12 +34,20 @@ export function RefreshControl({
   status: string
   progress: RefreshProgress | null
   syncedAt: string | null
+  /** The server is following this list on GitHub, so it is current however long ago it was read in full. */
+  live: boolean
   now: number
   onRefresh: () => void
 }) {
   const text = status && status !== 'Idle' ? status : 'Refreshing'
   const known = progress != null && progress.total > 0
-  const label = refreshing ? text : syncedAt ? `Refresh. Last updated ${formatExact(syncedAt)}` : 'Refresh. Not updated yet'
+  const label = refreshing
+    ? text
+    : live
+      ? 'Refresh. Up to date with GitHub'
+      : syncedAt
+        ? `Refresh. Last updated ${formatExact(syncedAt)}`
+        : 'Refresh. Not updated yet'
   return (
     <div className="refresh-cluster">
       {refreshing ? (
@@ -62,7 +71,7 @@ export function RefreshControl({
       ) : null}
       <button type="button" className="tool-btn refresh-tool" disabled={refreshing} aria-busy={refreshing} aria-label={label} title={label} onClick={onRefresh}>
         <Icon name="sync" className={refreshing ? 'refresh-spin' : undefined} />
-        {refreshing ? null : <span className={`pip ${freshness(syncedAt, now)}`} />}
+        {refreshing ? null : <span className={`pip ${live ? 'fresh' : freshness(syncedAt, now)}`} />}
       </button>
     </div>
   )

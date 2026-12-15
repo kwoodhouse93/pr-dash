@@ -4,8 +4,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { REREAD_AFTER_MS } from '../src/server/change-tracker.ts'
 import { openDatabase, type DashboardDb } from '../src/server/db.ts'
-import { fetchPulls } from '../src/server/github.ts'
-import { refreshPull, startChangeTracker } from '../src/server/sync.ts'
+import { fetchPulls, forgetViewerContext } from '../src/server/github.ts'
+import { refreshPull, startBackgroundSync, startChangeTracker } from '../src/server/sync.ts'
 import { pullRequest } from './support/pull.ts'
 
 type Answer = Record<string, unknown> | Error
@@ -55,8 +55,13 @@ function stubGithub(pull: (id: string, read: number) => Answer) {
       if (failed) return json({ data: null, errors: [{ message: (failed as Error).message }] })
       return json({ data: Object.fromEntries(answers.map((answer, index) => [`p${index}`, answer])) })
     }
+    if (query.includes('query PullIds')) {
+      const numbers = [...query.matchAll(/pullRequest\(number: (\d+)\)/g)].map((match) => match[1])
+      return json({ data: Object.fromEntries(numbers.map((number, index) => [`p${index}`, { pullRequest: { id: `pr-${number}` } }])) })
+    }
     if (query.includes('query Viewer')) return json({ data: { viewer: { login: 'ada' } } })
-    if (query.includes('query Teams')) return json({ data: { viewer: { organizations: { nodes: [] } } } })
+    if (query.includes('query Teams'))
+      return json({ data: { viewer: { organizations: { nodes: [{ teams: { nodes: [{ combinedSlug: 'initech/devs' }] } }] } } } })
     if (query.includes('query PullOutcomes')) {
       return json({ data: { p0: { pullRequest: { state: 'MERGED', mergedAt: new Date().toISOString(), closedAt: null } } } })
     }
@@ -75,6 +80,7 @@ describe('refreshing pull requests', () => {
     db = openDatabase(path.join(dir, 'db.sqlite'))
     db.watchRepo('initech/frontend')
     db.saveSnapshot({ viewer: 'ada', syncedAt: '2026-10-02T00:00:00Z', pullRequests: [pullRequest(1), pullRequest(2)], linearConfigured: false, warning: null })
+    forgetViewerContext()
     vi.stubEnv('GITHUB_TOKEN', 'token')
     vi.stubEnv('LINEAR_API_KEY', '')
   })
@@ -98,7 +104,7 @@ describe('refreshing pull requests', () => {
 
   it('reads it again by itself until GitHub has worked out the merge state', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    stop = startChangeTracker(db)
+    stop = startChangeTracker(db).stop
     const asked = stubGithub((_, read) => node(1, read < 3 ? { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' } : {}))
     await refreshPull(db, 'initech/frontend#1')
     expect(listed(1)?.mergeable).toBe('UNKNOWN')
@@ -121,9 +127,81 @@ describe('refreshing pull requests', () => {
     expect(snap.departed).toMatchObject([{ key: 'initech/frontend#1', outcome: 'merged' }])
   })
 
+  it('adds one that was noticed but not listed, to the list its author puts it on', async () => {
+    const tracker = startChangeTracker(db)
+    stop = tracker.stop
+    stubGithub((id) => node(Number(id.slice(3)), id === 'pr-4' ? { author: { __typename: 'User', login: 'grace' } } : {}))
+    tracker.note({ key: 'initech/frontend#3' })
+    tracker.note({ key: 'initech/frontend#4' })
+    await vi.waitFor(() => expect(db.snapshot().reviewPullRequests.map((pr) => pr.number)).toEqual([4]))
+    expect(db.snapshot().pullRequests.map((pr) => pr.number)).toEqual([1, 2, 3])
+  })
+
+  it('says a review is asked of you through your team, except on your own', async () => {
+    const tracker = startChangeTracker(db)
+    stop = tracker.stop
+    const reviewRequests = { nodes: [{ requestedReviewer: { __typename: 'Team', combinedSlug: 'initech/devs' } }] }
+    stubGithub((id) => node(Number(id.slice(3)), { reviewRequests, author: { __typename: 'User', login: id === 'pr-4' ? 'grace' : 'ada' } }))
+    tracker.note({ key: 'initech/frontend#1' })
+    tracker.note({ key: 'initech/frontend#4' })
+    await vi.waitFor(() => expect(db.snapshot().reviewPullRequests[0]?.reviewPending).toBe(true))
+    expect(listed(1)).toMatchObject({ updatedAt: '2026-10-03T00:00:00Z', reviewPending: false })
+  })
+
+  it('does not add one from a repository that is not selected', async () => {
+    const tracker = startChangeTracker(db)
+    stop = tracker.stop
+    const asked = stubGithub(() => node(1))
+    tracker.note({ key: 'initech/other#3' })
+    tracker.note({ key: 'initech/frontend#1' })
+    await vi.waitFor(() => expect(listed(1)?.updatedAt).toBe('2026-10-03T00:00:00Z'))
+    expect(asked).toEqual([['pr-1']])
+  })
+
   it('refuses one that is on neither list', async () => {
     stubGithub(() => node(9))
     await expect(refreshPull(db, 'initech/frontend#9')).rejects.toThrow(/no longer in this list/)
+  })
+})
+
+describe('refreshing in the background', () => {
+  let dir = ''
+  let stop: () => void = () => undefined
+
+  afterEach(() => {
+    stop()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** How long after the list was last read in full the next read of it starts, in minutes. */
+  async function minutesUntilRead(live: boolean): Promise<number> {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.stubEnv('GITHUB_TOKEN', 'token')
+    dir = mkdtempSync(path.join(tmpdir(), 'pr-dash-background-'))
+    const db = openDatabase(path.join(dir, 'db.sqlite'))
+    db.watchRepo('initech/frontend')
+    const began = Date.now()
+    const now = new Date(began).toISOString()
+    db.saveSnapshot({ viewer: 'ada', syncedAt: now, mineSyncedAt: now, pullRequests: [], linearConfigured: false, warning: null })
+    let readAt = 0
+    vi.stubGlobal('fetch', async () => {
+      readAt ||= Date.now()
+      throw new Error('offline')
+    })
+    stop = startBackgroundSync(db, () => (live ? ['mine'] : []))
+    while (readAt === 0 && Date.now() - began < 60 * 60_000) await vi.advanceTimersByTimeAsync(10_000)
+    return Math.round((readAt - began) / 60_000)
+  }
+
+  it('reads the open list every minute', async () => {
+    expect(await minutesUntilRead(false)).toBe(1)
+  })
+
+  it('reads it every half hour while it is being followed', async () => {
+    expect(await minutesUntilRead(true)).toBe(30)
   })
 })
 

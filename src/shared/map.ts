@@ -153,6 +153,9 @@ export function shadowedRuns(nodes: RawCheck[], requiredNames: string[]): Shadow
   return shadowed
 }
 
+/** Ends the name of the check that stands for a workflow that never started. */
+export const STARTUP_SUFFIX = ' — workflow startup'
+
 /**
  * A GitHub Actions workflow that fails before creating jobs never appears in the check rollup.
  * Keep the latest suite per workflow. A later suite that created jobs replaces the failure.
@@ -171,7 +174,7 @@ export function workflowStartupChecks(suites: RawCheckSuite[]): Check[] {
     const conclusion = (suite.conclusion ?? '').toUpperCase()
     if (runs == null || runs > 0 || !SUITE_FAILURE.has(conclusion)) continue
     checks.push({
-      name: `${workflow} — workflow startup`,
+      name: `${workflow}${STARTUP_SUFFIX}`,
       status: suite.status ?? 'COMPLETED',
       conclusion,
       required: true,
@@ -369,7 +372,6 @@ export function applyThreadDetails(pr: PullRequest, detail: ThreadDetail, viewer
   const commentsAwaiting = summarizeNotes(threads, conversationNotes(detail), viewer, local)
   return {
     ...pr,
-    updatedAt: Number.isFinite(at) && (!Number.isFinite(current) || at > current) ? detail.updatedAt : pr.updatedAt,
     threadCount: feedback.threadCount,
     unresolvedCount: feedback.unresolvedCount,
     awaitingYouCount: feedback.awaitingYouCount,
@@ -382,7 +384,8 @@ export function applyThreadDetails(pr: PullRequest, detail: ThreadDetail, viewer
     commentAwaitingCount: commentsAwaiting.author,
     reviewCommentAwaitingCount: commentsAwaiting.reviewer,
     threadsTruncated: detail.reviewThreads.pageInfo?.hasNextPage === true,
-    feedbackAt: detail.updatedAt,
+    // The rest of the row is as old as it was. Taking the newer time for it would hide what else changed.
+    feedbackAt: pr.updatedAt,
   }
 }
 

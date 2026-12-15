@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { startAgentWatch } from './agent-watch.ts'
 import { agentProviders } from './agents.ts'
+import { startChangeProbes } from './change-probes.ts'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
 import { openDatabase } from './db.ts'
@@ -26,8 +27,9 @@ if (existsSync(path.join(webRoot, 'index.html'))) {
 }
 
 startMergeWorker(db)
-startChangeTracker(db)
-startBackgroundSync(db)
+const tracker = startChangeTracker(db)
+const probes = startChangeProbes(db, tracker.note)
+startBackgroundSync(db, probes.live)
 startAgentWatch(db, agentProviders)
 
 serve({ fetch: app.fetch, port, hostname }, () => {

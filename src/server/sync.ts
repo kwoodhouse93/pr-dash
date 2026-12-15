@@ -2,7 +2,8 @@ import { carryThreadFeedback, type LocalResolutions } from '../shared/feedback.t
 import { mergeLinkedIssues } from '../shared/linear.ts'
 import { applyThreadDetails, mapPullRequest } from '../shared/map.ts'
 import { refreshSteps, stepIndex, type RefreshStep } from '../shared/progress.ts'
-import { replaceRepoPulls } from '../shared/repos.ts'
+import { listFor } from '../shared/probe.ts'
+import { pullKeyRepo, replaceRepoPulls } from '../shared/repos.ts'
 import { landedMergeVisible, type RemotePullState } from '../shared/queue.ts'
 import type { PullRequest, Snapshot, ListName } from '../shared/types.ts'
 import { GRAPHQL_PAUSE_BELOW } from '../shared/budget.ts'
@@ -17,6 +18,7 @@ import { fetchPullOutcomes, fetchPullState, type PullOutcome } from './github-pu
 import {
   fetchAuthoredPullRequests,
   fetchPullByNumber,
+  fetchPullIds,
   fetchPulls,
   fetchRepoRules,
   fetchReviewPullRequests,
@@ -123,6 +125,11 @@ export function noteListFocus(focus: ListName) {
 }
 
 const BACKGROUND_MS = 60_000
+/**
+ * How often a list that is being followed is still read in full, for what following it can miss, such as a branch
+ * falling behind without its merge state changing. The review list costs about 200 points to read.
+ */
+const LIVE_REFRESH_MS = 30 * 60_000
 
 function listAge(db: DashboardDb, focus: ListName): number {
   const snap = db.snapshot()
@@ -132,23 +139,23 @@ function listAge(db: DashboardDb, focus: ListName): number {
   return Number.isFinite(at) ? Date.now() - at : Number.POSITIVE_INFINITY
 }
 
-function refreshIfDue(db: DashboardDb, focus: ListName) {
-  if (listAge(db, focus) < BACKGROUND_MS - 5_000) return
+function refreshIfDue(db: DashboardDb, focus: ListName, live: boolean) {
+  if (listAge(db, focus) < (live ? LIVE_REFRESH_MS : BACKGROUND_MS - 5_000)) return
   void refreshSnapshot(db, focus).catch(() => undefined)
 }
 
 /**
  * Keep the open list moving while this process is up, including when the browser tab is hidden.
  * Only that list runs here. The other one refreshes when it is opened, so a long review search
- * cannot sit ahead of the list on screen.
+ * cannot sit ahead of the list on screen. `live` says which lists the probes are following, which need this far less.
  */
-export function startBackgroundSync(db: DashboardDb) {
+export function startBackgroundSync(db: DashboardDb, live: () => ListName[]) {
   const run = () => {
     if (db.watchedRepos().length === 0) return
     if (pauseNow()) return
-    refreshIfDue(db, watchedFocus)
+    refreshIfDue(db, watchedFocus, live().includes(watchedFocus))
   }
-  const first = setTimeout(run, 3_000)
+  const first = setTimeout(run, 8_000)
   const timer = setInterval(run, BACKGROUND_MS)
   return () => {
     clearTimeout(first)
@@ -182,8 +189,8 @@ export function loadThreadFeedback(db: DashboardDb, next: ListName): Promise<Fee
 let changes: ChangeTracker | null = null
 
 /** Follows up pull requests that may have changed, in the background. The rules are in `change-tracker.ts`. */
-export function startChangeTracker(db: DashboardDb): () => void {
-  const tracker = createChangeTracker({
+export function startChangeTracker(db: DashboardDb): ChangeTracker {
+  changes = createChangeTracker({
     read: (keys) =>
       jobs.enqueue({
         kind: 'pull',
@@ -196,11 +203,7 @@ export function startChangeTracker(db: DashboardDb): () => void {
       return budget.paused && budget.resetAt ? Date.parse(budget.resetAt) : null
     },
   })
-  changes = tracker
-  return () => {
-    tracker.stop()
-    if (changes === tracker) changes = null
-  }
+  return changes
 }
 
 export function refreshPull(db: DashboardDb, key: string): Promise<Snapshot> {
@@ -568,23 +571,12 @@ async function readFeedback(db: DashboardDb, next: ListName, signal: AbortSignal
     )
     const viewer = snap.viewer ?? ''
     const local = db.localResolutions()
-    const updates = new Map<string, PullRequest>()
-    for (const pr of batch) {
-      const detail = details.get(pr.id)
-      if (!detail) continue
-      updates.set(pr.key, applyThreadDetails(pr, detail, viewer, local))
-    }
-    const apply = (items: PullRequest[]) => items.map((pr) => updates.get(pr.key) ?? pr)
-    const saved = db.saveSnapshot({
-      viewer: snap.viewer ?? '',
-      syncedAt: snap.syncedAt ?? new Date().toISOString(),
-      pullRequests: apply(snap.pullRequests),
-      reviewPullRequests: apply(snap.reviewPullRequests),
-      linearConfigured: snap.linearConfigured,
-      warning: snap.warning,
-      mineSyncedAt: snap.mineSyncedAt,
-      reviewSyncedAt: snap.reviewSyncedAt,
-    })
+    const saved = db.changePulls((list) =>
+      list.map((pr) => {
+        const detail = details.get(pr.id)
+        return detail ? applyThreadDetails(pr, detail, viewer, local) : pr
+      }),
+    )
     const pending = staleFeedback(next === 'review' ? saved.reviewPullRequests : saved.pullRequests).length
     return { snapshot: saved, pending, paused: graphqlStatus(GRAPHQL_PAUSE_BELOW).paused }
   } catch (error) {
@@ -605,19 +597,21 @@ async function readPulls(db: DashboardDb, keys: string[], signal: AbortSignal): 
   if (signal.aborted) throw new SyncCancelled()
   const found = new Map<string, PullReading>()
   const listed = listedPulls(db)
-  const wanted = keys.flatMap((key) => listed.get(key) ?? [])
-  for (const key of keys) if (!listed.has(key)) found.set(key, 'gone')
-  const only = wanted[0]
-  if (!only) return found
-  note(wanted.length === 1 ? `Refreshing #${only.number}` : `Refreshing ${wanted.length} pull requests`)
+  const selected = new Set(db.watchedRepos())
+  const wanted = keys.filter((key) => listed.has(key) || selected.has(pullKeyRepo(key) ?? ''))
+  for (const key of keys) if (!wanted.includes(key)) found.set(key, 'gone')
+  if (wanted.length === 0) return found
+  note(wanted.length === 1 ? `Refreshing ${wanted[0]?.slice(wanted[0].lastIndexOf('#'))}` : `Refreshing ${wanted.length} pull requests`)
   try {
     const token = loadGithubToken()
     const viewerState = await viewerFor(token)
-    const loaded = await fetchPulls(
-      token,
-      wanted.map((pr) => pr.id),
-    )
-    const rules = await rulesFor(db, token, [...new Set(wanted.map((pr) => pr.repo))], false, (message) => {
+    const ids = new Map(wanted.flatMap((key) => (listed.has(key) ? [[key, listed.get(key)!.id]] : [])))
+    const unlisted = wanted
+      .filter((key) => !listed.has(key))
+      .map((key) => ({ repo: pullKeyRepo(key) ?? '', number: Number(key.slice(key.lastIndexOf('#') + 1)) }))
+    if (unlisted.length > 0) for (const [key, id] of await fetchPullIds(token, unlisted)) ids.set(key, id)
+    const loaded = await fetchPulls(token, [...ids.values()])
+    const rules = await rulesFor(db, token, [...new Set(wanted.map((key) => pullKeyRepo(key) ?? ''))], false, (message) => {
       note(message)
     })
     const viewer = viewerState.login || db.snapshot().viewer || ''
@@ -625,19 +619,20 @@ async function readPulls(db: DashboardDb, keys: string[], signal: AbortSignal): 
     const local = db.localResolutions()
     const closed = new Set<string>()
     const read = new Map<string, PullRequest>()
-    for (const current of wanted) {
-      const pull = loaded.get(current.id)
+    for (const [key, id] of ids) {
+      const current = listed.get(key)
+      const pull = loaded.get(id)
       if (!pull) continue
       if (!pull.open) {
-        closed.add(current.key)
-        found.set(current.key, 'gone')
+        closed.add(key)
+        found.set(key, 'gone')
         continue
       }
-      const mapped = keepLinear(current, mapOne(current, pull, viewer, viewerState.teams, rules.get(current.repo), local))
-      read.set(current.key, mergeLinkedIssues(mapped, links.get(current.key) ?? []))
+      const mapped = mapOne(current, pull, viewer, viewerState.teams, rules.get(pullKeyRepo(key) ?? ''), local)
+      read.set(key, mergeLinkedIssues(current ? keepLinear(current, mapped) : mapped, links.get(key) ?? []))
       // GitHub can answer with an older copy than the one already here, and works out the merge state only once asked.
-      const settled = mapped.updatedAt >= current.updatedAt && mapped.mergeable !== 'UNKNOWN' && mapped.mergeStateStatus !== 'UNKNOWN'
-      found.set(current.key, { updatedAt: mapped.updatedAt, settled })
+      const settled = mapped.updatedAt >= (current?.updatedAt ?? '') && mapped.mergeable !== 'UNKNOWN' && mapped.mergeStateStatus !== 'UNKNOWN'
+      found.set(key, { updatedAt: mapped.updatedAt, settled })
     }
     const linearKey = process.env.LINEAR_API_KEY
     if (linearKey && read.size > 0) {
@@ -647,24 +642,17 @@ async function readPulls(db: DashboardDb, keys: string[], signal: AbortSignal): 
         // Keep the GitHub copy of the issue link.
       }
     }
-    const latest = db.snapshot()
-    const update = (list: PullRequest[]) =>
-      list
+    db.changePulls((list, name) => {
+      const here = new Set(list.map((pr) => pr.key))
+      const added = [...read.values()].filter((pr) => !listed.has(pr.key) && !here.has(pr.key) && listFor(pr.author, viewer) === name)
+      const kept = list
         .filter((pr) => !closed.has(pr.key))
         .map((pr) => {
           const next = read.get(pr.key)
           return next && next.updatedAt >= pr.updatedAt ? next : pr
         })
-    db.saveSnapshot({
-      viewer: viewer || latest.viewer || '',
-      syncedAt: new Date().toISOString(),
-      pullRequests: update(latest.pullRequests),
-      reviewPullRequests: update(latest.reviewPullRequests),
-      linearConfigured: latest.linearConfigured,
-      warning: latest.warning,
-      mineSyncedAt: latest.mineSyncedAt,
-      reviewSyncedAt: latest.reviewSyncedAt,
-    })
+      return [...kept, ...added]
+    }, viewer)
     if (closed.size > 0) await resolveDepartures(db, token)
     return found
   } catch (error) {
@@ -673,13 +661,21 @@ async function readPulls(db: DashboardDb, keys: string[], signal: AbortSignal): 
   }
 }
 
-function mapOne(current: PullRequest, loaded: LoadedPull, viewer: string, teams: string[], rule: RepoRules | undefined, local: LocalResolutions): PullRequest {
+function mapOne(
+  current: PullRequest | undefined,
+  loaded: LoadedPull,
+  viewer: string,
+  teams: string[],
+  rule: RepoRules | undefined,
+  local: LocalResolutions,
+): PullRequest {
   const mapped = mapPullRequest(loaded.pull, {
     viewer,
-    teams,
-    requiredNames: rule?.checks ?? current.requiredCheckNames,
-    requiredApprovals: rule?.requiredApprovals ?? current.requiredApprovals,
-    dismissStale: rule?.dismissStale ?? current.dismissStale,
+    // Your own team being asked to review your pull request does not ask you.
+    teams: loaded.pull.author?.login === viewer ? [] : teams,
+    requiredNames: rule?.checks ?? current?.requiredCheckNames ?? [],
+    requiredApprovals: rule?.requiredApprovals ?? current?.requiredApprovals ?? 0,
+    dismissStale: rule?.dismissStale ?? current?.dismissStale ?? false,
     pathReviews: rule?.pathReviews,
     committedAt: loaded.committedAt,
     checks: loaded.checks,

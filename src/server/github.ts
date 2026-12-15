@@ -615,13 +615,24 @@ function wholePull(id: string): string {
 }
 
 // The check fields ask whether each check is required for the pull request by its node id, so that is looked up first.
-const PULL_ID_QUERY = `
-  query PullId($owner: String!, $name: String!, $number: Int!) {
-    repository(owner: $owner, name: $name) {
-      pullRequest(number: $number) { id }
-    }
-  }
-`
+export async function fetchPullIds(token: string, refs: { repo: string; number: number }[]): Promise<Map<string, string>> {
+  const fields = refs.map(({ repo, number }, index) => {
+    const [owner, name] = repo.split('/')
+    return `p${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${Math.trunc(number)}) { id } }`
+  })
+  const data = await graphql<Record<string, { pullRequest: { id: string } | null } | null>>(
+    token,
+    `query PullIds { ${fields.join(' ')} }`,
+    undefined,
+    refs.length > 1,
+  )
+  return new Map(
+    refs.flatMap(({ repo, number }, index) => {
+      const id = data[`p${index}`]?.pullRequest?.id
+      return id ? [[`${repo}#${number}`, id]] : []
+    }),
+  )
+}
 
 type OneCommit = CommitChecks | null
 
@@ -672,9 +683,7 @@ async function fetchNodes(token: string, ids: string[]): Promise<OneNode[]> {
 
 /** Any pull request the token can read, by its repository and number. */
 export async function fetchPullByNumber(token: string, repo: string, number: number): Promise<LoadedPull | null> {
-  const [owner, name] = repo.split('/')
-  const data = await graphql<{ repository: { pullRequest: { id: string } | null } | null }>(token, PULL_ID_QUERY, { owner, name, number })
-  const id = data.repository?.pullRequest?.id
+  const id = (await fetchPullIds(token, [{ repo, number }])).get(`${repo}#${number}`)
   return id ? ((await fetchPulls(token, [id])).get(id) ?? null) : null
 }
 

@@ -642,6 +642,7 @@ export function snapshot(): Snapshot {
     syncedAt: ago(0.02),
     mineSyncedAt: ago(0.02),
     reviewSyncedAt: ago(0.02),
+    live: ['mine', 'review'],
     repos,
     repoMarks: {
       [`${ORG}/web`]: { icon: 'globe', color: '#7fa6c4' },
