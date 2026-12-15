@@ -126,7 +126,8 @@ const TEAMS_QUERY = `
   }
 `
 
-const LIST_CAP = 240
+/** Pull requests read for one list. The queries that come first are the ones it must not leave out. */
+const LIST_CAP = 200
 
 function keptRepos(nodes: GitHubPull[], repos: string[]): GitHubPull[] {
   const allowed = new Set(repos)
@@ -138,7 +139,7 @@ async function fetchSearchNodes(token: string, queries: string[], onProgress: (m
   const nodes: GitHubPull[] = []
   for (const query of queries) {
     let cursor: string | null = null
-    for (let page = 0; page < 6 && nodes.length < LIST_CAP; page += 1) {
+    while (nodes.length < LIST_CAP) {
       onProgress(nodes.length === 0 ? label : `${label} (${nodes.length} so far)`)
       const data: SearchData = await graphql<SearchData>(token, SEARCH_QUERY, { query, cursor })
       for (const node of data.search.nodes ?? []) {
@@ -150,7 +151,7 @@ async function fetchSearchNodes(token: string, queries: string[], onProgress: (m
       cursor = data.search.pageInfo.endCursor
     }
   }
-  return nodes
+  return nodes.slice(0, LIST_CAP)
 }
 
 async function loginFor(token: string): Promise<string> {
