@@ -4,6 +4,7 @@ import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
+import { applyPatch, type SnapshotPatch } from '../shared/snapshot-patch.ts'
 import type { CodeTour } from '../shared/tour.ts'
 import type { PullState } from '../shared/diff.ts'
 import { SYNC_CANCELLED, type FeedbackLoad, type SyncStatus } from '../shared/sync.ts'
@@ -29,15 +30,15 @@ async function read<T>(response: Response): Promise<T> {
   return body as T
 }
 
-// The page reads the snapshot and the merge queue every few seconds, and both are large. The server tags each
-// answer, so one that has not changed comes back empty and the last is used again.
+// The snapshot and the merge queue are read again whenever the server says they changed, and both are large. The
+// server tags each answer, so one that has not changed comes back empty and the last is used again.
 const lastRead = new Map<string, { etag: string; body: unknown }>()
 
-async function readTagged<T>(name: string, path: string): Promise<T> {
+async function readTagged<T>(name: string, path: string, whole: (body: unknown, known: unknown) => T = (body) => body as T): Promise<T> {
   const known = lastRead.get(name)
   const response = await fetch(path, { cache: 'no-store', headers: known ? { 'If-None-Match': known.etag } : undefined })
   if (response.status === 304 && known) return known.body as T
-  const body = await read<T>(response)
+  const body = whole(await read<unknown>(response), known?.body)
   const etag = response.headers.get('ETag')
   if (etag) lastRead.set(name, { etag, body })
   else lastRead.delete(name)
@@ -45,7 +46,10 @@ async function readTagged<T>(name: string, path: string): Promise<T> {
 }
 
 function readSnapshot(focus?: ListName): Promise<Snapshot> {
-  return readTagged('snapshot', focus ? `/api/snapshot?focus=${focus}` : '/api/snapshot')
+  return readTagged('snapshot', focus ? `/api/snapshot?patch=1&focus=${focus}` : '/api/snapshot?patch=1', (body, known) => {
+    const answer = body as Snapshot | SnapshotPatch
+    return 'base' in answer ? applyPatch(known as Snapshot, answer) : answer
+  })
 }
 
 /** A refresh that was cancelled to make way for another. Nothing went wrong, so nothing is said. */

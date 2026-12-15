@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { SyncStatus } from '../shared/sync.ts'
 import { isListName, type ListName, type Snapshot } from '../shared/types.ts'
 import { api, syncCancelled } from './api.ts'
+import { onChange } from './changes.ts'
 import type { DashboardPage } from './prefs.ts'
 import { clearActionError, toastError } from './toasts.tsx'
 
 /** Skip another GitHub pull when the saved list is newer than this. The server refreshes the list more often. */
 const REFRESH_MS = 2 * 60 * 1000
-const SNAPSHOT_POLL_MS = 4_000
 
 function snapshotKey(snap: Snapshot): string {
   return JSON.stringify([
@@ -29,9 +29,10 @@ export type RefreshProgress = { completed: number; total: number }
 type RefreshOptions = { force?: boolean; focus?: ListName; full?: boolean; feedback?: 'if-ran' | 'always' }
 
 /**
- * The saved lists and the refreshes that keep them current. The server holds the lists; this reads them when the
- * page opens, every few seconds after, and whenever the server says a refresh is under way, and asks for a
- * refresh when a list is opened or has gone stale. A list the server is following on GitHub needs no refresh. Each change made here supersedes a read that was already on its way.
+ * The saved lists and the refreshes that keep them current. The server holds the lists; this reads them when the page
+ * opens, and again whenever the server says they changed, and asks for a refresh when a list is opened or has gone
+ * stale. A list the server is following on GitHub needs no refresh. Each change made here supersedes a read that was
+ * already on its way.
  */
 export function useSnapshot(page: DashboardPage) {
   const [data, setData] = useState<Snapshot | null>(null)
@@ -71,6 +72,18 @@ export function useSnapshot(page: DashboardPage) {
     setData(next)
   }
 
+  /** Reads the saved lists. The server takes the list that is asked for to be the one on screen. */
+  async function pull() {
+    let id: number
+    let snap: Snapshot
+    // One that something here superseded is read again, since the change that asked for it is not announced twice.
+    do {
+      id = applyId.current
+      snap = await api.snapshot(listedFocus())
+    } while (id !== applyId.current)
+    showIfChanged(snap, id)
+  }
+
   async function refresh(options: RefreshOptions = {}) {
     const page = pageRef.current
     const focus = options.focus ?? (page === 'review' ? 'review' : 'mine')
@@ -91,14 +104,6 @@ export function useSnapshot(page: DashboardPage) {
     clearActionError()
     setStatus('Starting refresh')
     setProgress(null)
-    const poll = window.setInterval(() => {
-      void api
-        .snapshot(listedFocus())
-        .then((snap) => {
-          showIfChanged(snap, id)
-        })
-        .catch(() => undefined)
-    }, 800)
     try {
       const snap = await api.refresh(focus, options.full === true, options.force === true || options.full === true)
       if (id === applyId.current) {
@@ -127,7 +132,6 @@ export function useSnapshot(page: DashboardPage) {
       }
       return false
     } finally {
-      window.clearInterval(poll)
       if (id === applyId.current) setRefreshing(false)
     }
   }
@@ -175,16 +179,6 @@ export function useSnapshot(page: DashboardPage) {
 
   useEffect(() => {
     let cancel = false
-    const pull = () => {
-      if (cancel || document.visibilityState !== 'visible') return
-      const id = applyId.current
-      void api
-        .snapshot(listedFocus())
-        .then((snap) => {
-          if (!cancel) showIfChanged(snap, id)
-        })
-        .catch(() => undefined)
-    }
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
       const id = applyId.current
@@ -216,11 +210,11 @@ export function useSnapshot(page: DashboardPage) {
       if (!snap || snap.repos.length === 0) return
       if (isListName(page)) await refresh()
     })()
-    const timer = window.setInterval(pull, SNAPSHOT_POLL_MS)
+    const stop = onChange('snapshot', pull)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancel = true
-      window.clearInterval(timer)
+      stop()
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
@@ -229,6 +223,7 @@ export function useSnapshot(page: DashboardPage) {
     if (previousPage.current === page) return
     previousPage.current = page
     if (!isListName(page)) return
+    void pull().catch(() => undefined)
     void refresh({ feedback: 'always' })
   }, [page])
 
@@ -248,14 +243,6 @@ export function useSnapshot(page: DashboardPage) {
           if (refreshing || busy) {
             if (next.message !== 'Idle') setStatus(next.message)
             if (next.total > 0) setProgress({ completed: next.completed, total: next.total })
-          }
-          if (busy || finished) {
-            void api
-              .snapshot(listedFocus())
-              .then((snap) => {
-                if (!cancel) showIfChanged(snap, applyId.current)
-              })
-              .catch(() => undefined)
           }
           if (finished && !refreshing) {
             setStatus('Idle')

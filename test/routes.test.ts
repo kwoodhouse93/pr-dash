@@ -54,6 +54,33 @@ describe('api routes', () => {
     expect(((await changed.json()) as { initiatives: { name: string }[] }).initiatives).toMatchObject([{ name: 'Billing' }])
   })
 
+  it('answers a page that has a recent snapshot with only what changed, and one it does not know in full', async () => {
+    const read = (etag: string) => app.request('/api/snapshot?patch=1', { headers: { host: '127.0.0.1:4317', 'if-none-match': etag } })
+    const etag = (await read('')).headers.get('etag')!
+    await call('POST', '/api/initiatives', { name: 'Billing' })
+    const patch = await read(etag)
+    expect(await patch.json()).toMatchObject({ base: etag, fields: { initiatives: [{ name: 'Billing' }] }, lists: {} })
+    expect((await read(patch.headers.get('etag')!)).status).toBe(304)
+    expect(await (await read('"unknown"')).json()).toMatchObject({ pullRequests: [], initiatives: [{ name: 'Billing' }] })
+  })
+
+  it('tells an open page when the snapshot changes, and stops watching when the page goes', async () => {
+    const gone = new AbortController()
+    const response = await app.request('/api/changes', { headers: { host: '127.0.0.1:4317' }, signal: gone.signal })
+    expect(response.headers.get('content-type')).toContain('text/event-stream')
+    const reader = response.body!.getReader()
+    const next = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value).replace(/^data: /, '')) as { snapshot: string; queue: string }
+    const first = await next()
+    expect(first.snapshot).toBe((await app.request('/api/snapshot', { headers: { host: '127.0.0.1:4317' } })).headers.get('etag'))
+    await call('POST', '/api/initiatives', { name: 'Billing' })
+    const second = await next()
+    expect(second.snapshot).not.toBe(first.snapshot)
+    expect(second.queue).toBe(first.queue)
+    const cleared = vi.spyOn(globalThis, 'clearInterval')
+    await reader.cancel()
+    await vi.waitFor(() => expect(cleared).toHaveBeenCalled())
+  })
+
   it('answers a read of an unchanged merge queue with nothing', async () => {
     const headers = { host: '127.0.0.1:4317' }
     const first = await app.request('/api/merge-queue', { headers })
