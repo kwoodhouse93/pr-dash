@@ -31,12 +31,27 @@ function fakeGithub() {
     checks: [] as unknown[],
     statuses: [] as unknown[],
     states: [] as unknown[],
+    /** The newest commit on main, and how far behind it each pull request is, by its id. */
+    trunk: 'trunk-1',
+    behind: {} as Record<string, number>,
+    compared: [] as string[],
     reply: null as ((path: string) => Reply | null) | null,
     requests: [] as { path: string; status: number }[],
     swept: 0,
   }
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(String(url))
+    if (pathname === '/graphql' && String(init?.body).includes('query Behind')) {
+      const { variables } = JSON.parse(String(init?.body)) as { variables: Record<string, string> }
+      const ids = Object.entries(variables).flatMap(([name, id]) => (name.startsWith('id') ? [id] : []))
+      github.compared.push(...ids)
+      const head = (id: string) => ({ 'pr-1': 'aaa', 'pr-2': 'bbb' })[id]
+      const answers = ids.map((id, index) => [
+        `p${index}`,
+        { id, headRefOid: head(id), baseRef: { target: { oid: github.trunk }, compare: { behindBy: github.behind[id] ?? 0 } } },
+      ])
+      return Response.json({ data: Object.fromEntries(answers) })
+    }
     if (pathname === '/graphql') {
       github.swept += 1
       return Response.json({ data: { nodes: github.states } })
@@ -54,7 +69,9 @@ function fakeGithub() {
         ? { workflow_runs: github.runs }
         : pathname.endsWith('/check-runs')
           ? { total_count: github.checks.length, check_runs: github.checks }
-          : { statuses: github.statuses }
+          : pathname.includes('/git/ref/')
+            ? { object: { sha: github.trunk } }
+            : { statuses: github.statuses }
     const etag = JSON.stringify(body)
     const same = new Headers(init?.headers).get('if-none-match') === encodeURIComponent(etag)
     return answer(same ? 304 : 200, body, { etag: encodeURIComponent(etag) })
@@ -248,6 +265,52 @@ describe('change probes', () => {
     expect(github.swept).toBe(1)
     await vi.advanceTimersByTimeAsync(SWEEP_MS)
     expect(github.swept).toBe(2)
+  })
+
+  it('marks one behind soon after its base branch moves, and compares nothing until it moves again', async () => {
+    const behind = () => db.snapshot().pullRequests.map((pr) => pr.behind)
+    await start()
+    github.compared = []
+    await look()
+    expect(github.compared).toEqual([])
+    github.trunk = 'trunk-2'
+    github.behind = { 'pr-1': 1 }
+    await look()
+    expect(behind()).toEqual([true, false])
+    expect(github.compared).toEqual(['pr-1', 'pr-2'])
+    github.trunk = 'trunk-3'
+    await look()
+    // It is still behind whatever else lands, so only the other is compared.
+    expect(github.compared).toEqual(['pr-1', 'pr-2', 'pr-2'])
+    expect(notes).toEqual([])
+  })
+
+  it('marks one behind again when an older read took the mark off', async () => {
+    github.behind = { 'pr-1': 1 }
+    await start()
+    expect(db.snapshot().pullRequests[0]?.behind).toBe(true)
+    db.changePulls((list) => list.map((pr) => ({ ...pr, behind: false })))
+    await look()
+    expect(db.snapshot().pullRequests[0]?.behind).toBe(true)
+    expect(github.compared).toEqual(['pr-1', 'pr-2'])
+  })
+
+  it('takes the base of a stacked pull request to be the head of the one below', async () => {
+    const below = pullRequest(1, { updatedAt: ago(60), headOid: 'aaa' })
+    save([below, pullRequest(2, { updatedAt: ago(70), headOid: 'bbb', baseRef: below.headRef })])
+    await start()
+    expect(github.requests.filter((request) => request.path.includes('/git/ref/')).map((request) => request.path)).toEqual([
+      `/repos/${REPO}/git/ref/heads/main`,
+    ])
+    expect(new Set(github.compared)).toEqual(new Set(['pr-1', 'pr-2']))
+  })
+
+  it('compares again when GitHub answers from before the base moved, but not for ever', async () => {
+    await start()
+    github.compared = []
+    github.reply = (path) => (path.includes('/git/ref/') ? { body: { object: { sha: 'trunk-2' } } } : null)
+    for (let turn = 0; turn < 6; turn += 1) await look()
+    expect(github.compared.filter((id) => id === 'pr-1')).toHaveLength(3)
   })
 
   it('waits as long as GitHub asks, and is not live meanwhile', async () => {

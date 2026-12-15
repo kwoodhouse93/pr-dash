@@ -12,6 +12,7 @@ The page also shows each change the moment the server has it, rather than lookin
 
 ### Also
 
+- When something merges, the pull requests it leaves behind show the rebase cross within about 20 seconds. Before, one that was also blocked, or had an optional check failing, could go on saying it was up to date.
 - Review lists up to 200 open pull requests, where it used to stop after the 120 that changed most recently plus any that involve you. The ones that ask for your review, and the ones you have reviewed, still come first if there are more.
 - A required check that was skipped counts as passed everywhere, as it does on GitHub. Merge without approval is offered again when a required check only runs for some changes, and the list of checks shows it as Skipped.
 - When a required check fails and a later run of it on the same commit is skipped, the dashboard goes by the skip, because GitHub does. This replaces yesterday's note about approval checks, which had it the other way round.

@@ -126,8 +126,8 @@ export function noteListFocus(focus: ListName) {
 
 const BACKGROUND_MS = 60_000
 /**
- * How often a list that is being followed is still read in full, for what following it can miss, such as a branch
- * falling behind without its merge state changing. The review list costs about 200 points to read.
+ * How often a list that is being followed is still read in full, in case following it missed something. The review
+ * list costs about 240 points to read.
  */
 const LIVE_REFRESH_MS = 30 * 60_000
 
