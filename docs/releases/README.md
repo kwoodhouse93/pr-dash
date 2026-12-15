@@ -2,6 +2,12 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 15 December 2026
+
+### Also
+
+- Terraform files (`.tf`, `.tfvars`) and other HCL files (`.hcl`) are now coloured in diffs.
+
 ## 14 December 2026
 
 ### Choose whether a single pull request is updated before it merges
