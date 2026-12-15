@@ -92,6 +92,8 @@ export type ShipRow = {
   detail: string | null
   /** The staging check run or job to look at, when it has one. */
   detailUrl: string | null
+  /** The staging job that is running or failed. */
+  job: string | null
   /** When its staging checks started, while they run. */
   since: string | null
 }
@@ -325,6 +327,8 @@ export function deploySteps(jobs: JobInfo[], progress: TrainStepConfig[]): Deplo
 export type VerifyResult = {
   state: 'passed' | 'running' | 'failed'
   reason: string | null
+  /** The job that is running or failed. */
+  job: string | null
   /** The run, or the job that is running or failed, to look at. */
   url: string | null
   /** When the run started. */
@@ -335,14 +339,15 @@ export type VerifyResult = {
 export function verifyJobs(jobs: JobInfo[], wanted: string[]): Omit<VerifyResult, 'since'> {
   for (const prefix of wanted) {
     const matching = jobs.filter((job) => job.name === prefix || job.name.startsWith(`${prefix} / `))
-    if (matching.length === 0) return { state: 'running', reason: `${prefix} has not run`, url: null }
+    if (matching.length === 0) return { state: 'running', reason: `${prefix} has not run`, job: prefix, url: null }
     const open = matching.find((job) => job.status !== 'completed')
-    if (open) return { state: 'running', reason: `${open.name} is running`, url: open.html_url ?? null }
+    if (open) return { state: 'running', reason: `${open.name} is running`, job: open.name, url: open.html_url ?? null }
     const broken = matching.find((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped')
-    if (broken) return { state: 'failed', reason: `${broken.name} ${broken.conclusion ?? 'failed'}`, url: broken.html_url ?? null }
-    if (!matching.some((job) => job.conclusion === 'success')) return { state: 'failed', reason: `${prefix} was skipped`, url: matching[0]?.html_url ?? null }
+    if (broken) return { state: 'failed', reason: `${broken.name} ${broken.conclusion ?? 'failed'}`, job: broken.name, url: broken.html_url ?? null }
+    if (!matching.some((job) => job.conclusion === 'success'))
+      return { state: 'failed', reason: `${prefix} was skipped`, job: prefix, url: matching[0]?.html_url ?? null }
   }
-  return { state: 'passed', reason: null, url: null }
+  return { state: 'passed', reason: null, job: null, url: null }
 }
 
 export type CommitInfo = { sha: string; commit: { message: string; author?: { name?: string } | null }; author?: { login?: string } | null }
@@ -397,10 +402,10 @@ export type BranchView = {
  * Where a merged pull request is. `onBranch` says whether it merged into the default branch, when that is known;
  * a pull request that merged elsewhere is not on its way to production by itself.
  */
-export type ShipPlace = Pick<ShipRow, 'status' | 'train' | 'detail' | 'detailUrl' | 'since'>
+export type ShipPlace = Pick<ShipRow, 'status' | 'train' | 'detail' | 'detailUrl' | 'job' | 'since'>
 
 function place(status: ShipStatus, rest: Partial<Omit<ShipPlace, 'status'>> = {}): ShipPlace {
-  return { status, train: null, detail: null, detailUrl: null, since: null, ...rest }
+  return { status, train: null, detail: null, detailUrl: null, job: null, since: null, ...rest }
 }
 
 /** Where a pull request is, from its commit among those waiting for production, or null when it is not among them. */
@@ -418,6 +423,6 @@ export function shipStatus(commit: string | null, onBranch: boolean | null, view
   const verifiedAt = view.newestVerified ? view.unshipped.indexOf(view.newestVerified) : -1
   if (at <= verifiedAt) return place('ready')
   const own = view.verify.get(sha)
-  if (own?.state === 'failed') return place('failed', { detail: own.reason, detailUrl: own.url })
-  return place('verifying', { detail: own?.reason ?? null, detailUrl: own?.url ?? null, since: own?.since ?? null })
+  if (own?.state === 'failed') return place('failed', { detail: own.reason, detailUrl: own.url, job: own.job })
+  return place('verifying', { detail: own?.reason ?? null, detailUrl: own?.url ?? null, job: own?.job ?? null, since: own?.since ?? null })
 }

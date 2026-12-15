@@ -121,20 +121,21 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
   }
 
   async function verifyOf(repo: TrainRepoConfig, sha: string): Promise<VerifyResult> {
-    if (!repo.verify) return { state: 'passed', reason: null, url: null, since: null }
+    if (!repo.verify) return { state: 'passed', reason: null, job: null, url: null, since: null }
     const passed = passedVerify.get(sha)
     if (passed) return passed
     const runs = await get<{ workflow_runs: WorkflowRun[] }>(
       `/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.verify.workflow)}/runs?head_sha=${sha}&per_page=5`,
     )
     const run = runs?.workflow_runs[0]
-    if (!run) return { state: 'running', reason: `${repo.verify.workflow} has not started`, url: null, since: null }
+    if (!run) return { state: 'running', reason: `${repo.verify.workflow} has not started`, job: repo.verify.workflow, url: null, since: null }
     const since = run.run_started_at ?? run.created_at
     let result: VerifyResult
     if (repo.verify.jobs.length === 0) {
-      if (run.status !== 'completed') result = { state: 'running', reason: `${repo.verify.workflow} is running`, url: run.html_url, since }
-      else if (run.conclusion === 'success') result = { state: 'passed', reason: null, url: run.html_url, since }
-      else result = { state: 'failed', reason: `${repo.verify.workflow} ${run.conclusion ?? 'failed'}`, url: run.html_url, since }
+      if (run.status !== 'completed')
+        result = { state: 'running', reason: `${repo.verify.workflow} is running`, job: repo.verify.workflow, url: run.html_url, since }
+      else if (run.conclusion === 'success') result = { state: 'passed', reason: null, job: null, url: run.html_url, since }
+      else result = { state: 'failed', reason: `${repo.verify.workflow} ${run.conclusion ?? 'failed'}`, job: repo.verify.workflow, url: run.html_url, since }
     } else {
       const jobs = await get<{ jobs: JobInfo[] }>(`/repos/${repo.repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`)
       const verdict = verifyJobs(jobs?.jobs ?? [], repo.verify.jobs)
@@ -289,7 +290,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
       merged.map(async (pr): Promise<ShipRow> => {
         const row = { key: pr.key, repo: pr.repo, number: pr.number, title: pr.title, url: pr.url, mergedAt: pr.at }
         const { config, view } = repos.get(pr.repo)!
-        if (!view) return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.', detailUrl: null, since: null }
+        if (!view) return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.', detailUrl: null, job: null, since: null }
         return { ...row, ...(await placeOf(config, view, pr.number)) }
       }),
     )

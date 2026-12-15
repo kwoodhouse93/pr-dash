@@ -223,8 +223,8 @@ describe('shipStatus', () => {
     train: { sha: 's3', tag: 'v2.0.0', stage: 'waiting' },
     newestVerified: 's4',
     verify: new Map([
-      ['s5', { state: 'failed', reason: 'test failure', url: 'https://example.test/job/5', since: '2026-12-15T10:00:00Z' }],
-      ['s6', { state: 'running', reason: 'test is running', url: 'https://example.test/job/6', since: '2026-12-15T11:00:00Z' }],
+      ['s5', { state: 'failed', reason: 'test failure', job: 'test', url: 'https://example.test/job/5', since: '2026-12-15T10:00:00Z' }],
+      ['s6', { state: 'running', reason: 'test is running', job: 'test', url: 'https://example.test/job/6', since: '2026-12-15T11:00:00Z' }],
     ]),
   }
   const cases: { name: string; commit: string | null; onBranch: boolean | null; view?: Partial<BranchView>; want: Partial<ReturnType<typeof shipStatus>> }[] = [
@@ -241,7 +241,7 @@ describe('shipStatus', () => {
       name: 'failed staging checks, with the job to look at',
       commit: 's5',
       onBranch: null,
-      want: { status: 'failed', train: null, detail: 'test failure', detailUrl: 'https://example.test/job/5', since: null },
+      want: { status: 'failed', train: null, detail: 'test failure', detailUrl: 'https://example.test/job/5', job: 'test', since: null },
     },
     {
       name: 'still checking, since its run started',

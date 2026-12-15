@@ -3654,13 +3654,8 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 }
 .release-card:hover { background: var(--bg-hover); }
 .release-card[aria-expanded="true"] { border-color: var(--accent); }
-.release-card.quiet { border-left-color: var(--green); }
-.release-card.busy { border-left-color: var(--amber); }
-.release-card.bad { border-left-color: var(--red); }
 .release-card-repo { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14px; }
-.release-card-state { font-family: "Source Serif 4", Georgia, serif; font-size: 22px; line-height: 1.25; }
-.release-card.busy .release-card-state { color: var(--amber); }
-.release-card.bad .release-card-state { color: var(--red); }
+.release-card-state { display: flex; align-items: center; gap: 10px; font-family: "Source Serif 4", Georgia, serif; font-size: 22px; line-height: 1.25; }
 .release-card-note { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .release-card-meta { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; color: var(--faint); font-size: 13px; }
 
@@ -3702,15 +3697,18 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .release-need span { color: var(--muted); font-size: 14px; }
 .release-need-action { flex: none; padding: 4px 12px; font-size: 14px; }
 
-.release-day { position: relative; display: block; align-self: stretch; height: 28px; margin-top: 10px; }
-.release-day-line { position: absolute; top: 6px; right: 0; left: 0; height: 1.5px; background: var(--line-strong); }
-.release-day-slot { position: absolute; top: 2px; width: 1.5px; height: 9px; background: var(--faint); transform: translateX(-50%); }
-.release-day-slot span { position: absolute; top: 12px; left: 50%; color: var(--faint); font-size: 11px; white-space: nowrap; transform: translateX(-50%); }
-.release-day-run.queue-dot { position: absolute; top: 2px; width: 9px; height: 9px; background: var(--bg-raised); transform: translateX(-50%); }
-.release-day-run.queue-dot.done { background: var(--green); }
-.release-day-run.queue-dot.live { background: var(--amber); }
-.release-day-run.queue-dot.failed { background: var(--red); }
-.release-day-now { position: absolute; top: -1px; width: 2px; height: 15px; border-radius: 1px; background: var(--accent); transform: translateX(-50%); }
+.release-day { display: flex; align-self: stretch; margin-top: 12px; }
+.release-day-stop { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 6px; position: relative; min-width: 0; }
+.release-day-stop > .queue-dot, .release-day-speck { position: relative; z-index: 1; display: grid; place-items: center; width: 11px; height: 11px; }
+.release-day-speck::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.release-day-stop > .queue-dot.open { background: var(--bg-raised); }
+.release-card:hover .release-day-stop > .queue-dot.open { background: var(--bg-hover); }
+.release-day-stop > .queue-dot.cancelled { background: var(--faint); border-color: var(--faint); }
+.release-day-link { position: absolute; top: 5px; right: 50%; width: 100%; border-top: 1.5px solid var(--line-strong); }
+.release-day-link.ahead { border-top-style: dotted; border-top-width: 2px; }
+.release-day-time { color: var(--faint); font-size: 11px; white-space: nowrap; }
+.release-day-stop.next .release-day-time { color: var(--text); font-weight: 500; }
 
-.ship-track { flex: none; }
 a.ship-status:hover { text-decoration: underline; }
+
+.ship-repo { flex: none; }

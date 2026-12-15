@@ -1351,6 +1351,7 @@ export function trains(): TrainsSnapshot {
     status: ShipRow['status'],
     train: string | null = null,
     detail: string | null = null,
+    job: string | null = null,
   ): ShipRow => ({
     key: `${ORG}/${repo}#${number}`,
     repo: `${ORG}/${repo}`,
@@ -1362,35 +1363,37 @@ export function trains(): TrainsSnapshot {
     train,
     detail,
     detailUrl: status === 'failed' || status === 'verifying' ? `https://github.com/${ORG}/${repo}/actions/runs/${number}` : null,
+    job,
     since: status === 'verifying' ? ago(0.1) : null,
   })
-  const today = new Date()
-  const at = (hour: number, minute = 0) => {
-    const next = new Date(today)
-    next.setHours(hour, minute, 0, 0)
-    if (next.getTime() < Date.now()) next.setDate(next.getDate() + 1)
-    return next.toISOString()
-  }
-  const slot = (hour: number, minute = 0) => {
-    const at = new Date(today)
-    at.setHours(hour, minute, 0, 0)
-    return at.toISOString()
-  }
-  const day = (minute: number, runs: TrainRun[]): TrainsSnapshot['lines'][number]['day'] => ({
-    slots: [10, 12, 14, 16].map((hour) => slot(hour, minute)),
-    runs: runs
-      .filter((item) => new Date(item.startedAt).toDateString() === today.toDateString())
-      .map((item) => ({ tag: item.tag, stage: item.stage, at: item.startedAt })),
+  // The day's trains follow the clock, so a picture taken at any hour shows trains in their slots and one to come.
+  const HOUR = 60 * 60 * 1000
+  const QUARTER = HOUR / 4
+  const cut = Math.floor((Date.now() - 8 * 60 * 1000) / QUARTER) * QUARTER
+  const hoursAgo = (time: number) => (Date.now() - time) / HOUR
+  const iso = (time: number) => new Date(time).toISOString()
+  const slots = (offset: number) => [-4, -2, 0, 2].map((hours) => cut + offset + hours * HOUR)
+  const apiSlots = slots(0)
+  const webSlots = slots(-45 * 60 * 1000)
+  const day = (times: number[], runs: TrainRun[]): TrainsSnapshot['lines'][number]['day'] => ({
+    slots: times.map(iso),
+    runs: runs.map((item) => ({ tag: item.tag, stage: item.stage, at: item.startedAt })),
   })
-  const apiDeploying = run('api', 9105, 'release-2026.12.15.3', 'deploying', 0.15)
-  const webWaiting = run('web', 7212, 'v2.41.0', 'waiting', 0.4)
+  const apiShipped = run('api', 9104, 'release-2026.12.15.2', 'shipped', hoursAgo(apiSlots[1]! + 65 * 60 * 1000))
+  const apiFirst = run('api', 9103, 'release-2026.12.15.1', 'shipped', hoursAgo(apiSlots[0]! + 5 * 60 * 1000))
+  const apiAge = hoursAgo(apiSlots[2]! + 2 * 60 * 1000)
+  const apiDeploying = run('api', 9105, 'release-2026.12.15.3', 'deploying', apiAge)
+  const webCancelled = run('web', 7210, 'v2.39.0', 'cancelled', hoursAgo(webSlots[0]! + 70 * 60 * 1000))
+  const webShipped = run('web', 7211, 'v2.40.0', 'shipped', hoursAgo(webSlots[1]! + 5 * 60 * 1000))
+  const webWaiting = run('web', 7212, 'v2.41.0', 'waiting', hoursAgo(webSlots[2]! + 3 * 60 * 1000))
   return {
     source: `${ORG}/deploys/trains.json`,
     readAt: ago(0.005),
     error: null,
     shipping: [
-      ship('web', 809, 'Show the delivery date at checkout', 0.5, 'verifying', null, 'test / e2e is running'),
-      ship('api', 1293, 'Reject an empty basket at checkout', 1, 'failed', null, 'test / integration failure'),
+      ship('web', 809, 'Show the delivery date at checkout', 0.5, 'verifying', null, 'test / e2e is running', 'test / e2e'),
+      ship('api', 1293, 'Reject an empty basket at checkout', 1, 'failed', null, 'test / integration failure', 'test / integration'),
+      ship('api', 1292, 'Keep the basket when someone signs in on another device', 1.5, 'failed', null, 'test / integration failure', 'test / integration'),
       ship('api', 1290, 'Log the request id on every error', 2, 'deploying', apiDeploying.tag),
       ship('web', 801, 'Move the cart total into one component', 7, 'waiting', webWaiting.tag),
       ship('api', 1281, 'Return 429 with a Retry-After header', 21, 'live'),
@@ -1399,31 +1402,27 @@ export function trains(): TrainsSnapshot {
       {
         repo: `${ORG}/api`,
         name: 'api',
-        live: { sha: run('api', 9104, '', 'shipped', 3).sha, tag: 'release-2026.12.15.2', at: ago(2.9) },
+        live: { sha: apiShipped.sha, tag: apiShipped.tag, at: apiShipped.updatedAt },
         current: {
           ...apiDeploying,
           pulls: [pull(1290, 'Log the request id on every error', VIEWER), pull(1288, 'Page the orders list by cursor', 'grace')],
           steps: [
-            { title: 'Migrate the database', state: 'done', url: null, startedAt: ago(0.12), finishedAt: ago(0.09) },
-            { title: 'Deploy the API', state: 'running', url: null, startedAt: ago(0.09), finishedAt: null },
+            { title: 'Migrate the database', state: 'done', url: null, startedAt: ago(apiAge - 0.01), finishedAt: ago(apiAge / 2) },
+            { title: 'Deploy the API', state: 'running', url: null, startedAt: ago(apiAge / 2), finishedAt: null },
             { title: 'Deploy the worker', state: 'waiting', url: null, startedAt: null, finishedAt: null },
           ],
         },
-        recent: [
-          run('api', 9104, 'release-2026.12.15.2', 'shipped', 3),
-          run('api', 9103, 'release-2026.12.15.1', 'shipped', 6),
-          run('api', 9102, 'release-2026.12.14.4', 'stopped', 23),
-        ],
+        recent: [apiShipped, apiFirst, run('api', 9102, 'release-2026.12.14.4', 'stopped', 23)],
         hold: null,
-        nextCut: at(16),
+        nextCut: iso(apiSlots[3]!),
         unshipped: 3,
-        day: day(0, [apiDeploying, run('api', 9104, 'release-2026.12.15.2', 'shipped', 3), run('api', 9103, 'release-2026.12.15.1', 'shipped', 6)]),
+        day: day(apiSlots, [apiFirst, apiShipped, apiDeploying]),
         error: null,
       },
       {
         repo: `${ORG}/web`,
         name: 'web',
-        live: { sha: run('web', 7211, '', 'shipped', 3).sha, tag: 'v2.40.0', at: ago(2.8) },
+        live: { sha: webShipped.sha, tag: webShipped.tag, at: webShipped.updatedAt },
         current: {
           ...webWaiting,
           pulls: [
@@ -1433,11 +1432,11 @@ export function trains(): TrainsSnapshot {
           ],
           steps: [],
         },
-        recent: [run('web', 7211, 'v2.40.0', 'shipped', 3), run('web', 7210, 'v2.39.0', 'cancelled', 5)],
+        recent: [webShipped, webCancelled],
         hold: null,
-        nextCut: at(16, 15),
+        nextCut: iso(webSlots[3]!),
         unshipped: 4,
-        day: day(15, [webWaiting, run('web', 7211, 'v2.40.0', 'shipped', 3), run('web', 7210, 'v2.39.0', 'cancelled', 5)]),
+        day: day(webSlots, [webCancelled, webShipped, webWaiting]),
         error: null,
       },
       {
@@ -1447,9 +1446,9 @@ export function trains(): TrainsSnapshot {
         current: null,
         recent: [run('infra', 3301, 'release-2026.12.14.2', 'shipped', 26)],
         hold: { by: 'grace', reason: 'the staging load balancer is dropping requests', at: ago(1.5) },
-        nextCut: at(16),
+        nextCut: iso(apiSlots[3]!),
         unshipped: 2,
-        day: day(0, []),
+        day: day(apiSlots, []),
         error: null,
       },
     ],
