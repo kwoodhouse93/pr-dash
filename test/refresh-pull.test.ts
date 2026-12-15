@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { REREAD_AFTER_MS } from '../src/server/change-tracker.ts'
 import { openDatabase, type DashboardDb } from '../src/server/db.ts'
-import { fetchPulls, forgetViewerContext } from '../src/server/github.ts'
+import { fetchPulls, fetchReviewPullRequests, forgetViewerContext } from '../src/server/github.ts'
 import { refreshPull, startBackgroundSync, startChangeTracker } from '../src/server/sync.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -225,5 +225,49 @@ describe('fetchPulls', () => {
   it('fails when none can be read', async () => {
     stubGithub(() => new Error('Could not resolve to a node'))
     await expect(fetchPulls('token', ['pr-1', 'pr-2'])).rejects.toThrow('Could not resolve to a node')
+  })
+})
+
+describe('reading the review list', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  /** Answers searches from `open` pull requests, twenty at a time. Your review is asked for on the last one only. */
+  function stubSearch(open: number) {
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: { query: string; cursor: string | null } }
+      if (query.includes('query Viewer')) return Response.json({ data: { viewer: { login: 'ada' } } })
+      if (query.includes('query Teams')) return Response.json({ data: { viewer: { organizations: { nodes: [] } } } })
+      if (!query.includes('query Review')) return Response.json({ data: {} })
+      const all = Array.from({ length: open }, (_, index) => node(index + 1, { author: { __typename: 'User', login: 'grace' } }))
+      const found = variables.query.includes('review-requested:') ? all.slice(-1) : variables.query.includes('reviewed-by:') ? [] : all
+      const from = Number(variables.cursor ?? 0)
+      const pageInfo = { hasNextPage: from + 20 < found.length, endCursor: String(from + 20) }
+      return Response.json({ data: { search: { pageInfo, nodes: found.slice(from, from + 20) } } })
+    })
+  }
+
+  async function numbers(open: number) {
+    forgetViewerContext()
+    stubSearch(open)
+    const { pullRequests } = await fetchReviewPullRequests(
+      'token',
+      () => undefined,
+      ['initech/frontend'],
+      async () => new Map(),
+    )
+    return pullRequests.map((pr) => pr.number)
+  }
+
+  it('reads every open pull request when there are fewer than the limit', async () => {
+    expect((await numbers(165)).sort((left, right) => left - right)).toEqual(Array.from({ length: 165 }, (_, index) => index + 1))
+  })
+
+  it('stops at 200, and keeps the ones your review was asked for', async () => {
+    const found = await numbers(260)
+    expect(found).toHaveLength(200)
+    expect(found).toContain(260)
+    expect(found).not.toContain(200)
   })
 })

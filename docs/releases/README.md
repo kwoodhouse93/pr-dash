@@ -12,6 +12,7 @@ The page also shows each change the moment the server has it, rather than lookin
 
 ### Also
 
+- Review lists up to 200 open pull requests, where it used to stop after the 120 that changed most recently plus any that involve you. The ones that ask for your review, and the ones you have reviewed, still come first if there are more.
 - A required check that was skipped counts as passed everywhere, as it does on GitHub. Merge without approval is offered again when a required check only runs for some changes, and the list of checks shows it as Skipped.
 - When a required check fails and a later run of it on the same commit is skipped, the dashboard goes by the skip, because GitHub does. This replaces yesterday's note about approval checks, which had it the other way round.
 - Refreshing a pull request from its row menu, or marking it ready for review, no longer leaves its Merge button missing while GitHub works out whether it can merge. The row is read again by itself and the button shows once GitHub has an answer.
