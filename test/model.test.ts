@@ -200,22 +200,19 @@ describe('ci', () => {
     expect(ciLevel(checks)).toBe('red')
   })
 
-  it('keeps the latest real result of an approval check through a newer skip', () => {
+  it('lets a newer skip replace a failure of a required check, as GitHub does', () => {
     const checks = [
-      check({ name: 'Engineering review', conclusion: 'FAILURE', workflowName: 'Engineering review', workflowRunId: 1, completedAt: '2026-12-14T12:39:19Z' }),
-      check({ name: 'Engineering review', conclusion: 'SKIPPED', workflowName: 'Engineering review', workflowRunId: 2, completedAt: '2026-12-14T12:40:04Z' }),
-      check({ name: 'lint', conclusion: 'SKIPPED', completedAt: '2026-12-14T12:40:04Z' }),
+      check({ name: 'review', conclusion: 'FAILURE', required: true, workflowName: 'Review', workflowRunId: 1, completedAt: '2026-12-14T12:39:19Z' }),
+      check({ name: 'review', conclusion: 'SKIPPED', required: true, workflowName: 'Review', workflowRunId: 2, completedAt: '2026-12-14T12:40:04Z' }),
     ]
-    expect(selectChecks(checks)).toEqual([])
-    const kept = selectChecks(checks, ['Engineering review'])
-    expect(kept.map((item) => [item.name, item.conclusion])).toEqual([['Engineering review', 'FAILURE']])
+    expect(selectChecks(checks).map((item) => item.conclusion)).toEqual(['SKIPPED'])
+    expect(approvalsWaiting(selectChecks(checks))).toEqual([])
   })
 
-  it('keeps the skip of an approval check that has only been skipped, which counts as passed', () => {
-    const kept = selectChecks([check({ name: 'Probation', conclusion: 'SKIPPED' })], ['Probation'])
-    expect(kept.map((item) => [item.name, item.conclusion])).toEqual([['Probation', 'SKIPPED']])
-    expect(approvalsWaiting(kept)).toEqual([])
-    expect(selectChecks([check({ name: 'lint', conclusion: 'SKIPPED' })], ['Probation'])).toEqual([])
+  it('keeps the skip of a required check and drops the skip of an optional one', () => {
+    const checks = [check({ name: 'lint', conclusion: 'SKIPPED', required: true }), check({ name: 'deploy', conclusion: 'SKIPPED' })]
+    expect(selectChecks(checks).map((item) => item.name)).toEqual(['lint'])
+    expect(ciLevel(checks)).toBe('green')
   })
 
   it('keeps the latest run of a check name', () => {
@@ -390,8 +387,17 @@ describe('ci', () => {
       ['build', 'lint'],
       { mergeStateStatus: 'BLOCKED' },
     )
-    expect(checks.map((item) => item.name)).toEqual(['build'])
+    expect(checks.map((item) => [item.name, checkPhase(item)])).toEqual([
+      ['build', 'success'],
+      ['lint', 'skip'],
+    ])
     expect(ciLevel(checks)).toBe('green')
+    expect(requiredCheckGate(checks, ['build', 'lint'], 'MERGEABLE', 'BLOCKED')).toBeNull()
+  })
+
+  it('still waits while the only required checks to report were skipped', () => {
+    const checks = [check({ name: 'lint', conclusion: 'SKIPPED', required: true })]
+    expect(requiredCheckGate(checks, ['build', 'lint'], 'MERGEABLE', 'CLEAN')).toEqual({ action: 'wait', names: ['build'] })
   })
 
   it('ignores a workflow suite that created jobs, a skip, and an older startup failure', () => {

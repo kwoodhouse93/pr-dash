@@ -1,5 +1,5 @@
 import { approvalsWaiting, gateCheckNames } from './approval.ts'
-import { checkPhase } from './ci.ts'
+import { checkPassed, checkPhase } from './ci.ts'
 import type { PullRequest } from './types.ts'
 
 const READY: ReadonlySet<string> = new Set(['CLEAN', 'UNSTABLE', 'HAS_HOOKS'])
@@ -13,9 +13,9 @@ export function mergeStateReady(mergeable: string | null, mergeStateStatus: stri
 }
 
 /**
- * Required checks that have reported must pass.
+ * Required checks that have reported must pass. A skipped one counts as passing, as it does on GitHub.
  * A ruleset check that never reported does not block once GitHub already calls the pull request mergeable
- * and some other check has reported. An empty rollup still waits, so a merge does not race CI startup.
+ * and some other check has run. A rollup that is empty or all skips still waits, so a merge does not race CI startup.
  */
 export function requiredCheckGate(
   checks: PullRequest['checks'],
@@ -32,18 +32,18 @@ export function requiredCheckGate(
     if (!check || check.unreported) missing.push(name)
     else if (cancelledCheck(check)) cancelled.push(name)
     else if (checkPhase(check) === 'fail') failing.push(name)
-    else if (checkPhase(check) !== 'success') waiting.push(name)
+    else if (!checkPassed(check)) waiting.push(name)
   }
   const extras = checks.filter((check) => check.required && !requiredNames.includes(check.name))
   for (const check of extras) {
     if (cancelledCheck(check)) cancelled.push(check.name)
     else if (checkPhase(check) === 'fail') failing.push(check.name)
-    else if (checkPhase(check) !== 'success') waiting.push(check.name)
+    else if (!checkPassed(check)) waiting.push(check.name)
   }
   if (failing.length > 0) return { action: 'fail', names: failing }
   if (waiting.length > 0) return { action: 'wait', names: waiting }
   if (cancelled.length > 0) return { action: 'wait', names: cancelled, restarting: true }
-  if (missing.length > 0 && (checks.length === 0 || !mergeStateReady(mergeable, mergeStateStatus))) {
+  if (missing.length > 0 && (checks.every((check) => checkPhase(check) === 'skip') || !mergeStateReady(mergeable, mergeStateStatus))) {
     return { action: 'wait', names: missing }
   }
   return null

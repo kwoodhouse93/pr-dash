@@ -109,8 +109,6 @@ const SUITE_FAILURE = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQU
 export type CheckSource = {
   suites?: RawCheckSuite[]
   mergeStateStatus?: string | null
-  /** The repository's approval checks, which keep their latest real result through a newer skip. */
-  approvalNames?: readonly string[]
 }
 
 function present<T>(value: T | null | undefined): value is T {
@@ -120,12 +118,11 @@ function present<T>(value: T | null | undefined): value is T {
 export function checksFromRaw(nodes: RawCheck[], requiredNames: string[], source: CheckSource = {}): Check[] {
   const mapped = nodes.map(mapRawCheck).filter(present)
   const startup = workflowStartupChecks(source.suites ?? [])
-  const approvals = source.approvalNames ?? []
-  const selected = selectChecks(applyRequired([...mapped, ...startup], requiredNames), approvals)
+  const selected = selectChecks(applyRequired([...mapped, ...startup], requiredNames))
   const seen = new Set(mapped.map((check) => check.name))
   const blocked = (source.mergeStateStatus ?? '').toUpperCase() === 'BLOCKED'
   const missing = blocked || startup.length > 0 ? requiredNames.filter((name) => !seen.has(name)).map(unreportedCheck) : []
-  return selectChecks([...selected, ...missing], approvals)
+  return selectChecks([...selected, ...missing])
 }
 
 export type ShadowedRun = { runId: number; workflow: string }
@@ -256,8 +253,6 @@ export function mapPullRequest(
     viewer: string
     teams?: string[]
     requiredNames: string[]
-    /** The repository's approval checks. */
-    approvalNames?: readonly string[]
     requiredApprovals: number
     dismissStale: boolean
     pathReviews?: PathReview[]
@@ -282,7 +277,6 @@ export function mapPullRequest(
   const checks = checksFromRaw(extras.checks, extras.requiredNames, {
     suites: extras.suites,
     mergeStateStatus: node.mergeStateStatus,
-    approvalNames: extras.approvalNames,
   })
   const rawReviews = (node.reviews.nodes ?? []).filter(present)
   const allComments = [...comments, ...(node.latestComments?.nodes ?? []).filter(present)]

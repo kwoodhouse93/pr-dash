@@ -116,6 +116,10 @@ describe('approval checks', () => {
     expect(unapprovedMergeBlock(withApprovalChecks(stored(), [REVIEW]))).toBeNull()
     const failing = stored({ checks: [check('lint', 'FAILURE'), check('test', 'SUCCESS'), check(REVIEW, null)] })
     expect(unapprovedMergeBlock(withApprovalChecks(failing, [REVIEW]))).toMatch(/failing: lint/)
+    const skipped = stored({ checks: [check('lint', 'SUCCESS'), check('test', 'SKIPPED'), check(REVIEW, 'FAILURE')] })
+    expect(unapprovedMergeBlock(withApprovalChecks(skipped, [REVIEW]))).toBeNull()
+    const unreported = stored({ checks: [check('lint', 'SUCCESS'), check(REVIEW, 'FAILURE')] })
+    expect(unapprovedMergeBlock(withApprovalChecks(unreported, [REVIEW]))).toMatch(/waiting on required checks: test/)
     const approved = stored({ checks: [check('lint', 'SUCCESS'), check(REVIEW, 'SUCCESS')] })
     expect(unapprovedMergeBlock(withApprovalChecks(approved, [REVIEW]))).toMatch(/not waiting on an approval/)
   })
@@ -155,6 +159,10 @@ describe('approval checks in the merge queue', () => {
   it('still holds an entry queued without approval for its other checks', () => {
     expect(interpretWait(live({ checks: [check('lint', null)] }), 'main', ['lint'], { requiredApprovals: 0 }).action).toBe('wait')
     expect(interpretWait(live({ checks: [check('lint', 'FAILURE')] }), 'main', ['lint'], { requiredApprovals: 0 }).action).toBe('fail')
+  })
+
+  it('does not wait on a required check that was skipped', () => {
+    expect(interpretWait(live({ checks: [check('lint', 'SKIPPED')] }), 'main', ['lint'], { requiredApprovals: 0 }).action).toBe('ready')
   })
 })
 

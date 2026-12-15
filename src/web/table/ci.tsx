@@ -62,7 +62,17 @@ function CiPanel({ prs, level }: { prs: PullRequest[]; level: CiDisplay }) {
               const phase = checkPhase(check)
               const stale = invalidated(pr, check)
               const tone = stale ? 'invalidated' : phase === 'fail' ? 'fail' : phase === 'missing' || phase === 'pending' ? 'pending' : 'success'
-              const state = stale ? 'Invalidated' : phase === 'fail' ? 'Failed' : phase === 'missing' ? 'Not reported' : phase === 'pending' ? 'Running' : null
+              const state = stale
+                ? 'Invalidated'
+                : phase === 'fail'
+                  ? 'Failed'
+                  : phase === 'missing'
+                    ? 'Not reported'
+                    : phase === 'pending'
+                      ? 'Running'
+                      : phase === 'skip'
+                        ? 'Skipped'
+                        : null
               return (
                 <div key={`${pr.id}:${check.name}`} className="check">
                   <i className={tone} />

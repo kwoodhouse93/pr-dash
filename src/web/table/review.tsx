@@ -1,6 +1,6 @@
 import { approvedByLogin } from '../../shared/approval.ts'
 import { botStateLabel } from '../../shared/bots.ts'
-import { checkPhase } from '../../shared/ci.ts'
+import { checkPassed, checkPhase } from '../../shared/ci.ts'
 import type { StackSummary } from '../../shared/stacks.ts'
 import type { BotReview, Check, MergeMark, PullRequest, Reviewer } from '../../shared/types.ts'
 import { useViewer } from '../feedback.tsx'
@@ -114,15 +114,15 @@ export function checkTags(names: string[]): Map<string, string> {
 const BOT_TAGS: Record<string, string> = { coderabbit: 'CR', graphite: 'GR', codex: 'CX', bugbot: 'BB' }
 
 function checkTone(check: Check): string {
-  const phase = checkPhase(check)
-  if (phase === 'success') return 'ok'
-  if (phase === 'fail') return 'bad'
+  if (checkPassed(check)) return 'ok'
+  if (checkPhase(check) === 'fail') return 'bad'
   return 'wait'
 }
 
 function checkState(check: Check): string {
   const phase = checkPhase(check)
   if (phase === 'success') return 'passed'
+  if (phase === 'skip') return 'skipped'
   if (phase === 'fail') return 'failed'
   return 'waiting'
 }

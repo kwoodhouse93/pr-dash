@@ -6,6 +6,8 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ### Also
 
+- A required check that was skipped counts as passed everywhere, as it does on GitHub. Merge without approval is offered again when a required check only runs for some changes, and the list of checks shows it as Skipped.
+- When a required check fails and a later run of it on the same commit is skipped, the dashboard goes by the skip, because GitHub does. This replaces yesterday's note about approval checks, which had it the other way round.
 - Terraform files (`.tf`, `.tfvars`) and other HCL files (`.hcl`) are now coloured in diffs.
 
 ## 14 December 2026
