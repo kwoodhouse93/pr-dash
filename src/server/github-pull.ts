@@ -201,7 +201,7 @@ export async function fetchLivePull(token: string, repo: string, number: number,
     reviewers: reviews.reviewers,
     changesRequested: reviews.changesRequested,
     ...liveChecks(
-      checksFromRaw(loaded.checks, [...requiredNames, ...approvalNames], { suites: loaded.suites, mergeStateStatus: pull.mergeStateStatus, approvalNames }),
+      checksFromRaw(loaded.checks, [...requiredNames, ...approvalNames], { suites: loaded.suites, mergeStateStatus: pull.mergeStateStatus }),
       approvalNames,
     ),
     shadowed: shadowedRuns(loaded.checks, requiredNames),

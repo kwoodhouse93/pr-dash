@@ -19,6 +19,12 @@ export function checkPhase(check: Check): CheckPhase {
   return 'pending'
 }
 
+/** Whether a check that reported lets the pull request merge. GitHub counts a skipped run of a required check as passing. */
+export function checkPassed(check: Check): boolean {
+  const phase = checkPhase(check)
+  return phase === 'success' || phase === 'skip'
+}
+
 function stamp(check: Check): number {
   const raw = check.completedAt ?? check.startedAt
   const time = raw ? Date.parse(raw) : 0
@@ -72,28 +78,22 @@ function checksOnLatestRuns(checks: Check[]): Check[] {
 }
 
 /**
- * Latest non-skipped run of each check name. A newer skip drops the check, except for the names in `keepThroughSkip`:
- * an approval check skipped by a later event, such as an edit to the pull request, keeps its latest real result,
- * because GitHub still holds the pull request on it. One that was only ever skipped keeps its skip, which GitHub counts as passing.
+ * Latest run of each check name. GitHub judges a required check by its latest run alone and counts a skip as passing,
+ * even over an earlier failure on the same commit. A required check therefore keeps its skip, which also tells it apart
+ * from one that never reported. An optional check whose latest run was skipped has nothing to say, so it is dropped.
  */
-export function selectChecks(checks: Check[], keepThroughSkip: readonly string[] = []): Check[] {
+export function selectChecks(checks: Check[]): Check[] {
   const groups = new Map<string, Check[]>()
   for (const check of checksOnLatestRuns(checks)) {
     const list = groups.get(check.name) ?? []
     list.push(check)
     groups.set(check.name, list)
   }
-  const kept = new Set(keepThroughSkip)
   const selected: Check[] = []
-  for (const [name, group] of groups) {
+  for (const group of groups.values()) {
     group.sort((a, b) => stamp(b) - stamp(a))
     const latest = group[0]
-    if (!latest) continue
-    if (checkPhase(latest) !== 'skip') selected.push(latest)
-    else if (kept.has(name)) {
-      const real = checks.filter((check) => check.name === name && checkPhase(check) !== 'skip').sort((a, b) => stamp(b) - stamp(a))[0]
-      selected.push(real ?? latest)
-    }
+    if (latest && (latest.required || checkPhase(latest) !== 'skip')) selected.push(latest)
   }
   selected.sort((a, b) => a.name.localeCompare(b.name))
   return selected
@@ -118,7 +118,7 @@ export function worstCi(levels: CiLevel[]): CiLevel {
  * Yellow: required checks are not failing, and an optional check failed.
  * Pending: a required check is still running, or a required check never reported.
  * With no required checks, any running check counts.
- * Green: every required check succeeded. A running optional check does not hold this back.
+ * Green: every required check passed or was skipped. A running optional check does not hold this back.
  */
 export function ciLevel(checks: Check[]): CiLevel {
   const selected = selectChecks(checks)
@@ -129,7 +129,7 @@ export function ciLevel(checks: Check[]): CiLevel {
   if (optional.some((check) => checkPhase(check) === 'fail')) return 'yellow'
   if (required.some((check) => checkPhase(check) === 'pending' || checkPhase(check) === 'missing')) return 'pending'
   if (required.length === 0 && optional.some((check) => checkPhase(check) === 'pending')) return 'pending'
-  if (required.length > 0 && required.every((check) => checkPhase(check) === 'success')) return 'green'
+  if (required.length > 0 && required.every(checkPassed)) return 'green'
   if (selected.every((check) => checkPhase(check) === 'success')) return 'green'
   return 'pending'
 }

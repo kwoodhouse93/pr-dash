@@ -1,7 +1,6 @@
 import { failingChecks } from '../../shared/agents.ts'
 import { botStateLabel } from '../../shared/bots.ts'
-import { checkPhase, ciLabel, compareChecks, selectChecks } from '../../shared/ci.ts'
-import { approvalPassed } from '../../shared/approval.ts'
+import { checkPassed, checkPhase, ciLabel, compareChecks, selectChecks } from '../../shared/ci.ts'
 import type { Check, PullRequest } from '../../shared/types.ts'
 import { formatAgo, formatExact } from '../format.ts'
 import { Icon } from '../icons.tsx'
@@ -39,7 +38,7 @@ export function About({ pr, description }: { pr: PullRequest; description: strin
           const needed = !pr.isDraft && (phase === 'fail' || phase === 'missing')
           return (
             <li key={check.name} className={`dv-fact approval-${needed ? 'needed' : phase}`}>
-              <Icon name={approvalPassed(check) ? 'tick' : 'person'} />
+              <Icon name={checkPassed(check) ? 'tick' : 'person'} />
               {needed ? `Needs ${check.name}` : `${check.name} ${PHASE_TEXT[phase].toLowerCase()}`}
             </li>
           )
@@ -153,7 +152,7 @@ function CheckRow({ check }: { check: Check }) {
   return (
     <li>
       <span className={`dv-about-mark ${PHASE_TONE[phase]}`}>
-        {phase === 'success' ? <Icon name="tick" /> : phase === 'fail' || phase === 'missing' ? <Icon name="cross" /> : <span className="dv-fact-dot" />}
+        {checkPassed(check) ? <Icon name="tick" /> : phase === 'fail' || phase === 'missing' ? <Icon name="cross" /> : <span className="dv-fact-dot" />}
       </span>
       <span className="dv-about-name">
         {check.url ? (
@@ -176,8 +175,8 @@ function CheckRow({ check }: { check: Check }) {
 /** Failing and running checks in full; passed ones folded under a count, as GitHub shows them below a pull request. */
 function Checks({ checks }: { checks: Check[] }) {
   const all = selectChecks(checks).sort(compareChecks)
-  const passed = all.filter((check) => checkPhase(check) === 'success')
-  const open = all.filter((check) => checkPhase(check) !== 'success')
+  const passed = all.filter(checkPassed)
+  const open = all.filter((check) => !checkPassed(check))
   const failed = all.filter((check) => ['fail', 'missing'].includes(checkPhase(check))).length
   const running = open.length - failed
   const tally = [failed ? `${failed} failed` : '', running ? `${running} running` : '', passed.length ? `${passed.length} passed` : '']

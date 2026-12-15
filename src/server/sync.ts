@@ -203,7 +203,6 @@ export async function readAnyPull(db: DashboardDb, repo: string, number: number)
     viewer: viewerState.login || snap.viewer || '',
     teams: viewerState.teams,
     requiredNames: rule?.checks ?? [],
-    approvalNames: snap.approvalChecks?.[repo],
     requiredApprovals: rule?.requiredApprovals ?? 0,
     dismissStale: rule?.dismissStale ?? false,
     pathReviews: rule?.pathReviews,
@@ -396,7 +395,7 @@ async function refreshMine(db: DashboardDb, token: string, forceRules: boolean):
       rulesFor(db, token, repos, forceRules, (message) => {
         note(message)
       }),
-    { previous: knownPulls(db), forceChecks: forceRules, local: db.localResolutions(), approvals: db.snapshot().approvalChecks },
+    { previous: knownPulls(db), forceChecks: forceRules, local: db.localResolutions() },
   )
   const warning = await withLinear(db, fetched.pullRequests, fetched.warning)
   await confirmLandedMerges(db, token, fetched.pullRequests)
@@ -429,7 +428,7 @@ async function refreshReview(db: DashboardDb, token: string, forceRules: boolean
       rulesFor(db, token, repos, forceRules, (message) => {
         note(message)
       }),
-    { previous: knownPulls(db), forceChecks: forceRules, local: db.localResolutions(), approvals: db.snapshot().approvalChecks },
+    { previous: knownPulls(db), forceChecks: forceRules, local: db.localResolutions() },
   )
   const warning = await withLinear(db, fetched.pullRequests, fetched.warning)
   const outcomes = await outcomesOfGone(token, db.snapshot().reviewPullRequests, fetched.pullRequests, watched)
@@ -584,7 +583,7 @@ async function readOne(db: DashboardDb, key: string, signal: AbortSignal): Promi
     })
     const rule = rules.get(current.repo)
     const viewer = viewerState.login || snap.viewer || ''
-    let mapped = mapOne(current, loaded, viewer, viewerState.teams, rule, db.localResolutions(), snap.approvalChecks?.[current.repo])
+    let mapped = mapOne(current, loaded, viewer, viewerState.teams, rule, db.localResolutions())
     mapped = keepLinear(current, mapped)
     mapped = mergeLinkedIssues(mapped, db.linearLinks().get(mapped.key) ?? [])
     const linearKey = process.env.LINEAR_API_KEY
@@ -621,13 +620,11 @@ function mapOne(
   teams: string[],
   rule: RepoRules | undefined,
   local: LocalResolutions,
-  approvalNames: readonly string[] | undefined,
 ): PullRequest {
   const mapped = mapPullRequest(loaded.pull, {
     viewer,
     teams,
     requiredNames: rule?.checks ?? current.requiredCheckNames,
-    approvalNames,
     requiredApprovals: rule?.requiredApprovals ?? current.requiredApprovals,
     dismissStale: rule?.dismissStale ?? current.dismissStale,
     pathReviews: rule?.pathReviews,
