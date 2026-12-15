@@ -6,6 +6,7 @@ import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
 import { applyPatch, type SnapshotPatch } from '../shared/snapshot-patch.ts'
 import type { CodeTour } from '../shared/tour.ts'
+import type { TrainsSnapshot } from '../shared/trains.ts'
 import type { PullState } from '../shared/diff.ts'
 import { SYNC_CANCELLED, type FeedbackLoad, type SyncStatus } from '../shared/sync.ts'
 import type { AgentProviderId, LinearAssignee, LinearStatus, PullRequest, RepoMark, Snapshot, ListName } from '../shared/types.ts'
@@ -120,6 +121,8 @@ export const api = {
   rebase: (key: string) => post<Snapshot>('/api/rebase', { key }),
   activity: () => request<Activity>('/api/activity'),
   mergeQueue: () => readTagged<QueueSnapshot>('mergeQueue', '/api/merge-queue'),
+  trains: () => readTagged<TrainsSnapshot>('trains', '/api/trains'),
+  setTrainSource: (source: string | null) => post<TrainsSnapshot>('/api/trains/source', { source }),
   enqueue: (key: string, scope: 'pr' | 'downstack' | 'unapproved', method?: StackMethod) =>
     post<QueueSnapshot>('/api/merge-queue', method ? { key, scope, method } : { key, scope }),
   cancelMerge: (id: string) => post<QueueSnapshot>(`/api/merge-queue/${id}/cancel`, {}),

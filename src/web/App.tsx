@@ -35,6 +35,8 @@ import { PrTable, SkeletonTable } from './table.tsx'
 import { Toasts, clearActionError, toastBest, toastError, toastHeld, toastLanded, toastLinearHint, toastRerun, toastSyncWarning } from './toasts.tsx'
 import { AgentsButton, QueueButton, RefreshControl } from './top-tools.tsx'
 import { useMergeQueue } from './use-merge-queue.ts'
+import { useTrains } from './use-trains.ts'
+import { ReleasesButton, ReleasesPage, TrainSourceSetting } from './trains.tsx'
 import { useSnapshot } from './use-snapshot.ts'
 import { Icon } from './icons.tsx'
 import { activeChristmas, chosenThisYear, offerChristmas, switchChristmas } from '../shared/christmas.ts'
@@ -76,6 +78,7 @@ export function App() {
   const [starting, setStarting] = useState<{ key: string; session: AgentSession }[]>([])
   const [holds, setHolds] = useState<Map<string, CheckHold[]>>(() => new Map())
   const [queue, setQueue] = useMergeQueue(() => void refresh({ force: true, focus: 'mine' }))
+  const [trains, setTrains] = useTrains(prefs.page === 'releases')
 
   useEffect(() => setSoundsEnabled(prefs.sounds), [prefs.sounds])
   // In a layout effect, so the first thing drawn already goes by the choice.
@@ -570,6 +573,13 @@ export function App() {
                         pressed={page === 'agents'}
                         onClick={() => setPrefs((current) => ({ ...current, page: 'agents' }))}
                       />
+                      {trains?.source || page === 'releases' ? (
+                        <ReleasesButton
+                          trains={trains}
+                          pressed={page === 'releases'}
+                          onClick={() => setPrefs((current) => ({ ...current, page: 'releases' }))}
+                        />
+                      ) : null}
                       <QueueButton queue={queue} pressed={page === 'queue'} onClick={() => setPrefs((current) => ({ ...current, page: 'queue' }))} />
                       <button
                         type="button"
@@ -708,6 +718,7 @@ export function App() {
                         t3Origin={prefs.t3Origin}
                         onT3Origin={(t3Origin) => setPrefs((current) => ({ ...current, t3Origin }))}
                         t3PairPrompt={prefs.t3PairPrompt}
+                        releases={<TrainSourceSetting trains={trains} onTrains={setTrains} />}
                       />
                     ) : null}
                     {page === 'activity' ? (
@@ -727,6 +738,13 @@ export function App() {
                       >
                         <AgentsPage items={agents} />
                       </AgentProvider>
+                    ) : null}
+                    {page === 'releases' ? (
+                      <ReleasesPage
+                        trains={trains}
+                        now={now}
+                        onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'workspace' }))}
+                      />
                     ) : null}
                     {page === 'queue' ? (
                       <MergeQueuePage

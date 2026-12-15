@@ -11,7 +11,7 @@ import { SETTINGS_TABS, type SettingsTab } from './settings.tsx'
 export const PREFERENCES_KEY = 'pr-dash.preferences.v1'
 const SORT_KEYS = new Set<SortKey>(['updated', 'created', 'size', 'title', 'repo', 'ci'])
 
-export type DashboardPage = ListName | 'activity' | 'agents' | 'queue' | 'settings'
+export type DashboardPage = ListName | 'activity' | 'agents' | 'queue' | 'releases' | 'settings'
 
 export type ListPreferences = {
   filters: Filters
@@ -124,7 +124,7 @@ function loadListPreferences(raw: Partial<ListPreferences> | undefined): ListPre
   }
 }
 
-const PAGES = new Set<DashboardPage>(['mine', 'review', 'activity', 'agents', 'queue', 'settings'])
+const PAGES = new Set<DashboardPage>(['mine', 'review', 'activity', 'agents', 'queue', 'releases', 'settings'])
 const CI = new Set<CiLevel>(['red', 'yellow', 'green', 'pending', 'none'])
 const REVIEW = new Set<Filters['review']>(['unmet', 'met', 'human', 'changes', 'none'])
 const FILTER_PARAMS = ['q', 'repo', 'ci', 'review', 'approved', 'initiative', 'awaiting', 'requested', 'approval', 'drafts']

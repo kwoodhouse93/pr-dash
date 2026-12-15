@@ -1,0 +1,130 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
+import { cutLabel, ReleasesButton, ReleasesPage } from '../src/web/trains.tsx'
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const now = Date.parse('2026-12-15T12:00:00Z')
+
+const line: TrainLine = {
+  repo: 'acme/api',
+  name: 'api',
+  live: { sha: 'a'.repeat(40), tag: 'v1.2.0', at: '2026-12-15T10:20:00Z' },
+  current: {
+    id: 7,
+    tag: 'v1.3.0',
+    sha: 'b'.repeat(40),
+    url: 'https://github.com/acme/api/actions/runs/7',
+    stage: 'waiting',
+    startedAt: '2026-12-15T11:50:00Z',
+    updatedAt: '2026-12-15T11:50:00Z',
+    pulls: [
+      { number: 12, title: 'Speed up search', sha: 'b'.repeat(40), author: 'ada' },
+      { number: null, title: 'Bump a version', sha: 'c'.repeat(40), author: 'bot' },
+    ],
+    steps: [],
+  },
+  recent: [],
+  hold: { by: 'grace', reason: 'staging is down', at: '2026-12-15T11:30:00Z' },
+  nextCut: '2026-12-15T14:00:00Z',
+  unshipped: 3,
+  error: null,
+}
+
+const trains: TrainsSnapshot = {
+  source: 'acme/deploys/trains.json',
+  lines: [line],
+  shipping: [
+    {
+      key: 'acme/api#12',
+      repo: 'acme/api',
+      number: 12,
+      title: 'Speed up search',
+      url: 'https://github.com/acme/api/pull/12',
+      mergedAt: '2026-12-15T11:00:00Z',
+      status: 'waiting',
+      train: 'v1.3.0',
+      detail: null,
+    },
+    {
+      key: 'acme/api#13',
+      repo: 'acme/api',
+      number: 13,
+      title: 'Fix checkout',
+      url: 'https://github.com/acme/api/pull/13',
+      mergedAt: '2026-12-15T11:30:00Z',
+      status: 'failed',
+      train: null,
+      detail: 'test / unit failure',
+    },
+  ],
+  readAt: '2026-12-15T12:00:00Z',
+  error: null,
+}
+
+describe('the Releases page', () => {
+  let root: Root | null = null
+  let host: HTMLDivElement
+
+  function render(node: React.ReactNode) {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => root!.render(node))
+  }
+
+  afterEach(() => {
+    act(() => root?.unmount())
+    root = null
+    host.remove()
+  })
+
+  it('shows where each merged pull request is, the waiting train and the hold', () => {
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
+    const text = host.textContent ?? ''
+    expect(text).toContain('In a train waiting for approval')
+    expect(text).toContain('Staging checks failed')
+    expect(text).toContain('test / unit failure')
+    expect(text).toContain('v1.3.0')
+    expect(text).toContain('Waiting for approval')
+    expect(text).toContain('Trains are held by grace')
+    expect(text).toContain('staging is down')
+    expect(text).toContain('3 commits not live')
+    const commit = [...host.querySelectorAll('a')].find((link) => link.textContent?.includes('Bump a version'))
+    expect(commit?.getAttribute('href')).toBe(`https://github.com/acme/api/commit/${'c'.repeat(40)}`)
+  })
+
+  it('points to Settings when no train config is set', () => {
+    const onSettings = vi.fn()
+    render(<ReleasesPage trains={{ ...trains, source: null, lines: [], shipping: [] }} now={now} onSettings={onSettings} />)
+    expect(host.textContent).toContain('No release trains set up')
+    act(() => host.querySelector<HTMLButtonElement>('button.primary')!.click())
+    expect(onSettings).toHaveBeenCalledOnce()
+  })
+
+  it('marks the top bar button when one of your pull requests waits for approval', () => {
+    render(<ReleasesButton trains={trains} pressed={false} onClick={() => {}} />)
+    const button = host.querySelector('button')!
+    expect(button.getAttribute('aria-label')).toBe('Releases · 1 of your pull requests wait for approval')
+    expect(button.querySelector('.pip.waiting')).not.toBeNull()
+  })
+})
+
+describe('cutLabel', () => {
+  const morning = new Date(2026, 11, 15, 9, 0).getTime()
+
+  it('says how long until a cut later today', () => {
+    expect(cutLabel(new Date(2026, 11, 15, 11, 30).toISOString(), morning)).toMatch(/, in 2h 30m$/)
+  })
+
+  it('names the day of a cut on another day', () => {
+    expect(cutLabel(new Date(2026, 11, 16, 10, 0).toISOString(), morning)).not.toContain(', in ')
+  })
+})

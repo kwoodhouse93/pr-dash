@@ -35,14 +35,15 @@ describe('database steps', () => {
     openDatabase(file)
     const db = new DatabaseSync(file)
     const after = version(db)
-    // The shape a database had before it kept which machine's Orca runs agents, what a running agent is doing, and how a stack lands.
+    // The shape a database had before it kept which machine's Orca runs agents, what a running agent is doing, how a stack lands, and where the release train config is kept.
     db.exec(`
       ALTER TABLE agent_settings DROP COLUMN orca_environment;
       ALTER TABLE agent_settings DROP COLUMN orca_cleanup;
       ALTER TABLE repo_agents DROP COLUMN orca_environment;
       ALTER TABLE agent_sessions DROP COLUMN activity;
       ALTER TABLE merge_entries DROP COLUMN method;
-      PRAGMA user_version = ${after - 3};
+      DROP TABLE train_source;
+      PRAGMA user_version = ${after - 4};
     `)
     db.close()
     expect(openDatabase(file).agentRouting()).toMatchObject({ defaultOrcaEnvironment: null, orcaCleanup: true })
@@ -52,6 +53,7 @@ describe('database steps', () => {
     expect(columns(reopened, 'agent_settings')).toEqual(expect.arrayContaining(['orca_environment', 'orca_cleanup']))
     expect(columns(reopened, 'agent_sessions')).toContain('activity')
     expect(columns(reopened, 'merge_entries')).toContain('method')
+    expect(columns(reopened, 'train_source')).toEqual(['id', 'repo', 'path'])
   })
 
   it('brings a database from before the steps were counted up to date', () => {

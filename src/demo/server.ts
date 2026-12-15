@@ -26,6 +26,7 @@ import {
   USERS,
   withApprovals,
   botLists,
+  trains,
 } from './data.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
@@ -34,6 +35,7 @@ import {
 const snap: Snapshot = snapshot()
 const merges = queue(snap)
 const events = activity()
+const releases = trains()
 let made = 0
 
 const app = new Hono()
@@ -63,6 +65,8 @@ app.get('/api/activity', (c) => c.json(events))
 app.get('/api/repos', (c) => c.json(catalog(snap)))
 app.get('/api/agents/checks', (c) => c.json(agentChecks(snap)))
 app.get('/api/merge-queue', (c) => c.json(merges))
+app.get('/api/trains', (c) => c.json(releases))
+app.post('/api/trains/source', (c) => c.json(releases))
 
 // Nothing is read from anywhere, so a refresh has nothing new to say.
 app.post('/api/refresh', sameSnapshot)
