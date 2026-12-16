@@ -20,7 +20,7 @@ const RULES: [selector: string, sound: Sound][] = [
   ],
   // Switching something on or off, choosing from a list, and opening or closing a section.
   [
-    '.chip, .chip-x, .sort, .segmented button, .mark-swatch, .mark-icon, .option, [role="menuitemradio"], ' +
+    '.chip, .chip-x, .sort, .segmented button, .switch, .mark-swatch, .mark-icon, .option, [role="menuitemradio"], ' +
       '.thread-toggle, .queue-row-main, .queue-log-toggle, .agent-row, ' +
       '.dv-icon-btn, .dv-find-case, .dv-tree-file, .dv-tour-steps button, .dv-expand-button, .dv-plus',
     'halo-soft',

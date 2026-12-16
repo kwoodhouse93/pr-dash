@@ -10,6 +10,10 @@ Every toast can now come as a desktop notification too, so a merge, a merge held
 
 ![The Notifications table in Settings: a row for each event, with a switch for the dashboard and one for the desktop](media/2026-12-16/notification-settings.png)
 
+### Also
+
+- Settings that are only on or off are now switches. Hidden comments, under Workspace, is now called Show hidden comments.
+
 ## 15 December 2026
 
 ### Changes on GitHub show within seconds

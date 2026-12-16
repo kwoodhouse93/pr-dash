@@ -287,9 +287,9 @@ describe('agent settings and launch', () => {
     expect(options(repo)).toEqual(['Default', 'This machine', 'Devbox (not answering)'])
     await act(async () => pick(repo, 'local'))
     expect(api.setRepoAgent).toHaveBeenCalledWith('acme/api', { provider: 'orca', checkout: null, orcaEnvironment: 'local' })
-    const cleanup = document.querySelector('[aria-label="Remove Orca worktrees once a pull request merges"]')
-    expect(cleanup?.querySelector('[aria-pressed="true"]')?.textContent).toBe('On')
-    await act(async () => button(cleanup, 'Off').click())
+    const cleanup = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Remove Orca worktrees once a pull request merges"]')!
+    expect(cleanup.getAttribute('aria-checked')).toBe('true')
+    await act(async () => cleanup.click())
     expect(api.setOrcaCleanup).toHaveBeenCalledWith(false)
   })
 

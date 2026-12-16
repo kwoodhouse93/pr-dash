@@ -15,6 +15,7 @@ import type { AgentProviderId, AgentRouting, Snapshot } from '../shared/types.ts
 import { api } from './api.ts'
 import { onDesktopEvent } from '../shared/desktop-events.ts'
 import { Icon } from './icons.tsx'
+import { Switch } from './switch.tsx'
 import { toastSuccess } from './toasts.tsx'
 
 /** One repository's line: what was chosen for it, and what T3 Code said about that, or null until it has. */
@@ -299,14 +300,12 @@ export function AgentSettingsPanel({
             {id === 'orca' ? (
               <div className="agent-provider-line">
                 <span>Remove the worktrees it made once a pull request merges</span>
-                <div className="segmented" role="group" aria-label="Remove Orca worktrees once a pull request merges">
-                  <button type="button" aria-pressed={routing.orcaCleanup !== false} disabled={busy} onClick={() => void save(() => api.setOrcaCleanup(true))}>
-                    On
-                  </button>
-                  <button type="button" aria-pressed={routing.orcaCleanup === false} disabled={busy} onClick={() => void save(() => api.setOrcaCleanup(false))}>
-                    Off
-                  </button>
-                </div>
+                <Switch
+                  label="Remove Orca worktrees once a pull request merges"
+                  on={routing.orcaCleanup !== false}
+                  disabled={busy}
+                  onChange={(on) => void save(() => api.setOrcaCleanup(on))}
+                />
               </div>
             ) : null}
           </div>

@@ -50,6 +50,7 @@ import { driveSnowplough } from './plough.ts'
 import { flySleigh, setMergeSleigh } from './sleigh.ts'
 import { groundCover, startSnow, stopSnow } from './snow.ts'
 import { lightsOn, plugIn, setSleighbellMerges, tink } from './sounds.ts'
+import { Switch } from './switch.tsx'
 
 export { flySleigh }
 
@@ -461,14 +462,7 @@ export function ChristmasSettings({ christmas, onChange, desktop }: { christmas:
     <>
       <div className="panel-row setting">
         <h3>Christmas</h3>
-        <div className="segmented" role="group" aria-label="Christmas">
-          <button type="button" aria-pressed={christmas.on} onClick={() => set({ on: true })}>
-            On
-          </button>
-          <button type="button" aria-pressed={!christmas.on} onClick={() => set({ on: false })}>
-            Off
-          </button>
-        </div>
+        <Switch label="Christmas" on={christmas.on} onChange={(on) => set({ on })} />
       </div>
       {christmas.on ? (
         <>

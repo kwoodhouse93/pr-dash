@@ -279,6 +279,38 @@ span.chip { gap: 0; }
 }
 .segmented button[aria-pressed="true"] { background: var(--chip-strong); color: var(--text); }
 .segmented button { color: var(--muted); }
+/* On or off. Greys only, as the accent marks where you are and the status colours say something about a pull request. */
+.switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  vertical-align: middle;
+  transition: background-color 140ms, border-color 140ms;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 3.5px;
+  background: var(--faint);
+  transition: transform 140ms, background-color 140ms;
+}
+.switch:hover:not(:disabled) { border-color: var(--line-hover); }
+.switch[aria-checked="true"] { border-color: var(--line-hover); background: var(--line-hover); }
+.switch[aria-checked="true"]::after { background: var(--text); transform: translateX(16px); }
+.switch:disabled { opacity: 0.45; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-animations="on"]) .switch::after { transition: none; }
+}
+:root[data-animations="off"] .switch::after { transition: none; }
 .search { padding: 6px 8px; background: var(--bg-raised); }
 /* Every select draws the same arrow at the same inset, in place of the browser's own. An image cannot read a token, so the arrow is a mid grey that shows on a dark page and a light one. */
 .select {
@@ -1005,7 +1037,6 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 .notify-table tr > :first-child { padding-left: 16px; }
 .notify-table tr > :last-child { padding-right: 16px; }
 .notify-table tr > :not(:first-child) { width: 1px; text-align: center; white-space: nowrap; }
-.notify-table .segmented { display: inline-flex; vertical-align: middle; }
 .notify-table thead th { padding-block: 7px; color: var(--muted); font-size: 14px; }
 .repo-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo-meta { color: var(--faint); font-size: 13px; white-space: nowrap; }
