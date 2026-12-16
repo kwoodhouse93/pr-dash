@@ -5,18 +5,20 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MergeEntry } from '../src/shared/queue.ts'
 import { NotificationSettingsPanel } from '../src/web/notification-settings.tsx'
-import { type NotificationKind, type Notifications, notificationsOf, setNotifications } from '../src/web/notifications.ts'
+import { markInFront, type NotificationKind, type Notifications, notificationsOf, setNotifications } from '../src/web/notifications.ts'
 import {
   toastBest,
   toastError,
   toastHeld,
   toastLanded,
   toastLinearHint,
+  toastRerun,
   toastShipped,
   toastSuccess,
   toastSyncWarning,
   toastUnsent,
 } from '../src/web/toasts.tsx'
+import { FakeLocks } from './support/locks.ts'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -37,12 +39,19 @@ function stubDesktop(permission: NotificationPermission) {
   class FakeNotification {
     static permission = permission
     static requestPermission = ask
+    onclick = null
     constructor(heading: string) {
       sent(heading)
     }
+    close() {}
   }
   vi.stubGlobal('Notification', FakeNotification)
   return FakeNotification
+}
+
+/** Lets a send find out whether another tab is in front. */
+const settle = async () => {
+  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve()
 }
 
 const shownCount = () => (['error', 'warning', 'info', 'success'] as const).reduce((sum, kind) => sum + vi.mocked(toast[kind]).mock.calls.length, 0)
@@ -88,18 +97,73 @@ describe('switching notifications off', () => {
     expect(toast.dismiss).toHaveBeenCalledWith('queue-held')
   })
 
-  it('sends the desktop notice and the toast each by its own choice', () => {
+  it.each(raise.filter(([kind]) => kind !== 'unsent'))('sends %s to the desktop by its own choice', async (kind, show) => {
     stubDesktop('granted')
-    setNotifications(only('live'))
-    toastShipped([pr])
-    expect(sent).toHaveBeenCalledWith('Live: #7')
-    expect(shownCount()).toBe(0)
-
-    sent.mockClear()
-    setNotifications(only('liveDesktop'))
-    toastShipped([pr])
+    const desktop = `${kind}Desktop` as NotificationKind
+    // A standing notice is sent when it arrives, so each go starts with none up.
+    const clear = () => {
+      toastHeld([], { onRetry: () => {}, onView: () => {} })
+      toastSyncWarning(null, { onRetry: () => {}, onSettings: () => {} })
+      toastLinearHint(false, () => {})
+    }
+    clear()
+    setNotifications(only(desktop))
+    show()
+    await settle()
     expect(sent).not.toHaveBeenCalled()
     expect(shownCount()).toBe(1)
+
+    clear()
+    setNotifications(only(kind))
+    show()
+    await settle()
+    expect(sent).toHaveBeenCalledOnce()
+    expect(shownCount()).toBe(1)
+  })
+
+  it('sends only the merges newly held, not the notice again as it is redrawn', async () => {
+    stubDesktop('granted')
+    const actions = { onRetry: () => {}, onView: () => {} }
+    toastHeld([], actions)
+    toastHeld([held], actions)
+    toastHeld([{ ...held, error: 'Still in conflict' }], actions)
+    toastHeld([held, { ...held, id: 'm2' }], actions)
+    await settle()
+    expect(sent.mock.calls).toEqual([['Merge held'], ['Merge held']])
+    toastHeld([], actions)
+  })
+
+  it('sends failures to the desktop, and an automatic one by the choice for refresh problems', async () => {
+    stubDesktop('granted')
+    setNotifications(only('failuresDesktop', 'problems'))
+    toastError('GitHub returned 502', { heading: 'Could not merge' })
+    toastError('GitHub returned 502', { heading: 'Refresh failed', automatic: true })
+    toastRerun({ reran: 0, errors: ['no'] }, () => {})
+    await settle()
+    expect(sent.mock.calls).toEqual([['Refresh failed']])
+    expect(vi.mocked(toast.error).mock.calls.map(([heading]) => heading)).toEqual(['Could not merge'])
+  })
+
+  it('sends nothing while this tab, or another dashboard tab, is in front', async () => {
+    stubDesktop('granted')
+    vi.mocked(document.hasFocus).mockReturnValue(true)
+    toastShipped([pr])
+    await settle()
+    expect(sent).not.toHaveBeenCalled()
+
+    vi.stubGlobal('navigator', { locks: new FakeLocks() })
+    // Another tab, which has focus.
+    const stop = markInFront()
+    vi.mocked(document.hasFocus).mockReturnValue(false)
+    toastShipped([pr])
+    await settle()
+    expect(sent).not.toHaveBeenCalled()
+
+    stop()
+    await settle()
+    toastShipped([pr])
+    await settle()
+    expect(sent).toHaveBeenCalledOnce()
   })
 
   it('still says when something you did failed', () => {
@@ -118,18 +182,17 @@ describe('notification settings', () => {
     root = createRoot(document.getElementById('root')!)
     await act(async () => root?.render(<NotificationSettingsPanel notifications={notifications} onChange={changed} />))
   }
-  const choice = (label: string, name: string) =>
-    [...document.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find((item) => item.textContent === name) as HTMLButtonElement
+  const choice = (label: string) => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${label}"]`)!
 
   afterEach(() => act(() => root?.unmount()))
 
   it('has a switch for every notification', async () => {
     stubDesktop('granted')
     await render(only('merged'))
-    expect(document.querySelectorAll('[role="group"]')).toHaveLength(Object.keys(only()).length)
-    expect(choice('Merged', 'Off').getAttribute('aria-pressed')).toBe('true')
-    await act(async () => choice('Merge held', 'Off').click())
-    expect(changed).toHaveBeenCalledWith('held', false)
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(Object.keys(only()).length)
+    expect(choice('Merged, in the dashboard').getAttribute('aria-checked')).toBe('false')
+    await act(async () => choice('Merge held, on your desktop').click())
+    expect(changed).toHaveBeenCalledWith('heldDesktop', false)
   })
 
   it('asks the browser for leave when desktop notifications are switched on', async () => {
@@ -137,10 +200,10 @@ describe('notification settings', () => {
     ask.mockImplementation(async () => {
       desktop.permission = 'denied'
     })
-    await render(only())
-    expect(document.body.textContent).toContain('has not been asked')
-    await act(async () => choice('Live in production, on your desktop', 'On').click())
+    await render(only('liveDesktop'))
+    expect(document.body.textContent).toContain("need this browser's permission")
+    await act(async () => choice('Live in production, on your desktop').click())
     expect(ask).toHaveBeenCalledOnce()
-    expect(document.body.textContent).toContain('This browser is blocking notifications')
+    expect(document.body.textContent).toContain('This browser is blocking desktop notifications')
   })
 })
