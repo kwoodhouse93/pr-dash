@@ -103,7 +103,6 @@ export function ReleasesPage({ trains, now: pageNow, onSettings }: { trains: Tra
       ) : null}
       {opened ? <TrainDetails line={opened} now={now} /> : null}
       <Shipping rows={trains.shipping} lines={trains.lines} now={now} />
-      {trains.readAt ? <p className="releases-read">Read from GitHub {formatAgo(trains.readAt, now)}.</p> : null}
     </div>
   )
 }

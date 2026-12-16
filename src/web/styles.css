@@ -3634,7 +3634,6 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .md-editor-emoji { width: 1.25em; text-align: center; font-size: 1.1em; }
 
 .releases-page .empty p + p { margin-top: 12px; }
-.releases-read { margin: 0; color: var(--faint); font-size: 13px; }
 .release-empty { margin: 0; color: var(--muted); font-size: 15px; }
 
 .release-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
@@ -3646,7 +3645,6 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
   min-width: 0;
   padding: 14px 16px;
   border: 1px solid var(--line-strong);
-  border-left: 3px solid var(--line-strong);
   border-radius: 10px;
   background: var(--bg-raised);
   text-align: left;
@@ -3703,7 +3701,7 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .release-day-speck::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
 .release-day-stop > .queue-dot.open { background: var(--bg-raised); }
 .release-card:hover .release-day-stop > .queue-dot.open { background: var(--bg-hover); }
-.release-day-stop > .queue-dot.cancelled { background: var(--faint); border-color: var(--faint); }
+.release-day-stop > .queue-dot.cancelled, .release-details .queue-dot.cancelled { background: var(--faint); border-color: var(--faint); }
 .release-day-link { position: absolute; top: 5px; right: 50%; width: 100%; border-top: 1.5px solid var(--line-strong); }
 .release-day-link.ahead { border-top-style: dotted; border-top-width: 2px; }
 .release-day-time { color: var(--faint); font-size: 11px; white-space: nowrap; }
