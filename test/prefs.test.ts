@@ -54,6 +54,22 @@ describe('dashboard preferences', () => {
     expect(loadPreferences().sounds).toBe(false)
   })
 
+  it('starts with every notification on, and keeps the ones switched off', () => {
+    const prefs = loadPreferences()
+    expect(Object.values(prefs.notifications).every(Boolean)).toBe(true)
+    savePreferences({ ...prefs, notifications: { ...prefs.notifications, merged: false } })
+    expect(loadPreferences().notifications).toEqual({ ...prefs.notifications, merged: false })
+  })
+
+  it('keeps the Linear notice off where it was hidden for good, until it is switched on', () => {
+    localStorage.setItem('pr-dash:linear-hint-hidden', '1')
+    savePreferences({ ...loadPreferences(), notifications: undefined as never })
+    const prefs = loadPreferences()
+    expect(prefs.notifications.linear).toBe(false)
+    savePreferences({ ...prefs, notifications: { ...prefs.notifications, linear: true } })
+    expect(loadPreferences().notifications.linear).toBe(true)
+  })
+
   it('writes the page and its filters to the address, and leaves defaults out', () => {
     const prefs = loadPreferences()
     expect(locationSearch(prefs)).toBe('')

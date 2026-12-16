@@ -2,6 +2,14 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 16 December 2026
+
+### Choose what you are notified about
+
+Settings has a new Notifications group with a switch for each notice, such as a merge, a merge held in the queue or a personal best. A pull request going live in production has two, one for the desktop notification and one for the toast. Everything starts on, and when something you did fails the dashboard still always says so.
+
+![The Notifications group in Settings, with a switch for each notice](media/2026-12-16/notification-settings.png)
+
 ## 15 December 2026
 
 ### Changes on GitHub show within seconds

@@ -12,6 +12,8 @@ import { Icon } from './icons.tsx'
 import { CloseButton } from './menus.tsx'
 import type { Animations } from './animations.ts'
 import { Fold } from './motion.tsx'
+import { NotificationSettingsPanel } from './notification-settings.tsx'
+import type { NotificationKind, Notifications } from './notifications.ts'
 import type { PrLinkHost } from './pr-links.tsx'
 import { RepoIcon, RepoMarkPicker } from './repo-mark.tsx'
 import { dismiss } from './sounds.ts'
@@ -23,13 +25,14 @@ const MATCH_LIMIT = 8
 const BUDGET_FLOOR = 200
 
 /** The groups Settings is split into. One is on screen at a time. */
-export type SettingsTab = 'workspace' | 'agents' | 'appearance' | 'sync'
-export const SETTINGS_TABS: readonly SettingsTab[] = ['workspace', 'agents', 'appearance', 'sync']
+export type SettingsTab = 'workspace' | 'agents' | 'appearance' | 'notifications' | 'sync'
+export const SETTINGS_TABS: readonly SettingsTab[] = ['workspace', 'agents', 'appearance', 'notifications', 'sync']
 
 const TAB_LABELS: Record<SettingsTab, { name: string; holds: string }> = {
   workspace: { name: 'Workspace', holds: 'Repos, initiatives, pull requests' },
   agents: { name: 'Agents', holds: 'Providers and where they run' },
   appearance: { name: 'Appearance', holds: 'Theme, motion, sounds' },
+  notifications: { name: 'Notifications', holds: 'What you are told about' },
   sync: { name: 'Sync', holds: 'Status and manual syncs' },
 }
 
@@ -80,6 +83,8 @@ export function SettingsPage({
   onTheme = () => {},
   sounds = true,
   onSounds = () => {},
+  notifications,
+  onNotification = () => {},
   animations = 'system',
   onAnimations = () => {},
   seasonal = true,
@@ -135,6 +140,9 @@ export function SettingsPage({
   /** Whether buttons click when pressed. */
   sounds?: boolean
   onSounds?: (on: boolean) => void
+  /** Which notices are shown. Left out, the group is not shown. */
+  notifications?: Notifications
+  onNotification?: (kind: NotificationKind, on: boolean) => void
   animations?: Animations
   onAnimations?: (choice: Animations) => void
   /** Whether decorations are offered for the time of year. */
@@ -172,8 +180,8 @@ export function SettingsPage({
   const [removing, setRemoving] = useState(false)
   const windows = status?.graphql.windows ?? []
   const selectionKey = repos.join('|')
-  // Without the agents there is no such group, so a tab left on it falls back to the first.
-  const tabs = SETTINGS_TABS.filter((id) => id !== 'agents' || onAgents != null)
+  // A group with nothing to show is left out, and a tab left on it falls back to the first.
+  const tabs = SETTINGS_TABS.filter((id) => (id !== 'agents' || onAgents != null) && (id !== 'notifications' || notifications != null))
   const shown = tabs.includes(tab) ? tab : 'workspace'
   const wants = settingsAttention({ repos, agentRouting, agentChecks, t3Origin, t3PairPrompt, status })
 
@@ -539,6 +547,7 @@ export function SettingsPage({
             {christmas}
           </section>
         ) : null}
+        {shown === 'notifications' && notifications ? <NotificationSettingsPanel notifications={notifications} onChange={onNotification} /> : null}
         {shown === 'sync' ? (
           <section className="panel sync">
             <header className="panel-head">

@@ -2,6 +2,7 @@ import { Toaster, toast } from 'sonner'
 import type { PersonalBest } from '../shared/activity.ts'
 import type { MergeEntry } from '../shared/queue.ts'
 import { confetti, confettiShower } from './confetti.ts'
+import { desktopPermission, notifies } from './notifications.ts'
 import { flySleigh } from './sleigh.ts'
 import { chime, type Chime } from './sounds.ts'
 
@@ -125,7 +126,7 @@ export function toastError(
 
 /** Problems a refresh finished with, one per line. It stays until a refresh comes back clean. */
 export function toastSyncWarning(warning: string | null, actions: { onRetry: () => void; onSettings: () => void }) {
-  if (!warning) {
+  if (!warning || !notifies('problems')) {
     leave('snapshot-warning')
     return
   }
@@ -155,7 +156,7 @@ export function toastRerun(result: { reran: number; errors: string[] }, onRetryF
 
 /** Shown while pull requests carry Linear links but no key is set. `onHide` is the user asking not to see it again. */
 export function toastLinearHint(show: boolean, onHide: () => void) {
-  if (!show) {
+  if (!show || !notifies('linear')) {
     toast.dismiss('linear-setup')
     return
   }
@@ -168,6 +169,7 @@ export function toastLinearHint(show: boolean, onHide: () => void) {
 }
 
 export function toastSuccess(message: string) {
+  if (!notifies('confirmations')) return
   chime('success')
   toast.success(message, { duration: BRIEF })
 }
@@ -175,7 +177,7 @@ export function toastSuccess(message: string) {
 /** Review comments left unsent when the review page closed. They are kept in this browser, so this only reminds. */
 export function toastUnsent(unsent: { number: number; count: number }[]) {
   const total = unsent.reduce((sum, item) => sum + item.count, 0)
-  if (total === 0) return
+  if (total === 0 || !notifies('unsent')) return
   notice('info', `${total} review comment${total === 1 ? '' : 's'} not sent yet`, {
     id: 'review-unsent',
     lines: [`On ${unsent.map((item) => `#${item.number}`).join(', ')}. They are kept until you send them from Finish review.`],
@@ -185,7 +187,7 @@ export function toastUnsent(unsent: { number: number; count: number }[]) {
 
 /** Merges that just landed: the pull request, or how many, then the day's count so far. */
 export function toastLanded(landed: { number: number; title: string }[], today: number) {
-  if (landed.length === 0) return
+  if (landed.length === 0 || !notifies('merged')) return
   const only = landed.length === 1 ? landed[0]! : null
   chime('landed')
   confetti()
@@ -210,32 +212,34 @@ export function toastLanded(landed: { number: number; title: string }[], today: 
 
 /**
  * Your pull requests that just reached production. A desktop notice goes with it when the window is not in front,
- * if this browser or the desktop app lets the dashboard send them.
+ * if this browser or the desktop app lets the dashboard send them. Each can be turned off without the other.
  */
 export function toastShipped(shipped: { number: number; title: string; repo: string }[]) {
   if (shipped.length === 0) return
   const only = shipped.length === 1 ? shipped[0]! : null
   const heading = only ? `Live: #${only.number}` : `Live: ${shipped.length} pull requests`
   const line = only ? only.title : shipped.map((pr) => `#${pr.number}`).join(', ')
-  chime('landed')
-  confetti()
-  toast.success(heading, {
-    duration: READABLE,
-    description: (
-      <div className="notice-toast">
-        <p className="notice-line">{line}</p>
-        <p className="notice-more">In production now</p>
-      </div>
-    ),
-  })
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && !document.hasFocus()) {
+  if (notifies('live')) {
+    chime('landed')
+    confetti()
+    toast.success(heading, {
+      duration: READABLE,
+      description: (
+        <div className="notice-toast">
+          <p className="notice-line">{line}</p>
+          <p className="notice-more">In production now</p>
+        </div>
+      ),
+    })
+  }
+  if (notifies('liveDesktop') && desktopPermission() === 'granted' && !document.hasFocus()) {
     new Notification(heading, { body: line, tag: `live-${shipped.map((pr) => `${pr.repo}#${pr.number}`).join(',')}` })
   }
 }
 
 /** A day or a week that has passed your best on record: what it stands at, and what it beat. */
 export function toastBest(bests: PersonalBest[]) {
-  if (bests.length === 0) return
+  if (bests.length === 0 || !notifies('best')) return
   chime('landed')
   confettiShower()
   toast.success('Personal best', {
@@ -268,7 +272,7 @@ const HELD_LISTED = 3
  * several are listed by title and sent to the queue page. It stays until none are held.
  */
 export function toastHeld(entries: MergeEntry[], actions: { onRetry: (entryId: string) => void; onView: () => void }) {
-  if (entries.length === 0) {
+  if (entries.length === 0 || !notifies('held')) {
     leave(HELD_ID)
     return
   }
