@@ -1004,13 +1004,9 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 .notify-table th, .notify-table td { padding: 10px 8px; border: 0; border-top: 1px solid var(--line); }
 .notify-table tr > :first-child { padding-left: 16px; }
 .notify-table tr > :last-child { padding-right: 16px; }
-.notify-table tr > :not(:first-child) { width: 96px; text-align: center; }
+.notify-table tr > :not(:first-child) { width: 1px; text-align: center; white-space: nowrap; }
+.notify-table .segmented { display: inline-flex; vertical-align: middle; }
 .notify-table thead th { padding-block: 7px; color: var(--muted); font-size: 14px; }
-/* On is the text colour, not the accent, which marks only where you are. */
-.switch { position: relative; width: 36px; height: 20px; padding: 0; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--chip); vertical-align: middle; cursor: pointer; transition: background-color 120ms; }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 99px; background: var(--muted); transition: transform 120ms; }
-.switch[aria-checked="true"] { border-color: var(--text); background: var(--text); }
-.switch[aria-checked="true"]::after { background: var(--bg); transform: translateX(16px); }
 .repo-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo-meta { color: var(--faint); font-size: 13px; white-space: nowrap; }
 .agent-settings .panel-head { align-items: center; flex-wrap: nowrap; padding-right: 12px; }

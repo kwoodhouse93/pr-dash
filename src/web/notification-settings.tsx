@@ -67,14 +67,14 @@ export function NotificationSettingsPanel({
                 {toast === 'Always' ? (
                   <span className="panel-note">{toast}</span>
                 ) : (
-                  <Switch label={`${name}, in the dashboard`} on={notifications[toast]} onChange={(on) => onChange(toast, on)} />
+                  <OnOff label={`${name}, in the dashboard`} on={notifications[toast]} onChange={(on) => onChange(toast, on)} />
                 )}
               </td>
               <td>
                 {desktop === 'Never' ? (
                   <span className="panel-note">{desktop}</span>
                 ) : (
-                  <Switch
+                  <OnOff
                     label={`${name}, on your desktop`}
                     on={notifications[`${desktop}Desktop`]}
                     onChange={(on) => {
@@ -93,6 +93,15 @@ export function NotificationSettingsPanel({
   )
 }
 
-function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
-  return <button type="button" className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />
+function OnOff({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      <button type="button" aria-pressed={on} onClick={() => onChange(true)}>
+        On
+      </button>
+      <button type="button" aria-pressed={!on} onClick={() => onChange(false)}>
+        Off
+      </button>
+    </div>
+  )
 }
