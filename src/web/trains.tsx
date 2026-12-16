@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
-import type { DeployStep, ShipRow, ShipStatus, TrainDay, TrainLine, TrainRun, TrainsSnapshot, TrainStage } from '../shared/trains.ts'
+import type { DeployStep, ShipRow, ShipStatus, TrainDay, TrainHold, TrainLine, TrainRun, TrainsSnapshot, TrainStage } from '../shared/trains.ts'
 import { api } from './api.ts'
 import { formatAgo, formatClock, formatDuration, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
@@ -136,6 +136,7 @@ export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: Rel
         <ActionDialog
           ask={asking.ask}
           line={asking.line}
+          now={now}
           passed={passedBy(asking.ask, asking.line, trains)}
           onClose={() => setAsking(null)}
           onDone={(snapshot, message) => {
@@ -174,18 +175,24 @@ export function passedBy(ask: DialogAsk, line: TrainLine, trains: TrainsSnapshot
   }
 }
 
-type Dialog = { title: string; body: ReactNode; confirm: string; danger: boolean; reason: { label: string; required: boolean } | null }
+type Dialog = { title: string; body: ReactNode; confirm: string; danger: boolean; reason: { label: string; hint: string | null; required: boolean } | null }
 
-function dialogFor(ask: DialogAsk, line: TrainLine): Dialog {
+/** Who holds trains and for how long, such as "by grace, 1h 30m ago". */
+function heldBy(hold: TrainHold, now: number): string {
+  return `by ${hold.by}${hold.at ? `, ${formatDuration(now - Date.parse(hold.at))} ago` : ''}`
+}
+
+function dialogFor(ask: DialogAsk, line: TrainLine, now: number): Dialog {
   const current = line.current
+  const count = current?.pulls.length ?? 0
   switch (ask.kind) {
     case 'approve':
       return {
         title: `Approve ${current?.tag ?? 'this train'}?`,
         body: (
           <>
-            <p>This deploys {line.name} to production. Once it starts it can only be stopped in GitHub.</p>
-            {current && current.pulls.length > 0 ? (
+            <p>{current && count > 0 ? `Deploys ${count} ${line.name} ${count === 1 ? 'change' : 'changes'}` : `Deploys ${line.name}`} to production.</p>
+            {current && count > 0 ? (
               <ul className="release-dialog-pulls">
                 {current.pulls.map((pull) => (
                   <li key={pull.sha}>
@@ -199,15 +206,15 @@ function dialogFor(ask: DialogAsk, line: TrainLine): Dialog {
         ),
         confirm: 'Approve and deploy',
         danger: false,
-        reason: { label: 'Comment, if you want one', required: false },
+        reason: { label: 'Comment', hint: null, required: false },
       }
     case 'reject':
       return {
         title: `Reject ${current?.tag ?? 'this train'}?`,
-        body: <p>The train stops, and its changes wait for the next one.</p>,
-        confirm: 'Reject the train',
+        body: <p>Nothing is deployed. Its {count > 0 ? changes(count) : 'changes'} can still go out on a later train.</p>,
+        confirm: 'Reject train',
         danger: true,
-        reason: { label: 'Why, if you want to say', required: false },
+        reason: { label: 'Reason', hint: null, required: false },
       }
     case 'hold':
       return {
@@ -215,18 +222,23 @@ function dialogFor(ask: DialogAsk, line: TrainLine): Dialog {
         body: <p>No new trains until someone lifts the hold.</p>,
         confirm: 'Hold trains',
         danger: true,
-        reason: { label: 'Why trains should stop', required: true },
+        reason: { label: 'Reason', hint: 'Shown to everyone', required: true },
       }
     case 'lift':
       return {
-        title: `Lift the hold on ${line.name}?`,
+        title: `Lift hold on ${line.name}?`,
         body: (
-          <p>
-            {line.hold ? `Held by ${line.hold.by}${line.hold.reason ? `: ${line.hold.reason}` : ''}. ` : ''}Trains start again, and the hold workflow may cut
-            one straight away.
-          </p>
+          <>
+            {line.hold ? (
+              <div className="release-dialog-hold">
+                {line.hold.reason ? <p>{line.hold.reason}</p> : null}
+                <span>Held {heldBy(line.hold, now)}</span>
+              </div>
+            ) : null}
+            <p>Trains can run again.</p>
+          </>
         ),
-        confirm: 'Lift the hold',
+        confirm: 'Lift hold',
         danger: false,
         reason: null,
       }
@@ -253,18 +265,20 @@ async function perform(ask: DialogAsk, line: TrainLine, reason: string): Promise
 function ActionDialog({
   ask,
   line,
+  now,
   passed,
   onClose,
   onDone,
 }: {
   ask: DialogAsk
   line: TrainLine
+  now: number
   /** Why this can no longer be asked, or null while it can. */
   passed: string | null
   onClose: () => void
   onDone: (trains: TrainsSnapshot, message: string) => void
 }) {
-  const dialog = dialogFor(ask, line)
+  const dialog = dialogFor(ask, line, now)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -304,9 +318,18 @@ function ActionDialog({
         </header>
         {dialog.body}
         {dialog.reason ? (
-          <label className="release-dialog-reason">
-            <span>{dialog.reason.label}</span>
-            <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} required={dialog.reason.required} />
+          <label className="bot-field">
+            <span>
+              {dialog.reason.label}
+              {dialog.reason.required ? null : <span className="release-dialog-optional"> optional</span>}
+            </span>
+            <textarea
+              value={reason}
+              placeholder={dialog.reason.hint ?? undefined}
+              onChange={(event) => setReason(event.target.value)}
+              rows={2}
+              required={dialog.reason.required}
+            />
           </label>
         ) : null}
         {problem ? (
@@ -315,6 +338,11 @@ function ActionDialog({
           </p>
         ) : null}
         <div className="modal-actions">
+          {line.holdUrl && (ask.kind === 'hold' || ask.kind === 'lift') ? (
+            <a className="external release-dialog-link" href={line.holdUrl} target="_blank" rel="noreferrer">
+              Hold workflow
+            </a>
+          ) : null}
           <button type="button" className="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
@@ -400,7 +428,17 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
   return needs
 }
 
-const ASK_LABELS: Record<Ask['kind'], string> = { approve: 'Approve…', reject: 'Reject…', hold: 'Hold trains…', lift: 'Lift the hold…', rerun: 'Run again' }
+const ASK_LABELS: Record<Ask['kind'], string> = { approve: 'Approve', reject: 'Reject', hold: 'Hold trains', lift: 'Lift hold', rerun: 'Run again' }
+
+/** Does what it says, or opens a dialog first, which a chevron shows. */
+function AskButton({ ask, primary, busy = false, onAsk }: { ask: Ask; primary: boolean; busy?: boolean; onAsk: (ask: Ask) => void }) {
+  return (
+    <button type="button" className={`release-need-action ${primary ? 'primary' : 'ghost'}`} disabled={busy} onClick={() => onAsk(ask)}>
+      {busy ? 'Starting…' : ASK_LABELS[ask.kind]}
+      {ask.kind === 'rerun' ? null : <Icon name="chevron" />}
+    </button>
+  )
+}
 
 function NeedsYou({ needs, rerunning, onAsk }: { needs: Need[]; rerunning: number | null; onAsk: (ask: Ask) => void }) {
   return (
@@ -416,16 +454,7 @@ function NeedsYou({ needs, rerunning, onAsk }: { needs: Need[]; rerunning: numbe
               {need.action}
             </a>
           ) : null}
-          {need.ask ? (
-            <button
-              type="button"
-              className="primary release-need-action"
-              disabled={need.ask.kind === 'rerun' && rerunning === need.ask.runId}
-              onClick={() => onAsk(need.ask!)}
-            >
-              {need.ask.kind === 'rerun' && rerunning === need.ask.runId ? 'Starting…' : ASK_LABELS[need.ask.kind]}
-            </button>
-          ) : null}
+          {need.ask ? <AskButton ask={need.ask} primary busy={need.ask.kind === 'rerun' && rerunning === need.ask.runId} onAsk={onAsk} /> : null}
         </div>
       ))}
     </section>
@@ -475,7 +504,8 @@ function DayStrip({ day, next, now }: { day: TrainDay; next: string | null; now:
   )
 }
 
-type CardState = { dot: '' | 'done' | 'live' | 'failed'; title: string; note: string | null }
+/** Every card has a note, so the timelines of cards side by side line up. */
+type CardState = { dot: '' | 'done' | 'live' | 'failed'; title: string; note: string }
 
 /** Whether a hold was just asked for or lifted here and GitHub is still at it. */
 function isChanging(line: TrainLine): boolean {
@@ -483,10 +513,10 @@ function isChanging(line: TrainLine): boolean {
 }
 
 /** The one thing to know about a repository's trains right now. */
-export function cardState(line: TrainLine): CardState {
+export function cardState(line: TrainLine, now: number): CardState {
   if (line.error) return { dot: 'failed', title: 'Could not read', note: line.error }
   if (isChanging(line)) return { dot: 'live', title: line.holdChange?.action === 'set' ? 'Holding' : 'Lifting hold', note: 'Waiting for GitHub' }
-  if (line.hold) return { dot: 'failed', title: 'Held', note: `by ${line.hold.by}${line.hold.reason ? `: ${line.hold.reason}` : ''}` }
+  if (line.hold) return { dot: 'failed', title: 'Held', note: heldBy(line.hold, now) }
   const current = line.current
   if (current?.stage === 'waiting') return { dot: 'live', title: 'Waiting for approval', note: `${current.tag} · ${changes(current.pulls.length)}` }
   if (current) {
@@ -494,11 +524,11 @@ export function cardState(line: TrainLine): CardState {
     const progress = current.steps.length > 0 ? `${done} of ${current.steps.length} steps` : changes(current.pulls.length)
     return { dot: 'live', title: 'Deploying', note: `${current.tag} · ${progress}` }
   }
-  if (line.unshipped === 0) return { dot: 'done', title: 'Up to date', note: null }
+  if (line.unshipped === 0) return { dot: 'done', title: 'Up to date', note: 'All changes are live' }
   return {
     dot: '',
     title: 'No train running',
-    note: line.unshipped == null ? null : `${line.unshipped} ${line.unshipped === 1 ? 'commit' : 'commits'} not live yet`,
+    note: line.unshipped == null ? 'Changes not counted' : `${line.unshipped} ${line.unshipped === 1 ? 'commit' : 'commits'} not live yet`,
   }
 }
 
@@ -507,7 +537,7 @@ function changes(count: number): string {
 }
 
 function RepoCard({ line, now, open, onToggle }: { line: TrainLine; now: number; open: boolean; onToggle: () => void }) {
-  const state = cardState(line)
+  const state = cardState(line, now)
   return (
     <button type="button" className="release-card" aria-expanded={open} onClick={onToggle}>
       <span className="release-card-repo">
@@ -518,7 +548,7 @@ function RepoCard({ line, now, open, onToggle }: { line: TrainLine; now: number;
         <span className={`queue-dot ${state.dot}`} aria-hidden="true" />
         {state.title}
       </span>
-      {state.note ? <span className="release-card-note">{state.note}</span> : null}
+      <span className="release-card-note">{state.note}</span>
       <span className="release-card-meta">
         {line.live ? (
           <span>
@@ -538,6 +568,7 @@ function TrainDetails({ line, now, onAsk }: { line: TrainLine; now: number; onAs
   const current = line.current
   return (
     <section className="release-details" aria-label={`${line.name} trains`}>
+      {line.hold || isChanging(line) ? <HoldNotice line={line} now={now} onAsk={onAsk} /> : null}
       <div className="release-details-head">
         {current ? (
           <h2 className="queue-label">
@@ -590,22 +621,34 @@ function TrainDetails({ line, now, onAsk }: { line: TrainLine; now: number; onAs
   )
 }
 
+/** The hold on a repository's trains in full, above the train it may have under way. */
+function HoldNotice({ line, now, onAsk }: { line: TrainLine; now: number; onAsk: (ask: Ask) => void }) {
+  const { hold } = line
+  const state = isChanging(line) ? cardState(line, now) : null
+  const since = hold?.at ? `${formatDuration(now - Date.parse(hold.at))} ago` : null
+  return (
+    <div className="release-hold">
+      <span className={`queue-dot ${state?.dot ?? 'failed'}`} aria-hidden="true" />
+      <div>
+        <p>
+          {state?.title ?? `Held by ${hold?.by}`} <span>{state?.note ?? since}</span>
+        </p>
+        {hold?.reason ? <p>{hold.reason}</p> : null}
+      </div>
+      {hold && line.holdUrl && !state ? <AskButton ask={{ kind: 'lift', repo: line.repo }} primary={false} onAsk={onAsk} /> : null}
+    </div>
+  )
+}
+
 function TrainActions({ line, onAsk }: { line: TrainLine; onAsk: (ask: Ask) => void }) {
-  const kinds: Exclude<Ask['kind'], 'rerun'>[] = []
+  const kinds: DialogAsk['kind'][] = []
   if (line.current?.stage === 'waiting' && line.current.canApprove) kinds.push('approve', 'reject')
-  if (line.holdUrl && !isChanging(line)) kinds.push(line.hold ? 'lift' : 'hold')
+  if (line.holdUrl && !line.hold && !isChanging(line)) kinds.push('hold')
   if (kinds.length === 0) return null
   return (
     <div className="release-actions">
       {kinds.map((kind) => (
-        <button
-          key={kind}
-          type="button"
-          className={`release-need-action ${kind === 'approve' ? 'primary' : 'ghost'}`}
-          onClick={() => onAsk({ kind, repo: line.repo })}
-        >
-          {ASK_LABELS[kind]}
-        </button>
+        <AskButton key={kind} ask={{ kind, repo: line.repo }} primary={kind === 'approve'} onAsk={onAsk} />
       ))}
     </div>
   )

@@ -116,7 +116,7 @@ describe('the Releases page', () => {
     render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
     const card = host.querySelector('.release-card')!
     expect(card.querySelector('.release-card-state')?.textContent).toBe('Held')
-    expect(card.textContent).toContain('by grace: staging is down')
+    expect(card.textContent).toContain('by grace, 30m ago')
     expect(card.textContent).toContain('Next train held')
     const groups = [...host.querySelectorAll('.release-group h3')].map((heading) => heading.textContent)
     expect(groups).toEqual(['In a train 1', 'On staging 1'])
@@ -172,8 +172,11 @@ describe('the Releases page', () => {
   it('offers approve, reject and lifting the hold for a waiting, held train you may approve', () => {
     render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
     act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
-    const actions = [...host.querySelectorAll('.release-actions button')].map((button) => button.textContent)
-    expect(actions).toEqual(['Approve…', 'Reject…', 'Lift the hold…'])
+    const hold = host.querySelector('.release-hold')!
+    expect(hold.textContent).toContain('Held by grace 30m ago')
+    expect(hold.textContent).toContain('staging is down')
+    expect(hold.querySelector('button')?.textContent).toBe('Lift hold')
+    expect([...host.querySelectorAll('.release-actions button')].map((button) => button.textContent)).toEqual(['Approve', 'Reject'])
   })
 
   it('approves a train only after showing its changes, and takes the trains GitHub returns', async () => {
@@ -181,11 +184,11 @@ describe('the Releases page', () => {
     vi.mocked(api.approveTrain).mockResolvedValue(after)
     const onTrains = vi.fn()
     render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={onTrains} />)
-    const approve = [...host.querySelectorAll<HTMLButtonElement>('.release-need button')].find((button) => button.textContent === 'Approve…')!
+    const approve = [...host.querySelectorAll<HTMLButtonElement>('.release-need button')].find((button) => button.textContent === 'Approve')!
     act(() => approve.click())
     const dialog = host.querySelector('[role="dialog"]')!
     expect(dialog.textContent).toContain('Approve v1.3.0?')
-    expect(dialog.textContent).toContain('This deploys api to production')
+    expect(dialog.textContent).toContain('Deploys 2 api changes to production.')
     expect(dialog.textContent).toContain('#12 Speed up search')
     expect(api.approveTrain).not.toHaveBeenCalled()
     typeReason('Looks good')
@@ -199,8 +202,10 @@ describe('the Releases page', () => {
     vi.mocked(api.holdTrains).mockRejectedValue(new Error('Resource not accessible by integration'))
     render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
     act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
-    act(() => [...host.querySelectorAll<HTMLButtonElement>('.release-actions button')].find((button) => button.textContent === 'Lift the hold…')!.click())
-    expect(host.querySelector('[role="dialog"]')?.textContent).toContain('may cut one straight away')
+    act(() => host.querySelector<HTMLButtonElement>('.release-hold button')!.click())
+    const dialog = host.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('staging is downHeld by grace, 30m ago')
+    expect(dialog.querySelector('a')?.getAttribute('href')).toBe(line.holdUrl)
     await submit()
     expect(api.holdTrains).toHaveBeenCalledWith('acme/api', 'release', '')
     expect(host.querySelector('[role="dialog"]')?.textContent).toContain('Resource not accessible by integration')
@@ -253,7 +258,8 @@ describe('the Releases page', () => {
     render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current: null, holdChange }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
     act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
     expect(host.querySelector('.release-card-state')?.textContent).toBe('Lifting hold')
-    expect(host.querySelector('.release-actions')).toBeNull()
+    expect(host.querySelector('.release-hold')?.textContent).toContain('Lifting hold Waiting for GitHub')
+    expect(host.querySelector('.release-details button.release-need-action')).toBeNull()
   })
 
   it('marks the top bar button when one of your pull requests waits for approval', () => {
@@ -293,7 +299,7 @@ describe('cardState', () => {
   ]
   for (const tt of cases) {
     it(tt.name, () => {
-      expect(cardState(tt.line)).toMatchObject({ title: tt.want, dot: tt.dot })
+      expect(cardState(tt.line, now)).toMatchObject({ title: tt.want, dot: tt.dot })
     })
   }
 })

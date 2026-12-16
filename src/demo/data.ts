@@ -1454,7 +1454,7 @@ export function trains(): TrainsSnapshot {
         live: { sha: run('infra', 3301, '', 'shipped', 26).sha, tag: 'release-2026.12.14.2', at: ago(26) },
         current: null,
         recent: [run('infra', 3301, 'release-2026.12.14.2', 'shipped', 26)],
-        hold: { by: 'grace', reason: 'the staging load balancer is dropping requests', at: ago(1.5) },
+        hold: { by: 'grace', reason: 'The staging load balancer is dropping requests', at: ago(1.5) },
         nextCut: iso(apiSlots[3]!),
         unshipped: 2,
         holdUrl: holdUrl('infra'),

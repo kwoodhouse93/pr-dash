@@ -4,6 +4,14 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 16 December 2026
 
+### Approve, hold and rerun from the Releases page
+
+When a train waits for approval and GitHub says you may review it, Approve sits on its line at the top and in its card's panel, with Reject beside it there. If the train config names a hold workflow, Hold trains and Lift hold are in the same panel, which now gives a hold's full reason, and the card shows the change at once while GitHub makes it. A failing staging job's line has Run again when the newest commit is the one to rerun. Everything is done by GitHub as you.
+
+![Approving a train, with its pull requests listed](media/2026-12-16/approve-train.png)
+
+![A held repository opened, with who holds its trains, why, and Lift hold](media/2026-12-16/held-trains.png)
+
 ### Choose what you are notified about, and where
 
 Every toast can now come as a desktop notification too, so a merge, a merge held in the queue or an agent that failed to start reaches you while you are in another app. They work with the dashboard's tab hidden or its window minimised, and are not sent while the dashboard is in front. Settings has a new Notifications group with a row for each event and a switch for each place. Everything starts on. In a browser, press Allow there first.
@@ -27,12 +35,6 @@ The page also shows each change the moment the server has it, rather than lookin
 For a team that ships with release trains in GitHub Actions, a new Releases page answers when your work will be live and whether you need to do anything. At the top, a line appears only when something wants you: a train with your work in it waiting for approval (with a link to review it in GitHub), a staging job failing on your work (one line for each failing job, naming the pull requests it holds back, with a link to the latest run), or a hold keeping yours back. Below, a card for each repository says the one thing to know with a status dot (deploying, waiting for approval, held, or up to date), what is live and when the next train is cut, with a stop for each of today's train times, coloured by the train that ran. Click a card for the train's changes, its deploy progress and recent trains. Your pull requests merged in the last week are grouped by where they are, each saying when it will ship, such as "Ships at 16:00, in 57m" or "Waiting 24m for approval". One merged into another pull request goes where that one goes. While a train deploys, its timers tick and the page reads GitHub every ten seconds; when one of yours goes live you get a toast, and a desktop notification if the window is in the background. Set the train config in Settings, under Workspace.
 
 ![The Releases page: lines for what needs you, a card for each repository with today's trains, and your pull requests with their ship times](media/2026-12-15/releases-page.png)
-
-### Approve, hold and rerun from the Releases page
-
-When a train waits for approval and GitHub says you may review it, Approve sits on its line at the top and on its card's panel, with Reject beside it there. Approving first lists the train's pull requests and takes an optional comment. If the train config names a hold workflow, Hold trains and Lift the hold run it from the same panel. A failing staging job's line has Run again. Everything is done by GitHub as you.
-
-![Approving a train, with its pull requests listed](media/2026-12-15/approve-train.png)
 
 ### Also
 
