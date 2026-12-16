@@ -182,17 +182,16 @@ describe('notification settings', () => {
     root = createRoot(document.getElementById('root')!)
     await act(async () => root?.render(<NotificationSettingsPanel notifications={notifications} onChange={changed} />))
   }
-  const choice = (label: string, name: string) =>
-    [...document.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${label}"] button`)].find((item) => item.textContent === name)!
+  const choice = (label: string) => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${label}"]`)!
 
   afterEach(() => act(() => root?.unmount()))
 
   it('has a switch for every notification', async () => {
     stubDesktop('granted')
     await render(only('merged'))
-    expect(document.querySelectorAll('[role="group"]')).toHaveLength(Object.keys(only()).length)
-    expect(choice('Merged, in the dashboard', 'Off').getAttribute('aria-pressed')).toBe('true')
-    await act(async () => choice('Merge held, on your desktop', 'Off').click())
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(Object.keys(only()).length)
+    expect(choice('Merged, in the dashboard').getAttribute('aria-checked')).toBe('false')
+    await act(async () => choice('Merge held, on your desktop').click())
     expect(changed).toHaveBeenCalledWith('heldDesktop', false)
   })
 
@@ -203,7 +202,7 @@ describe('notification settings', () => {
     })
     await render(only('liveDesktop'))
     expect(document.body.textContent).toContain("need this browser's permission")
-    await act(async () => choice('Live in production, on your desktop', 'On').click())
+    await act(async () => choice('Live in production, on your desktop').click())
     expect(ask).toHaveBeenCalledOnce()
     expect(document.body.textContent).toContain('This browser is blocking desktop notifications')
   })

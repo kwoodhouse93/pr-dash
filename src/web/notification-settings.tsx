@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { askDesktopPermission, desktopPermission, type DesktopKind, type NotificationKind, type Notifications, type ToastKind } from './notifications.ts'
+import { Switch } from './switch.tsx'
 
 /** Each thing you can be told about, and the switch it has in each column. Without one, the column says why in a word. */
 const EVENTS: { name: string; note: string; toast: ToastKind | 'Always'; desktop: DesktopKind | 'Never' }[] = [
@@ -67,14 +68,14 @@ export function NotificationSettingsPanel({
                 {toast === 'Always' ? (
                   <span className="panel-note">{toast}</span>
                 ) : (
-                  <OnOff label={`${name}, in the dashboard`} on={notifications[toast]} onChange={(on) => onChange(toast, on)} />
+                  <Switch label={`${name}, in the dashboard`} on={notifications[toast]} onChange={(on) => onChange(toast, on)} />
                 )}
               </td>
               <td>
                 {desktop === 'Never' ? (
                   <span className="panel-note">{desktop}</span>
                 ) : (
-                  <OnOff
+                  <Switch
                     label={`${name}, on your desktop`}
                     on={notifications[`${desktop}Desktop`]}
                     onChange={(on) => {
@@ -90,18 +91,5 @@ export function NotificationSettingsPanel({
       </table>
       <p className="panel-row panel-note">Desktop notifications are sent while the dashboard is not in front.</p>
     </section>
-  )
-}
-
-function OnOff({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <div className="segmented" role="group" aria-label={label}>
-      <button type="button" aria-pressed={on} onClick={() => onChange(true)}>
-        On
-      </button>
-      <button type="button" aria-pressed={!on} onClick={() => onChange(false)}>
-        Off
-      </button>
-    </div>
   )
 }

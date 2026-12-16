@@ -16,6 +16,7 @@ import { NotificationSettingsPanel } from './notification-settings.tsx'
 import type { NotificationKind, Notifications } from './notifications.ts'
 import type { PrLinkHost } from './pr-links.tsx'
 import { RepoIcon, RepoMarkPicker } from './repo-mark.tsx'
+import { Switch } from './switch.tsx'
 import { dismiss } from './sounds.ts'
 import type { AgentRouting, BotSettings, RepoBots, RepoMark, Snapshot } from '../shared/types.ts'
 
@@ -446,31 +447,17 @@ export function SettingsPage({
                   <h3>Allow merge without approval</h3>
                   <p className="panel-note">Adds a menu option to merge a pull request that has not been approved. Merge itself does not change.</p>
                 </div>
-                <div className="segmented" role="group" aria-label="Allow merge without approval">
-                  <button type="button" aria-pressed={mergeUnapproved} onClick={() => onMergeUnapproved(true)}>
-                    On
-                  </button>
-                  <button type="button" aria-pressed={!mergeUnapproved} onClick={() => onMergeUnapproved(false)}>
-                    Off
-                  </button>
-                </div>
+                <Switch label="Allow merge without approval" on={mergeUnapproved} onChange={onMergeUnapproved} />
               </div>
               <div className="panel-row setting">
                 <div>
-                  <h3>Hidden comments</h3>
+                  <h3>Show hidden comments</h3>
                   <p className="panel-note">
                     Shows <code>&lt;!-- comments --&gt;</code> in descriptions and replies, faded. GitHub hides them, such as the notes a pull request template
                     leaves.
                   </p>
                 </div>
-                <div className="segmented" role="group" aria-label="Hidden comments">
-                  <button type="button" aria-pressed={markdownComments} onClick={() => onMarkdownComments(true)}>
-                    Show
-                  </button>
-                  <button type="button" aria-pressed={!markdownComments} onClick={() => onMarkdownComments(false)}>
-                    Hide
-                  </button>
-                </div>
+                <Switch label="Show hidden comments" on={markdownComments} onChange={onMarkdownComments} />
               </div>
             </section>
             {releases}
@@ -524,25 +511,11 @@ export function SettingsPage({
             </div>
             <div className="panel-row setting">
               <h3>Button sounds</h3>
-              <div className="segmented" role="group" aria-label="Button sounds">
-                <button type="button" aria-pressed={sounds} onClick={() => onSounds(true)}>
-                  On
-                </button>
-                <button type="button" aria-pressed={!sounds} onClick={() => onSounds(false)}>
-                  Off
-                </button>
-              </div>
+              <Switch label="Button sounds" on={sounds} onChange={onSounds} />
             </div>
             <div className="panel-row setting">
               <h3>Seasonal themes</h3>
-              <div className="segmented" role="group" aria-label="Seasonal themes">
-                <button type="button" aria-pressed={seasonal} onClick={() => onSeasonal(true)}>
-                  On
-                </button>
-                <button type="button" aria-pressed={!seasonal} onClick={() => onSeasonal(false)}>
-                  Off
-                </button>
-              </div>
+              <Switch label="Seasonal themes" on={seasonal} onChange={onSeasonal} />
             </div>
             {christmas}
           </section>
