@@ -3,6 +3,7 @@ import { DEFAULT_FILTERS, DEFAULT_SORT, isListName, type CiLevel, type Filters, 
 import { DEFAULT_THEME, themeOf, type ThemeId } from '../shared/themes.ts'
 import { christmasOf, type Christmas } from '../shared/christmas.ts'
 import { animationsOf, type Animations } from './animations.ts'
+import { notificationsOf, type Notifications } from './notifications.ts'
 import type { PrLinkHost } from './pr-links.tsx'
 import type { ActivityView } from './activity.tsx'
 import { SETTINGS_TABS, type SettingsTab } from './settings.tsx'
@@ -34,6 +35,8 @@ export type Preferences = {
   theme: ThemeId
   /** Whether buttons click when pressed. */
   sounds: boolean
+  /** Which notices are shown. */
+  notifications: Notifications
   /** Whether the page animates: as the system's motion setting asks, or always, or never. */
   animations: Animations
   /** Whether decorations are offered for the time of year. */
@@ -73,6 +76,7 @@ export function loadPreferences(): Preferences {
       prLinks: raw.prLinks === 'github' || raw.prLinks === 'graphite' ? raw.prLinks : 'dash',
       theme: themeOf(raw.theme).id,
       sounds: raw.sounds !== false,
+      notifications: notificationsOf(raw.notifications),
       animations: animationsOf(raw.animations),
       seasonal: raw.seasonal !== false,
       christmas: christmasOf(raw.christmas),
@@ -106,6 +110,7 @@ function fresh(): Preferences {
     prLinks: 'dash',
     theme: DEFAULT_THEME,
     sounds: true,
+    notifications: notificationsOf(null),
     animations: 'system',
     seasonal: true,
     christmas: null,

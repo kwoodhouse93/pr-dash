@@ -92,6 +92,8 @@ try {
     colorScheme: 'dark',
     recordVideo: recording ? { dir: scratch, size: { width, height } } : undefined,
   })
+  // A headless browser refuses notifications whatever it is granted, and Settings would say so.
+  await context.addInitScript(() => Object.defineProperty(Notification, 'permission', { value: 'granted' }))
   // The page keeps where it was and how it looks in the browser, so the choices are put there before it loads.
   await context.addInitScript(
     ([page, tab, theme]) => {

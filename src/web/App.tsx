@@ -17,6 +17,7 @@ import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
 import { MenuProvider } from './menus.tsx'
 import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
+import { askDesktopPermission, setNotifications, type NotificationKind } from './notifications.ts'
 import { PrLinksProvider } from './pr-links.tsx'
 import { MarkdownCommentsContext } from './markdown.tsx'
 import { ReviewPageProvider } from './review-page.tsx'
@@ -64,8 +65,6 @@ import {
   useChristmasEffects,
 } from './christmas.tsx'
 
-/** Set once the Linear setup notice has been dismissed for good in this browser. */
-const LINEAR_HINT_HIDDEN = 'pr-dash:linear-hint-hidden'
 /** How long a row stays after its pull request merged, while the merge plays out on it. */
 const LANDING_MS = 1500
 /** A merge older than this when it is first seen is not news: the dashboard was closed when it landed. */
@@ -78,13 +77,6 @@ export function App() {
   const snapshot = useSnapshot(prefs.page)
   const { data, booting, refreshing, status, progress, sync, setSync, refresh, mutate } = snapshot
   const [now, setNow] = useState(() => Date.now())
-  const [linearHintHidden, setLinearHintHidden] = useState(() => {
-    try {
-      return localStorage.getItem(LINEAR_HINT_HIDDEN) === '1'
-    } catch {
-      return false
-    }
-  })
   /** Agents asked for that their provider has not made yet. */
   const [starting, setStarting] = useState<{ key: string; session: AgentSession }[]>([])
   const [holds, setHolds] = useState<Map<string, CheckHold[]>>(() => new Map())
@@ -92,6 +84,10 @@ export function App() {
   const [trains, setTrains] = useTrains(prefs.page === 'releases', toastShipped)
 
   useEffect(() => setSoundsEnabled(prefs.sounds), [prefs.sounds])
+  // In a layout effect, so it is set before any effect below raises a notice.
+  useLayoutEffect(() => setNotifications(prefs.notifications), [prefs.notifications])
+  const setNotification = (kind: NotificationKind, on: boolean) =>
+    setPrefs((current) => ({ ...current, notifications: { ...current.notifications, [kind]: on } }))
   // In a layout effect, so the first thing drawn already goes by the choice.
   useLayoutEffect(() => applyAnimations(prefs.animations), [prefs.animations])
   useEffect(() => applyTheme(prefs.theme), [prefs.theme])
@@ -133,7 +129,7 @@ export function App() {
   }, [data])
 
   const linearHint = Boolean(
-    !linearHintHidden && data && !data.linearConfigured && [...data.pullRequests, ...(data.reviewPullRequests ?? [])].some((pr) => pr.linearIssues.length > 0),
+    data && !data.linearConfigured && [...data.pullRequests, ...(data.reviewPullRequests ?? [])].some((pr) => pr.linearIssues.length > 0),
   )
 
   useEffect(() => {
@@ -141,18 +137,11 @@ export function App() {
       onRetry: () => void refresh({ force: true }),
       onSettings: () => setPrefs((current) => ({ ...current, page: 'settings' })),
     })
-  }, [data?.warning])
+  }, [data?.warning, prefs.notifications.problems])
 
   useEffect(() => {
-    toastLinearHint(linearHint, () => {
-      try {
-        localStorage.setItem(LINEAR_HINT_HIDDEN, '1')
-      } catch {
-        // Without storage it is hidden for this load only.
-      }
-      setLinearHintHidden(true)
-    })
-  }, [linearHint])
+    toastLinearHint(linearHint, () => setNotification('linear', false))
+  }, [linearHint, prefs.notifications.linear])
 
   const heldEntries = (queue?.entries ?? []).filter((entry) => entry.status === 'failed')
   // The notice is redrawn only when what it says would change, not on every queue poll.
@@ -162,7 +151,7 @@ export function App() {
       onRetry: (entryId) => void changeQueue(() => api.retryMerge(entryId)),
       onView: () => setPrefs((current) => ({ ...current, page: 'queue' })),
     })
-  }, [heldKey])
+  }, [heldKey, prefs.notifications.held])
 
   // The tab's icon takes the list's most urgent colour, and its bars ripple while the queue works.
   const icon = useMemo(() => iconState(data, queue ? queueSummary(queue.entries) : null), [data, queue])
@@ -590,7 +579,7 @@ export function App() {
                           pressed={page === 'releases'}
                           onClick={() => {
                             // Asked on a press, as browsers want, so a pull request going live can say so while you are elsewhere.
-                            if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission()
+                            if (prefs.notifications.liveDesktop) void askDesktopPermission()
                             setPrefs((current) => ({ ...current, page: 'releases' }))
                           }}
                         />
@@ -685,6 +674,8 @@ export function App() {
                         onTheme={(theme) => setPrefs((current) => ({ ...current, theme }))}
                         sounds={prefs.sounds}
                         onSounds={(sounds) => setPrefs((current) => ({ ...current, sounds }))}
+                        notifications={prefs.notifications}
+                        onNotification={setNotification}
                         animations={prefs.animations}
                         onAnimations={(animations) => setPrefs((current) => ({ ...current, animations }))}
                         seasonal={prefs.seasonal}
