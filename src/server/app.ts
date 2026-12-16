@@ -12,6 +12,7 @@ import { linearRoutes } from './routes/linear.ts'
 import { queueRoutes } from './routes/queue.ts'
 import { repoRoutes } from './routes/repos.ts'
 import { syncRoutes } from './routes/sync.ts'
+import { trainRoutes } from './routes/trains.ts'
 
 /** The API. `loopbackOnly` is true when the dashboard serves this machine alone, and `address` is where this server answers. */
 export function createApp(db: DashboardDb, options: RouteOptions): Hono {
@@ -29,7 +30,18 @@ export function createApp(db: DashboardDb, options: RouteOptions): Hono {
     return c.json(body, status)
   })
 
-  for (const routes of [syncRoutes, changeRoutes, repoRoutes, initiativeRoutes, linearRoutes, queueRoutes, feedbackRoutes, diffRoutes, agentRoutes]) {
+  for (const routes of [
+    syncRoutes,
+    changeRoutes,
+    repoRoutes,
+    initiativeRoutes,
+    linearRoutes,
+    queueRoutes,
+    feedbackRoutes,
+    diffRoutes,
+    agentRoutes,
+    trainRoutes,
+  ]) {
     routes(app, db, options)
   }
   return app

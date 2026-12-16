@@ -19,6 +19,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   orcaMachines,
   sessionActivity,
   stackMethods,
+  trainSource,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -321,4 +322,9 @@ function sessionActivity(db: DatabaseSync) {
 /** How each queued stack lands. Entries from before this step merged one pull request at a time. */
 function stackMethods(db: DatabaseSync) {
   db.exec(`ALTER TABLE merge_entries ADD COLUMN method TEXT NOT NULL DEFAULT 'one-at-a-time'`)
+}
+
+/** Where the release train config is kept, when it is set. One row at most. */
+function trainSource(db: DatabaseSync) {
+  db.exec('CREATE TABLE train_source (id INTEGER PRIMARY KEY CHECK (id = 1), repo TEXT NOT NULL, path TEXT NOT NULL)')
 }

@@ -3632,3 +3632,81 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .md-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { display: flex; align-items: center; gap: 8px; padding: 4px 10px; color: var(--muted); }
 .md-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--chip-strong); color: var(--text); }
 .md-editor-emoji { width: 1.25em; text-align: center; font-size: 1.1em; }
+
+.releases-page .empty p + p { margin-top: 12px; }
+.release-empty { margin: 0; color: var(--muted); font-size: 15px; }
+
+.release-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.release-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  text-align: left;
+  cursor: pointer;
+}
+.release-card:hover { background: var(--bg-hover); }
+.release-card[aria-expanded="true"] { border-color: var(--accent); }
+.release-card-repo { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14px; }
+.release-card-state { display: flex; align-items: center; gap: 10px; font-family: "Source Serif 4", Georgia, serif; font-size: 22px; line-height: 1.25; }
+.release-card-note { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.release-card-meta { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; color: var(--faint); font-size: 13px; }
+
+.release-details { padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg-raised); }
+.release-details .queue-label a { color: var(--text); }
+.release-steps { margin-bottom: 12px; }
+.release-toggle { margin-top: 10px; padding: 3px 10px; font-size: 14px; }
+.release-recent { margin-top: 8px; }
+
+.release-shipping { display: flex; flex-direction: column; gap: 14px; }
+.release-shipping > .queue-label { margin: 0; }
+.release-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; font-weight: 500; }
+.release-group h3 span { color: var(--faint); font-weight: 400; }
+.release-group-toggle { display: inline-flex; gap: 8px; padding: 0; border: 0; background: transparent; font-weight: 500; cursor: pointer; }
+.release-group-toggle::before { content: "▸"; color: var(--faint); }
+.release-group-toggle[aria-expanded="true"]::before { content: "▾"; }
+.queue-dot.ready { border-color: var(--green); }
+.ship-status { flex: none; max-width: 40%; overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.ship-status.waiting, .ship-status.deploying { color: var(--amber); }
+.ship-status.failed { color: var(--red); }
+.ship-rows .queue-row .queue-row-main .queue-row-title { color: var(--text); font-size: inherit; }
+.train-source-field { display: flex; align-items: center; gap: 8px; flex: none; }
+.train-source-field input { width: 280px; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 7px; }
+
+.release-needs { display: flex; flex-direction: column; gap: 8px; }
+.release-need {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--amber);
+  border-radius: 10px;
+  background: var(--amber-dim);
+}
+.release-need.bad { border-color: var(--red-line); background: var(--bg-raised); }
+.release-need > div { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.release-need strong { font-weight: 500; }
+.release-need.bad strong { color: var(--red); }
+.release-need span { color: var(--muted); font-size: 14px; }
+.release-need-action { flex: none; padding: 4px 12px; font-size: 14px; }
+
+.release-day { display: flex; align-self: stretch; margin-top: 12px; }
+.release-day-stop { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 6px; position: relative; min-width: 0; }
+.release-day-stop > .queue-dot, .release-day-speck { position: relative; z-index: 1; display: grid; place-items: center; width: 11px; height: 11px; }
+.release-day-speck::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.release-day-stop > .queue-dot.open { background: var(--bg-raised); }
+.release-card:hover .release-day-stop > .queue-dot.open { background: var(--bg-hover); }
+.release-day-stop > .queue-dot.cancelled, .release-details .queue-dot.cancelled { background: var(--faint); border-color: var(--faint); }
+.release-day-link { position: absolute; top: 5px; right: 50%; width: 100%; border-top: 1.5px solid var(--line-strong); }
+.release-day-link.ahead { border-top-style: dotted; border-top-width: 2px; }
+.release-day-time { color: var(--faint); font-size: 11px; white-space: nowrap; }
+.release-day-stop.next .release-day-time { color: var(--text); font-weight: 500; }
+
+a.ship-status:hover { text-decoration: underline; }
+
+.ship-repo { flex: none; }

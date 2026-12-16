@@ -27,6 +27,7 @@ import type {
   TourMeta,
 } from '../shared/types.ts'
 import type { PathReview } from '../shared/rules.ts'
+import type { TrainSource } from '../shared/trains.ts'
 import { pullGone, Refused } from './errors.ts'
 import { attachQueue, type QueueStore } from './queue-store.ts'
 import { migrate, reviewLogger } from './schema.ts'
@@ -120,6 +121,9 @@ export type DashboardDb = {
   resolveDeparture(key: string, outcome: 'merged' | 'closed' | 'open', at: string | null): void
   /** Every merge of the viewer's own and every review they submitted that the dashboard has on record, oldest first. */
   activity(): Activity
+  /** Where the release train config is kept, or null when none is set. */
+  trainSource(): TrainSource | null
+  setTrainSource(source: TrainSource | null): void
   queue: QueueStore
 }
 
@@ -685,6 +689,18 @@ export function openDatabase(file = databasePath()): DashboardDb {
         db.prepare('INSERT INTO repo_approval_checks (repo, checks) VALUES (?, ?) ON CONFLICT(repo) DO UPDATE SET checks = excluded.checks').run(
           repo,
           JSON.stringify(checks),
+        )
+    },
+    trainSource() {
+      const row = db.prepare('SELECT repo, path FROM train_source WHERE id = 1').get() as TrainSource | undefined
+      return row ? { repo: row.repo, path: row.path } : null
+    },
+    setTrainSource(source) {
+      if (!source) db.prepare('DELETE FROM train_source').run()
+      else
+        db.prepare('INSERT INTO train_source (id, repo, path) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET repo = excluded.repo, path = excluded.path').run(
+          source.repo,
+          source.path,
         )
     },
     setBotSetting(repo, bot, enabled) {

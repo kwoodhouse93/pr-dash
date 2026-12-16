@@ -1,0 +1,295 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ShipRow, TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
+import { cardState, cutLabel, dayStops, needsYou, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
+import { wentLive } from '../src/web/use-trains.ts'
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const now = Date.parse('2026-12-15T12:00:00Z')
+
+const line: TrainLine = {
+  repo: 'acme/api',
+  name: 'api',
+  live: { sha: 'a'.repeat(40), tag: 'v1.2.0', at: '2026-12-15T10:20:00Z' },
+  current: {
+    id: 7,
+    tag: 'v1.3.0',
+    sha: 'b'.repeat(40),
+    url: 'https://github.com/acme/api/actions/runs/7',
+    stage: 'waiting',
+    startedAt: '2026-12-15T11:50:00Z',
+    updatedAt: '2026-12-15T11:50:00Z',
+    pulls: [
+      { number: 12, title: 'Speed up search', sha: 'b'.repeat(40), author: 'ada' },
+      { number: null, title: 'Bump a version', sha: 'c'.repeat(40), author: 'bot' },
+    ],
+    steps: [],
+  },
+  recent: [
+    {
+      id: 6,
+      tag: 'v1.2.0',
+      sha: 'a'.repeat(40),
+      url: 'https://github.com/acme/api/actions/runs/6',
+      stage: 'shipped',
+      startedAt: '2026-12-15T10:00:00Z',
+      updatedAt: '2026-12-15T10:20:00Z',
+    },
+  ],
+  hold: { by: 'grace', reason: 'staging is down', at: '2026-12-15T11:30:00Z' },
+  nextCut: '2026-12-15T14:00:00Z',
+  unshipped: 3,
+  day: null,
+  error: null,
+}
+
+const trains: TrainsSnapshot = {
+  source: 'acme/deploys/trains.json',
+  lines: [line],
+  shipping: [
+    {
+      key: 'acme/api#12',
+      repo: 'acme/api',
+      number: 12,
+      title: 'Speed up search',
+      url: 'https://github.com/acme/api/pull/12',
+      mergedAt: '2026-12-15T11:00:00Z',
+      status: 'waiting',
+      train: 'v1.3.0',
+      detail: null,
+      detailUrl: null,
+      job: null,
+      since: null,
+    },
+    {
+      key: 'acme/api#13',
+      repo: 'acme/api',
+      number: 13,
+      title: 'Fix checkout',
+      url: 'https://github.com/acme/api/pull/13',
+      mergedAt: '2026-12-15T11:30:00Z',
+      status: 'failed',
+      train: null,
+      detail: 'test / unit failure',
+      detailUrl: 'https://github.com/acme/api/actions/runs/9/job/1',
+      job: 'test / unit',
+      since: null,
+    },
+  ],
+  readAt: '2026-12-15T12:00:00Z',
+  error: null,
+}
+
+describe('the Releases page', () => {
+  let root: Root | null = null
+  let host: HTMLDivElement
+
+  function render(node: React.ReactNode) {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => root!.render(node))
+  }
+
+  afterEach(() => {
+    act(() => root?.unmount())
+    root = null
+    host.remove()
+  })
+
+  it('leads with one state for each repository and groups your pull requests by where they are', () => {
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
+    const card = host.querySelector('.release-card')!
+    expect(card.querySelector('.release-card-state')?.textContent).toBe('Held')
+    expect(card.textContent).toContain('by grace: staging is down')
+    expect(card.textContent).toContain('Next train held')
+    const groups = [...host.querySelectorAll('.release-group h3')].map((heading) => heading.textContent)
+    expect(groups).toEqual(['In a train 1', 'On staging 1'])
+    expect(host.textContent).toContain('Waiting 10m for approval')
+    expect(host.textContent).toContain('unit failed')
+    expect(host.querySelector('.release-details')).toBeNull()
+    expect(host.querySelector('[aria-label="Needs you"]')?.textContent).toContain('Review in GitHub')
+  })
+
+  it('draws today on a card when the repository has slots today', () => {
+    const day = { slots: ['2026-12-15T10:00:00Z', '2026-12-15T14:00:00Z'], runs: [{ tag: 'v1.2.0', stage: 'shipped' as const, at: '2026-12-15T10:00:30Z' }] }
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, day }] }} now={now} onSettings={() => {}} />)
+    expect(host.querySelector('.release-day')?.getAttribute('aria-label')).toBe('Today: 2 trains scheduled or run, 1 shipped')
+    expect(host.querySelectorAll('.release-day-stop')).toHaveLength(2)
+  })
+
+  it('opens the train of a repository from its card, with history behind a toggle', () => {
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    const details = host.querySelector('.release-details')!
+    expect(details.textContent).toContain('Speed up search')
+    const commit = [...details.querySelectorAll('a')].find((link) => link.textContent?.includes('Bump a version'))
+    expect(commit?.getAttribute('href')).toBe(`https://github.com/acme/api/commit/${'c'.repeat(40)}`)
+    expect(details.textContent).not.toContain('Shipped')
+    act(() => details.querySelector<HTMLButtonElement>('.release-toggle')!.click())
+    expect(details.textContent).toContain('Shipped')
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    expect(host.querySelector('.release-details')).toBeNull()
+  })
+
+  it('points to Settings when no train config is set', () => {
+    const onSettings = vi.fn()
+    render(<ReleasesPage trains={{ ...trains, source: null, lines: [], shipping: [] }} now={now} onSettings={onSettings} />)
+    expect(host.textContent).toContain('No release trains set up')
+    act(() => host.querySelector<HTMLButtonElement>('button.primary')!.click())
+    expect(onSettings).toHaveBeenCalledOnce()
+  })
+
+  it('marks the top bar button when one of your pull requests waits for approval', () => {
+    render(<ReleasesButton trains={trains} pressed={false} onClick={() => {}} />)
+    const button = host.querySelector('button')!
+    expect(button.getAttribute('aria-label')).toBe('Releases · 1 of your pull requests wait for approval')
+    expect(button.querySelector('.pip.waiting')).not.toBeNull()
+  })
+})
+
+describe('cutLabel', () => {
+  const morning = new Date(2026, 11, 15, 9, 0).getTime()
+
+  it('says how long until a cut later today', () => {
+    expect(cutLabel(new Date(2026, 11, 15, 11, 30).toISOString(), morning)).toMatch(/, in 2h 30m$/)
+  })
+
+  it('names the day of a cut on another day', () => {
+    expect(cutLabel(new Date(2026, 11, 16, 10, 0).toISOString(), morning)).not.toContain(', in ')
+  })
+})
+
+describe('cardState', () => {
+  const quiet: TrainLine = { ...line, hold: null, current: null }
+  const cases: { name: string; line: TrainLine; want: string; dot: string }[] = [
+    { name: 'an error comes first', line: { ...line, error: 'boom' }, want: 'Could not read', dot: 'failed' },
+    { name: 'then a hold', line, want: 'Held', dot: 'failed' },
+    { name: 'then a train waiting', line: { ...line, hold: null }, want: 'Waiting for approval', dot: 'live' },
+    { name: 'then one deploying', line: { ...line, hold: null, current: { ...line.current!, stage: 'deploying' } }, want: 'Deploying', dot: 'live' },
+    { name: 'nothing waiting for production, the only green', line: { ...quiet, unshipped: 0 }, want: 'Up to date', dot: 'done' },
+    { name: 'commits waiting for a train, hollow', line: quiet, want: 'No train running', dot: '' },
+  ]
+  for (const tt of cases) {
+    it(tt.name, () => {
+      expect(cardState(tt.line)).toMatchObject({ title: tt.want, dot: tt.dot })
+    })
+  }
+})
+
+describe('needsYou', () => {
+  it('asks for approval of a train with your work in it, and points at a failed staging job', () => {
+    const needs = needsYou(trains, Date.parse('2026-12-15T12:10:00Z'))
+    expect(needs.map((need) => [need.text, need.detail, need.href])).toEqual([
+      ['v1.3.0 has waited 20m for approval', 'api · #12 is yours', 'https://github.com/acme/api/actions/runs/7'],
+      ['test / unit is failing on api', 'Holding back #13', 'https://github.com/acme/api/actions/runs/9/job/1'],
+    ])
+  })
+
+  it('gives one line to a failing job that holds back several of yours, linking the newest', () => {
+    const failed = trains.shipping[1]!
+    const older = { ...failed, key: 'acme/api#11', number: 11, mergedAt: '2026-12-15T07:00:00Z', detailUrl: 'https://github.com/acme/api/actions/runs/8/job/1' }
+    const needs = needsYou({ ...trains, lines: [{ ...line, hold: null, current: null }], shipping: [older, failed] }, now)
+    expect(needs.map((need) => [need.text, need.detail, need.href, need.action])).toEqual([
+      ['test / unit is failing on api', 'Holding back 2 of yours: #13, #11', failed.detailUrl, 'Open the latest job'],
+    ])
+  })
+
+  it('says a hold keeps yours back when one of yours is ready', () => {
+    const ready = { ...trains.shipping[0]!, status: 'ready' as const, train: null }
+    const needs = needsYou({ ...trains, lines: [{ ...line, current: null }], shipping: [ready] }, now)
+    expect(needs.map((need) => need.text)).toEqual(['api trains are held'])
+    expect(needs[0]?.detail).toBe('#12 of yours waits · staging is down')
+  })
+
+  it('has nothing to say when nothing waits on you', () => {
+    expect(needsYou({ ...trains, lines: [{ ...line, hold: null, current: null }], shipping: [] }, now)).toEqual([])
+  })
+})
+
+describe('shipWhen', () => {
+  const row = trains.shipping[0]!
+  const quiet: TrainLine = { ...line, hold: null, current: null }
+  const at = Date.parse('2026-12-15T12:10:00Z')
+  const cases: { name: string; row: ShipRow; line: TrainLine | null; want: string }[] = [
+    { name: 'waiting in a train, for how long', row, line, want: 'Waiting 20m for approval' },
+    {
+      name: 'deploying, with its steps',
+      row: { ...row, status: 'deploying' },
+      line: {
+        ...line,
+        current: {
+          ...line.current!,
+          stage: 'deploying',
+          steps: [
+            { title: 'API', state: 'done', url: null, startedAt: null, finishedAt: null },
+            { title: 'Worker', state: 'running', url: null, startedAt: null, finishedAt: null },
+          ],
+        },
+      },
+      want: 'Deploying, 1 of 2 steps',
+    },
+    { name: 'ready, with the next cut', row: { ...row, status: 'ready', train: null }, line: quiet, want: `Ships at ${cutLabel(line.nextCut!, at)}` },
+    { name: 'ready behind a hold', row: { ...row, status: 'ready', train: null }, line, want: 'Waits for the hold to lift' },
+    { name: 'checking on staging', row: { ...row, status: 'verifying', train: null, since: '2026-12-15T12:04:00Z' }, line: quiet, want: 'Checks running, 6m' },
+    { name: 'failed staging, by the last part of the job name', row: trains.shipping[1]!, line: quiet, want: 'unit failed' },
+  ]
+  for (const tt of cases) {
+    it(tt.name, () => {
+      expect(shipWhen(tt.row, tt.line, at).text).toBe(tt.want)
+    })
+  }
+})
+
+describe('dayStops', () => {
+  const at = (time: string) => `2026-12-15T${time}:00Z`
+  const day = {
+    slots: [at('10:00'), at('12:00'), at('14:00'), at('16:00')],
+    runs: [
+      { tag: 'r1', stage: 'shipped' as const, at: at('10:05') },
+      { tag: 'r2', stage: 'cancelled' as const, at: at('13:05') },
+      { tag: 'r3', stage: 'waiting' as const, at: at('14:02') },
+    ],
+  }
+  const stops = dayStops(day, at('16:00'), Date.parse(at('15:00')))
+
+  it('puts a train in the slot it started in, and gives one that ran off schedule its own stop', () => {
+    expect(stops.map((stop) => [stop.at.slice(11, 16), stop.tag])).toEqual([
+      ['10:00', 'r1'],
+      ['12:00', null],
+      ['13:05', 'r2'],
+      ['14:00', 'r3'],
+      ['16:00', null],
+    ])
+  })
+
+  it('marks which stops have passed and which cut comes next', () => {
+    expect(stops.map((stop) => stop.past)).toEqual([true, true, true, true, false])
+    expect(stops.map((stop) => stop.next)).toEqual([false, false, false, false, true])
+  })
+
+  it('marks no stop next while trains are held', () => {
+    expect(dayStops(day, null, Date.parse(at('15:00'))).some((stop) => stop.next)).toBe(false)
+  })
+})
+
+describe('wentLive', () => {
+  const at = (status: ShipRow['status']): TrainsSnapshot => ({ ...trains, shipping: [{ ...trains.shipping[0]!, status }] })
+
+  it('names a pull request that was on its way and is now live', () => {
+    expect(wentLive(at('deploying'), at('live')).map((row) => row.number)).toEqual([12])
+  })
+
+  it('says nothing on the first read, for one already live, or for one whose place was not known', () => {
+    expect(wentLive(null, at('live'))).toEqual([])
+    expect(wentLive(at('live'), at('live'))).toEqual([])
+    expect(wentLive(at('unknown'), at('live'))).toEqual([])
+  })
+})

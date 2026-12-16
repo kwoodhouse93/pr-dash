@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QueueSnapshot } from '../src/shared/queue.ts'
 import { SYNC_CANCELLED, type SyncStatus } from '../src/shared/sync.ts'
+import type { TrainsSnapshot } from '../src/shared/trains.ts'
 import type { Snapshot } from '../src/shared/types.ts'
 import { FakeEventSource } from './support/event-source.ts'
 import { pullRequest } from './support/pull.ts'
@@ -22,6 +23,7 @@ const server = vi.hoisted(() => ({
   status: vi.fn(),
   activity: vi.fn(),
   agentChecks: vi.fn(),
+  trains: vi.fn(),
 }))
 
 vi.mock('../src/web/api.ts', async (original) => ({
@@ -76,6 +78,7 @@ describe('the dashboard', () => {
     for (const call of Object.values(server)) call.mockReset()
     server.mergeQueue.mockResolvedValue({ entries: [], history: [] } satisfies QueueSnapshot)
     server.status.mockResolvedValue(idle)
+    server.trains.mockResolvedValue({ source: null, lines: [], shipping: [], readAt: null, error: null } satisfies TrainsSnapshot)
     server.activity.mockRejectedValue(new Error('not asked for'))
     // The providers never answer here, so the Settings button has nothing to say.
     server.agentChecks.mockReturnValue(new Promise(() => {}))

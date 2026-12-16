@@ -73,6 +73,7 @@ export function SettingsPage({
   onT3Origin = () => {},
   t3PairPrompt = true,
   initiatives,
+  releases,
   prLinks = 'dash',
   onPrLinks = () => {},
   theme = DEFAULT_THEME,
@@ -124,6 +125,8 @@ export function SettingsPage({
   t3PairPrompt?: boolean
   /** The initiatives editor. Left out, the section is not shown. */
   initiatives?: ReactNode
+  /** Where the release train config is kept. Left out, the section is not shown. */
+  releases?: ReactNode
   prLinks?: PrLinkHost
   onPrLinks?: (host: PrLinkHost) => void
   /** The colour theme in use. */
@@ -462,6 +465,7 @@ export function SettingsPage({
                 </div>
               </div>
             </section>
+            {releases}
           </>
         ) : null}
         {shown === 'agents' && onAgents ? (

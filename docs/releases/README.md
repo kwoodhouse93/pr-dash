@@ -10,6 +10,12 @@ Both lists now keep up with GitHub by themselves. A finished check, a new pull r
 
 The page also shows each change the moment the server has it, rather than looking every four seconds. Agents that finish and merges moving through the queue show sooner too.
 
+### Follow release trains and your merged pull requests to production
+
+For a team that ships with release trains in GitHub Actions, a new Releases page answers when your work will be live and whether you need to do anything. At the top, a line appears only when something wants you: a train with your work in it waiting for approval (with a link to review it in GitHub), a staging job failing on your work (one line for each failing job, naming the pull requests it holds back, with a link to the latest run), or a hold keeping yours back. Below, a card for each repository says the one thing to know with a status dot (deploying, waiting for approval, held, or up to date), what is live and when the next train is cut, with a stop for each of today's train times, coloured by the train that ran. Click a card for the train's changes, its deploy progress and recent trains. Your pull requests merged in the last week are grouped by where they are, each saying when it will ship, such as "Ships at 16:00, in 57m" or "Waiting 24m for approval". One merged into another pull request goes where that one goes. While a train deploys, its timers tick and the page reads GitHub every ten seconds; when one of yours goes live you get a toast, and a desktop notification if the window is in the background. Set the train config in Settings, under Workspace. The page only reads; nothing is started or approved from it.
+
+![The Releases page: lines for what needs you, a card for each repository with today's trains, and your pull requests with their ship times](media/2026-12-15/releases-page.png)
+
 ### Also
 
 - When something merges, the pull requests it leaves behind show the rebase cross within about 20 seconds. Before, one that was also blocked, or had an optional check failing, could go on saying it was up to date.
