@@ -1364,7 +1364,6 @@ export function trains(): TrainsSnapshot {
     detail,
     detailUrl: status === 'failed' || status === 'verifying' ? `https://github.com/${ORG}/${repo}/actions/runs/${number}` : null,
     job,
-    runId: status === 'failed' ? number : null,
     since: status === 'verifying' ? ago(0.1) : null,
   })
   // The day's trains follow the clock, so a picture taken at any hour shows trains in their slots and one to come.
@@ -1376,6 +1375,7 @@ export function trains(): TrainsSnapshot {
   const slots = (offset: number) => [-4, -2, 0, 2].map((hours) => cut + offset + hours * HOUR)
   const apiSlots = slots(0)
   const webSlots = slots(-45 * 60 * 1000)
+  const holdUrl = (repo: string) => `https://github.com/${ORG}/${repo}/actions/workflows/release-hold.yml`
   const day = (times: number[], runs: TrainRun[]): TrainsSnapshot['lines'][number]['day'] => ({
     slots: times.map(iso),
     runs: runs.map((item) => ({ tag: item.tag, stage: item.stage, at: item.startedAt })),
@@ -1412,13 +1412,15 @@ export function trains(): TrainsSnapshot {
             { title: 'Deploy the API', state: 'running', url: null, startedAt: ago(apiAge / 2), finishedAt: null },
             { title: 'Deploy the worker', state: 'waiting', url: null, startedAt: null, finishedAt: null },
           ],
-          approval: null,
+          canApprove: false,
         },
         recent: [apiShipped, apiFirst, run('api', 9102, 'release-2026.12.14.4', 'stopped', 23)],
         hold: null,
         nextCut: iso(apiSlots[3]!),
         unshipped: 3,
-        holdable: true,
+        holdUrl: holdUrl('api'),
+        holdChange: null,
+        rerunId: 1293,
         day: day(apiSlots, [apiFirst, apiShipped, apiDeploying]),
         error: null,
       },
@@ -1434,13 +1436,15 @@ export function trains(): TrainsSnapshot {
             pull(805, 'Trim the footer links', 'grace'),
           ],
           steps: [],
-          approval: { environments: ['production'], canApprove: true },
+          canApprove: true,
         },
         recent: [webShipped, webCancelled],
         hold: null,
         nextCut: iso(webSlots[3]!),
         unshipped: 4,
-        holdable: true,
+        holdUrl: holdUrl('web'),
+        holdChange: null,
+        rerunId: null,
         day: day(webSlots, [webCancelled, webShipped, webWaiting]),
         error: null,
       },
@@ -1453,7 +1457,9 @@ export function trains(): TrainsSnapshot {
         hold: { by: 'grace', reason: 'the staging load balancer is dropping requests', at: ago(1.5) },
         nextCut: iso(apiSlots[3]!),
         unshipped: 2,
-        holdable: true,
+        holdUrl: holdUrl('infra'),
+        holdChange: null,
+        rerunId: null,
         day: day(apiSlots, []),
         error: null,
       },

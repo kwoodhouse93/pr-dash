@@ -3,6 +3,7 @@ import {
   type CommitInfo,
   deploySteps,
   formatTrainSource,
+  type HoldChange,
   type JobInfo,
   nextCut,
   parseTrainConfig,
@@ -11,7 +12,6 @@ import {
   runStage,
   SHIPPING_WINDOW_MS,
   type ShipPlace,
-  type TrainApproval,
   shipStatus,
   type ShipRow,
   type TrainConfig,
@@ -32,6 +32,10 @@ import { messageFrom } from './github-client.ts'
 /** A read this recent is answered again rather than asking GitHub. Pages ask every half a minute or so, and every ten seconds while a train deploys. */
 const FRESH_MS = 20_000
 const DEPLOYING_FRESH_MS = 8_000
+/** A hold workflow usually takes well under this, so one that has not changed the hold by then has probably failed. */
+const HOLD_LATE_MS = 90_000
+/** How long a hold that never changed is still spoken of. */
+const HOLD_FORGET_MS = 10 * 60_000
 /** How many pull requests up a stack a merged pull request is followed. */
 const STACK_DEPTH = 5
 
@@ -58,6 +62,8 @@ type PendingDeployment = { environment: { id: number; name: string }; current_us
 
 type MergedPull = { base: string; mergeSha: string | null }
 
+type Compare = { commits: CommitInfo[]; total_commits: number }
+
 /** What the trains need from the dashboard's database: where the config is, and your merged pull requests. */
 type TrainsDb = Pick<DashboardDb, 'trainSource' | 'setTrainSource'> & { snapshot(): Pick<ReturnType<DashboardDb['snapshot']>, 'departed'> }
 
@@ -75,9 +81,9 @@ export type Trains = {
   setSource(source: TrainSource | null): Promise<TrainsSnapshot>
   /** Approves or rejects every environment of a waiting train that you may review. */
   approve(repo: string, runId: number, decision: 'approved' | 'rejected', comment: string): Promise<TrainsSnapshot>
-  /** Runs the repository's hold workflow to set or lift a hold. The hold shows once the workflow has run. */
+  /** Runs the repository's hold workflow to set or lift a hold. Until the workflow has run, the line says the change is asked for. */
   hold(repo: string, action: 'set' | 'release', reason: string): Promise<TrainsSnapshot>
-  /** Runs the failed jobs of a staging run again. */
+  /** Runs the failed jobs of the newest commit's staging run again. An older commit's could put older code back on staging, so it is refused. */
   rerun(repo: string, runId: number): Promise<TrainsSnapshot>
 }
 
@@ -89,6 +95,9 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
   const passedVerify = new Map<string, VerifyResult>()
   // A merged pull request keeps its base and merge commit.
   const mergedPulls = new Map<string, MergedPull>()
+  // Holds asked for here and not yet seen in GitHub, by repository.
+  const holdChanges = new Map<string, { action: HoldChange['action']; at: number }>()
+  let configured: TrainRepoConfig[] = []
   let last: { at: number; snapshot: TrainsSnapshot } | null = null
   let running: Promise<TrainsSnapshot> | null = null
 
@@ -129,34 +138,37 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     return parseTrainConfig(Buffer.from(file.content, 'base64').toString('utf8'))
   }
 
+  async function verifyRun(repo: TrainRepoConfig, workflow: string, sha: string): Promise<WorkflowRun | null> {
+    const runs = await get<{ workflow_runs: WorkflowRun[] }>(
+      `/repos/${repo.repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${sha}&per_page=5`,
+    )
+    return runs?.workflow_runs[0] ?? null
+  }
+
   async function verifyOf(repo: TrainRepoConfig, sha: string): Promise<VerifyResult> {
-    if (!repo.verify) return { state: 'passed', reason: null, job: null, runId: null, url: null, since: null }
+    if (!repo.verify) return { state: 'passed', reason: null, job: null, url: null, since: null }
     const passed = passedVerify.get(sha)
     if (passed) return passed
-    const runs = await get<{ workflow_runs: WorkflowRun[] }>(
-      `/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.verify.workflow)}/runs?head_sha=${sha}&per_page=5`,
-    )
-    const run = runs?.workflow_runs[0]
-    if (!run) return { state: 'running', reason: `${repo.verify.workflow} has not started`, job: repo.verify.workflow, runId: null, url: null, since: null }
+    const run = await verifyRun(repo, repo.verify.workflow, sha)
+    if (!run) return { state: 'running', reason: `${repo.verify.workflow} has not started`, job: repo.verify.workflow, url: null, since: null }
     const since = run.run_started_at ?? run.created_at
     let result: VerifyResult
     if (repo.verify.jobs.length === 0) {
       if (run.status !== 'completed')
-        result = { state: 'running', reason: `${repo.verify.workflow} is running`, job: repo.verify.workflow, runId: run.id, url: run.html_url, since }
-      else if (run.conclusion === 'success') result = { state: 'passed', reason: null, job: null, runId: run.id, url: run.html_url, since }
+        result = { state: 'running', reason: `${repo.verify.workflow} is running`, job: repo.verify.workflow, url: run.html_url, since }
+      else if (run.conclusion === 'success') result = { state: 'passed', reason: null, job: null, url: run.html_url, since }
       else
         result = {
           state: 'failed',
           reason: `${repo.verify.workflow} ${run.conclusion ?? 'failed'}`,
           job: repo.verify.workflow,
-          runId: run.id,
           url: run.html_url,
           since,
         }
     } else {
       const jobs = await get<{ jobs: JobInfo[] }>(`/repos/${repo.repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`)
       const verdict = verifyJobs(jobs?.jobs ?? [], repo.verify.jobs)
-      result = { ...verdict, runId: run.id, url: verdict.url ?? run.html_url, since }
+      result = { ...verdict, url: verdict.url ?? run.html_url, since }
     }
     if (result.state === 'passed') passedVerify.set(sha, result)
     return result
@@ -166,9 +178,22 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     return (await get<PendingDeployment[]>(`/repos/${repo.repo}/actions/runs/${runId}/pending_deployments`)) ?? []
   }
 
-  async function approvalOf(repo: TrainRepoConfig, runId: number): Promise<TrainApproval> {
-    const pending = await pendingOf(repo, runId)
-    return { environments: pending.map((item) => item.environment.name), canApprove: pending.some((item) => item.current_user_can_approve) }
+  function compareOf(repo: TrainRepoConfig): Promise<Compare | null> {
+    const branch = (name: string) => name.split('/').map(encodeURIComponent).join('/')
+    return get<Compare>(`/repos/${repo.repo}/compare/${branch(repo.prodBranch)}...${branch(repo.defaultBranch)}`)
+  }
+
+  /**
+   * The staging run that can be run again: the newest commit's, once all of it has finished and it failed. GitHub
+   * lists the oldest commits first and stops at 250, so past that the newest one is not known.
+   */
+  async function rerunOf(repo: TrainRepoConfig, compare: Compare | null): Promise<number | null> {
+    const newest = compare?.commits.at(-1)
+    if (!repo.verify || !compare || !newest || compare.commits.length < compare.total_commits) return null
+    const result = await verifyOf(repo, newest.sha)
+    if (result.state !== 'failed') return null
+    const run = await verifyRun(repo, repo.verify.workflow, newest.sha)
+    return run?.status === 'completed' ? run.id : null
   }
 
   /** Asks GitHub to do something. A refusal comes back as GitHub's own message. */
@@ -214,13 +239,44 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     }
   }
 
+  function isSettled(repo: TrainRepoConfig, hold: TrainHold | null): boolean {
+    const change = holdChanges.get(repo.repo)
+    return change != null && (change.action === 'set') === (hold != null)
+  }
+
+  /** The change asked for, until GitHub shows it or it is too old to speak of. */
+  function holdChangeOf(repo: TrainRepoConfig, hold: TrainHold | null): HoldChange | null {
+    const change = holdChanges.get(repo.repo)
+    if (!change) return null
+    const waited = now() - change.at
+    if (isSettled(repo, hold) || waited >= HOLD_FORGET_MS) {
+      holdChanges.delete(repo.repo)
+      return null
+    }
+    return { action: change.action, at: new Date(change.at).toISOString(), late: waited >= HOLD_LATE_MS }
+  }
+
+  /** Reads only the holds that are changing, so a page can ask every few seconds. Everything is read again once one has changed. */
+  async function checkHolds(snapshot: TrainsSnapshot): Promise<TrainsSnapshot> {
+    const changing = configured.filter((repo) => holdChanges.has(repo.repo))
+    const holds = new Map(await Promise.all(changing.map(async (repo) => [repo.repo, { repo, hold: await readHold(repo) }] as const)))
+    if ([...holds.values()].some(({ repo, hold }) => isSettled(repo, hold))) return afterAction()
+    return {
+      ...snapshot,
+      lines: snapshot.lines.map((line) => {
+        const read = holds.get(line.repo)
+        return read ? { ...line, holdChange: holdChangeOf(read.repo, read.hold) } : line
+      }),
+    }
+  }
+
   async function readLine(repo: TrainRepoConfig, timezone: string): Promise<{ line: TrainLine; view: BranchView | null }> {
     const branch = (name: string) => name.split('/').map(encodeURIComponent).join('/')
     const [prod, runs, hold, compare] = await Promise.all([
       get<{ object: { sha: string } }>(`/repos/${repo.repo}/git/ref/heads/${branch(repo.prodBranch)}`),
       get<{ workflow_runs: WorkflowRun[] }>(`/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.releaseWorkflow)}/runs?per_page=10`),
       readHold(repo),
-      get<{ commits: CommitInfo[]; total_commits: number }>(`/repos/${repo.repo}/compare/${branch(repo.prodBranch)}...${branch(repo.defaultBranch)}`),
+      compareOf(repo),
     ])
     const prodSha = prod?.object.sha ?? null
     const trains: TrainRun[] = (runs?.workflow_runs ?? []).map((run) => ({
@@ -236,7 +292,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     const open = trains.find((run) => run.stage === 'waiting' || run.stage === 'deploying')
     const unshipped = (compare?.commits ?? []).map((commit) => commit.sha)
     const trainAt = open ? unshipped.indexOf(open.sha) : -1
-    const approval = open?.stage === 'waiting' ? await approvalOf(repo, open.id) : null
+    const pending = open?.stage === 'waiting' ? await pendingOf(repo, open.id) : []
     const jobs = open?.stage === 'deploying' ? await get<{ jobs: JobInfo[] }>(`/repos/${repo.repo}/actions/runs/${open.id}/jobs?per_page=100`) : null
 
     const verify = new Map<string, VerifyResult>()
@@ -260,7 +316,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
             ...open,
             pulls: trainAt === -1 ? [] : trainPulls((compare?.commits ?? []).slice(0, trainAt + 1)),
             steps: jobs ? deploySteps(jobs.jobs, repo.progress) : [],
-            approval,
+            canApprove: pending.some((item) => item.current_user_can_approve),
           }
         : null,
       recent: trains.filter((run) => run !== open && run.stage !== 'waiting' && run.stage !== 'deploying').slice(0, 5),
@@ -270,7 +326,9 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
         return at == null ? null : new Date(at).toISOString()
       })(),
       unshipped: compare ? compare.total_commits : null,
-      holdable: repo.holdWorkflow != null,
+      holdUrl: repo.holdWorkflow ? `https://github.com/${repo.repo}/actions/workflows/${encodeURIComponent(repo.holdWorkflow)}` : null,
+      holdChange: holdChangeOf(repo, hold),
+      rerunId: await rerunOf(repo, compare),
       day: (() => {
         const slots = todaySlots(repo, timezone, now())
         if (slots.length === 0) return null
@@ -351,8 +409,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
       merged.map(async (pr): Promise<ShipRow> => {
         const row = { key: pr.key, repo: pr.repo, number: pr.number, title: pr.title, url: pr.url, mergedAt: pr.at }
         const { config, view } = repos.get(pr.repo)!
-        if (!view)
-          return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.', detailUrl: null, job: null, runId: null, since: null }
+        if (!view) return { ...row, status: 'unknown', train: null, detail: 'Its repository could not be read.', detailUrl: null, job: null, since: null }
         return { ...row, ...(await placeOf(config, view, pr.number)) }
       }),
     )
@@ -368,6 +425,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     } catch (error) {
       return { source: formatTrainSource(source), lines: [], shipping: [], readAt, error: error instanceof Error ? error.message : String(error) }
     }
+    configured = config.repos
     const read = await Promise.all(
       config.repos.map(async (repo) => {
         try {
@@ -383,7 +441,9 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
             nextCut: null,
             unshipped: null,
             day: null,
-            holdable: false,
+            holdUrl: null,
+            holdChange: null,
+            rerunId: null,
             error: error instanceof Error ? error.message : String(error),
           }
           return { repo, line, view: null }
@@ -396,7 +456,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
 
   function read(): Promise<TrainsSnapshot> {
     const fresh = last?.snapshot.lines.some((line) => line.current?.stage === 'deploying') ? DEPLOYING_FRESH_MS : FRESH_MS
-    if (last && now() - last.at < fresh) return Promise.resolve(last.snapshot)
+    if (last && now() - last.at < fresh) return holdChanges.size > 0 ? checkHolds(last.snapshot) : Promise.resolve(last.snapshot)
     running ??= build()
       .then((snapshot) => {
         last = { at: now(), snapshot }
@@ -431,10 +491,14 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
         ref: repo.defaultBranch,
         inputs: action === 'set' ? { action, reason: reason.trim() } : { action },
       })
+      holdChanges.set(repo.repo, { action, at: now() })
       return afterAction()
     },
     async rerun(name, runId) {
       const repo = await repoOf(name)
+      if ((await rerunOf(repo, await compareOf(repo))) !== runId) {
+        throw new Error(`Only the newest commit on ${repo.defaultBranch} can be run again, once its checks have failed.`)
+      }
       await send(`/repos/${repo.repo}/actions/runs/${runId}/rerun-failed-jobs`, {})
       return afterAction()
     },

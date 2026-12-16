@@ -71,7 +71,8 @@ type ReleasesPageProps = {
 
 export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: ReleasesPageProps) {
   const [open, setOpen] = useState<string | null>(null)
-  const [asking, setAsking] = useState<Ask | null>(null)
+  // The line is kept as it was when the dialog opened, so a newer train never takes the place of the one being asked about.
+  const [asking, setAsking] = useState<{ ask: DialogAsk; line: TrainLine } | null>(null)
   const [rerunning, setRerunning] = useState<number | null>(null)
   const deploying = trains?.lines.some((line) => line.current?.stage === 'deploying') ?? false
   const tick = useTicker(deploying)
@@ -104,7 +105,8 @@ export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: Rel
   const needs = needsYou(trains, now)
   const ask = (next: Ask) => {
     if (next.kind !== 'rerun') {
-      setAsking(next)
+      const line = trains.lines.find((item) => item.repo === next.repo)
+      if (line) setAsking({ ask: next, line })
       return
     }
     setRerunning(next.runId)
@@ -117,7 +119,6 @@ export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: Rel
       .catch((error: unknown) => toastError(error instanceof Error ? error.message : String(error), { heading: 'Could not run them again' }))
       .finally(() => setRerunning(null))
   }
-  const askedLine = asking ? trains.lines.find((line) => line.repo === asking.repo) : null
   return (
     <div className="queue-page releases-page">
       {trains.error ? <p className="queue-error">{trains.error}</p> : null}
@@ -131,10 +132,11 @@ export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: Rel
       ) : null}
       {opened ? <TrainDetails line={opened} now={now} onAsk={ask} /> : null}
       <Shipping rows={trains.shipping} lines={trains.lines} now={now} />
-      {asking && askedLine ? (
+      {asking ? (
         <ActionDialog
-          ask={asking}
-          line={askedLine}
+          ask={asking.ask}
+          line={asking.line}
+          passed={passedBy(asking.ask, asking.line, trains)}
           onClose={() => setAsking(null)}
           onDone={(snapshot, message) => {
             onTrains(snapshot)
@@ -148,22 +150,41 @@ export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: Rel
 }
 
 /** Something you can ask of the trains from the page. */
-export type Ask = { kind: 'approve' | 'reject' | 'hold' | 'lift'; repo: string } | { kind: 'rerun'; repo: string; runId: number }
+export type Ask = DialogAsk | { kind: 'rerun'; repo: string; runId: number }
+
+type DialogAsk = { kind: 'approve' | 'reject' | 'hold' | 'lift'; repo: string }
+
+/**
+ * Why what a dialog asks about `line` no longer makes sense with the trains as they are now, or null while it does.
+ * A repository that could not be read says nothing either way, so GitHub is left to answer.
+ */
+export function passedBy(ask: DialogAsk, line: TrainLine, trains: TrainsSnapshot): string | null {
+  const latest = trains.lines.find((item) => item.repo === line.repo)
+  if (!latest || latest.error) return null
+  switch (ask.kind) {
+    case 'approve':
+    case 'reject':
+      return latest.current?.id === line.current?.id && latest.current?.stage === 'waiting'
+        ? null
+        : `${line.current?.tag ?? 'This train'} is no longer waiting for approval.`
+    case 'hold':
+      return latest.hold ? `${line.name} trains are already held.` : null
+    case 'lift':
+      return latest.hold ? null : 'The hold has already been lifted.'
+  }
+}
 
 type Dialog = { title: string; body: ReactNode; confirm: string; danger: boolean; reason: { label: string; required: boolean } | null }
 
-function dialogFor(ask: Ask, line: TrainLine): Dialog {
+function dialogFor(ask: DialogAsk, line: TrainLine): Dialog {
   const current = line.current
-  const where = current?.approval?.environments.join(' and ') || 'production'
   switch (ask.kind) {
     case 'approve':
       return {
         title: `Approve ${current?.tag ?? 'this train'}?`,
         body: (
           <>
-            <p>
-              This deploys {line.name} to {where}. Once it starts it can only be stopped in GitHub.
-            </p>
+            <p>This deploys {line.name} to production. Once it starts it can only be stopped in GitHub.</p>
             {current && current.pulls.length > 0 ? (
               <ul className="release-dialog-pulls">
                 {current.pulls.map((pull) => (
@@ -191,7 +212,7 @@ function dialogFor(ask: Ask, line: TrainLine): Dialog {
     case 'hold':
       return {
         title: `Hold ${line.name} trains?`,
-        body: <p>No train is cut until someone lifts the hold. It shows here once the hold workflow has run, in a minute or so.</p>,
+        body: <p>No new trains until someone lifts the hold.</p>,
         confirm: 'Hold trains',
         danger: true,
         reason: { label: 'Why trains should stop', required: true },
@@ -209,35 +230,37 @@ function dialogFor(ask: Ask, line: TrainLine): Dialog {
         danger: false,
         reason: null,
       }
-    default:
-      return { title: '', body: null, confirm: '', danger: false, reason: null }
   }
 }
 
-function perform(ask: Ask, line: TrainLine, reason: string): Promise<[TrainsSnapshot, string]> {
-  const tag = line.current?.tag ?? 'the train'
+/** Asks GitHub, and says what was done. */
+async function perform(ask: DialogAsk, line: TrainLine, reason: string): Promise<[TrainsSnapshot, string]> {
   switch (ask.kind) {
     case 'approve':
-      return api.approveTrain(line.repo, line.current!.id, 'approved', reason).then((snapshot) => [snapshot, `Approved ${tag}`])
-    case 'reject':
-      return api.approveTrain(line.repo, line.current!.id, 'rejected', reason).then((snapshot) => [snapshot, `Rejected ${tag}`])
+    case 'reject': {
+      if (!line.current) throw new Error('There is no train to review.')
+      const { id, tag } = line.current
+      const approved = ask.kind === 'approve'
+      return [await api.approveTrain(line.repo, id, approved ? 'approved' : 'rejected', reason), `${approved ? 'Approved' : 'Rejected'} ${tag}`]
+    }
     case 'hold':
-      return api.holdTrains(line.repo, 'set', reason).then((snapshot) => [snapshot, `Holding ${line.name} trains. It shows once the hold workflow runs.`])
+      return [await api.holdTrains(line.repo, 'set', reason), `Asked GitHub to hold ${line.name} trains`]
     case 'lift':
-      return api.holdTrains(line.repo, 'release', '').then((snapshot) => [snapshot, `Lifting the hold on ${line.name}. It shows once the hold workflow runs.`])
-    default:
-      return Promise.reject(new Error('Nothing to do.'))
+      return [await api.holdTrains(line.repo, 'release', ''), `Asked GitHub to lift the hold on ${line.name}`]
   }
 }
 
 function ActionDialog({
   ask,
   line,
+  passed,
   onClose,
   onDone,
 }: {
-  ask: Ask
+  ask: DialogAsk
   line: TrainLine
+  /** Why this can no longer be asked, or null while it can. */
+  passed: string | null
   onClose: () => void
   onDone: (trains: TrainsSnapshot, message: string) => void
 }) {
@@ -263,7 +286,8 @@ function ActionDialog({
         setBusy(false)
       })
   }
-  const blocked = busy || (dialog.reason?.required === true && reason.trim() === '')
+  const problem = error ?? (busy ? null : passed)
+  const blocked = busy || passed != null || (dialog.reason?.required === true && reason.trim() === '')
   return (
     <div className="modal-back" onMouseDown={busy ? undefined : onClose}>
       <form
@@ -285,7 +309,11 @@ function ActionDialog({
             <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} required={dialog.reason.required} />
           </label>
         ) : null}
-        {error ? <p className="repo-error">{error}</p> : null}
+        {problem ? (
+          <p className="repo-error" role="alert">
+            {problem}
+          </p>
+        ) : null}
         <div className="modal-actions">
           <button type="button" className="ghost" onClick={onClose} disabled={busy}>
             Cancel
@@ -317,7 +345,7 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
           detail: `${line.name} · ${numbers(mine)} ${mine.length === 1 ? 'is' : 'are'} yours`,
           href: current.url,
           action: 'Review in GitHub',
-          ask: current.approval?.canApprove ? { kind: 'approve', repo: line.repo } : null,
+          ask: current.canApprove ? { kind: 'approve', repo: line.repo } : null,
         })
       }
     }
@@ -331,9 +359,21 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
           detail: `${numbers(mine)} of yours ${mine.length === 1 ? 'waits' : 'wait'}${line.hold.reason ? ` · ${line.hold.reason}` : ''}`,
           href: null,
           action: null,
-          ask: line.holdable ? { kind: 'lift', repo: line.repo } : null,
+          ask: line.holdUrl && !isChanging(line) ? { kind: 'lift', repo: line.repo } : null,
         })
       }
+    }
+    if (line.holdChange?.late) {
+      const { action, at } = line.holdChange
+      needs.push({
+        id: `hold-late:${line.repo}`,
+        tone: 'bad',
+        text: action === 'set' ? `${line.name} trains are not held yet` : `The hold on ${line.name} is not lifted yet`,
+        detail: `Asked ${formatDuration(now - Date.parse(at))} ago. The hold workflow may have failed.`,
+        href: line.holdUrl,
+        action: 'Open the workflow',
+        ask: null,
+      })
     }
   }
   const failing = new Map<string, ShipRow[]>()
@@ -343,7 +383,8 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
   }
   for (const [id, rows] of failing) {
     const newest = [...rows].sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt))
-    const name = trains.lines.find((line) => line.repo === newest[0]!.repo)?.name ?? newest[0]!.repo.split('/')[1]
+    const line = trains.lines.find((item) => item.repo === newest[0]!.repo)
+    const name = line?.name ?? newest[0]!.repo.split('/')[1]
     const href = newest.find((row) => row.detailUrl)?.detailUrl ?? null
     needs.push({
       id: `failed:${id}`,
@@ -352,7 +393,8 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
       detail: rows.length === 1 ? `Holding back ${numbers(newest)}` : `Holding back ${rows.length} of yours: ${numbers(newest)}`,
       href,
       action: href ? (rows.length === 1 ? 'Open the job' : 'Open the latest job') : null,
-      ask: newest[0]!.runId != null ? { kind: 'rerun', repo: newest[0]!.repo, runId: newest[0]!.runId } : null,
+      // The newest commit's run, not this pull request's: once it passes, the commits before it count as verified too.
+      ask: line?.rerunId != null ? { kind: 'rerun', repo: line.repo, runId: line.rerunId } : null,
     })
   }
   return needs
@@ -435,9 +477,15 @@ function DayStrip({ day, next, now }: { day: TrainDay; next: string | null; now:
 
 type CardState = { dot: '' | 'done' | 'live' | 'failed'; title: string; note: string | null }
 
+/** Whether a hold was just asked for or lifted here and GitHub is still at it. */
+function isChanging(line: TrainLine): boolean {
+  return line.holdChange != null && !line.holdChange.late
+}
+
 /** The one thing to know about a repository's trains right now. */
 export function cardState(line: TrainLine): CardState {
   if (line.error) return { dot: 'failed', title: 'Could not read', note: line.error }
+  if (isChanging(line)) return { dot: 'live', title: line.holdChange?.action === 'set' ? 'Holding' : 'Lifting hold', note: 'Waiting for GitHub' }
   if (line.hold) return { dot: 'failed', title: 'Held', note: `by ${line.hold.by}${line.hold.reason ? `: ${line.hold.reason}` : ''}` }
   const current = line.current
   if (current?.stage === 'waiting') return { dot: 'live', title: 'Waiting for approval', note: `${current.tag} · ${changes(current.pulls.length)}` }
@@ -544,8 +592,8 @@ function TrainDetails({ line, now, onAsk }: { line: TrainLine; now: number; onAs
 
 function TrainActions({ line, onAsk }: { line: TrainLine; onAsk: (ask: Ask) => void }) {
   const kinds: Exclude<Ask['kind'], 'rerun'>[] = []
-  if (line.current?.stage === 'waiting' && line.current.approval?.canApprove) kinds.push('approve', 'reject')
-  if (line.holdable) kinds.push(line.hold ? 'lift' : 'hold')
+  if (line.current?.stage === 'waiting' && line.current.canApprove) kinds.push('approve', 'reject')
+  if (line.holdUrl && !isChanging(line)) kinds.push(line.hold ? 'lift' : 'hold')
   if (kinds.length === 0) return null
   return (
     <div className="release-actions">

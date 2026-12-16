@@ -3,9 +3,9 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ShipRow, TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
-import { cardState, cutLabel, dayStops, needsYou, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
+import { cardState, cutLabel, dayStops, needsYou, passedBy, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
 import { api } from '../src/web/api.ts'
-import { wentLive } from '../src/web/use-trains.ts'
+import { readEvery, wentLive } from '../src/web/use-trains.ts'
 
 vi.mock('../src/web/api.ts', () => ({ api: { approveTrain: vi.fn(), holdTrains: vi.fn(), rerunChecks: vi.fn() } }))
 vi.mock('../src/web/toasts.tsx', () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }))
@@ -35,7 +35,7 @@ const line: TrainLine = {
       { number: null, title: 'Bump a version', sha: 'c'.repeat(40), author: 'bot' },
     ],
     steps: [],
-    approval: { environments: ['production'], canApprove: true },
+    canApprove: true,
   },
   recent: [
     {
@@ -52,7 +52,9 @@ const line: TrainLine = {
   nextCut: '2026-12-15T14:00:00Z',
   unshipped: 3,
   day: null,
-  holdable: true,
+  holdUrl: 'https://github.com/acme/api/actions/workflows/release-hold.yml',
+  holdChange: null,
+  rerunId: 11,
   error: null,
 }
 
@@ -72,7 +74,6 @@ const trains: TrainsSnapshot = {
       detail: null,
       detailUrl: null,
       job: null,
-      runId: null,
       since: null,
     },
     {
@@ -87,7 +88,6 @@ const trains: TrainsSnapshot = {
       detail: 'test / unit failure',
       detailUrl: 'https://github.com/acme/api/actions/runs/9/job/1',
       job: 'test / unit',
-      runId: 9,
       since: null,
     },
   ],
@@ -219,21 +219,41 @@ describe('the Releases page', () => {
     expect(api.holdTrains).toHaveBeenCalledWith('acme/api', 'set', 'Database upgrade')
   })
 
-  it('runs a failing staging job again from its line, with no dialog', async () => {
+  it('keeps asking about the train a dialog opened with, and says when that one no longer waits', () => {
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-need button')!.click())
+    const newer = { ...line.current!, id: 8, tag: 'v1.4.0', pulls: [] }
+    act(() => root!.render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current: newer }] }} now={now} onSettings={() => {}} onTrains={() => {}} />))
+    const dialog = host.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Approve v1.3.0?')
+    expect(dialog.textContent).toContain('#12 Speed up search')
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe('v1.3.0 is no longer waiting for approval.')
+    expect(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
+  })
+
+  it('runs the newest commit’s failed checks again from a failing job’s line, with no dialog', async () => {
     vi.mocked(api.rerunChecks).mockResolvedValue(trains)
     render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
     const rerun = [...host.querySelectorAll<HTMLButtonElement>('.release-need button')].find((button) => button.textContent === 'Run again')!
     await act(async () => rerun.click())
-    expect(api.rerunChecks).toHaveBeenCalledWith('acme/api', 9)
+    expect(api.rerunChecks).toHaveBeenCalledWith('acme/api', 11)
     expect(host.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('offers no approval when GitHub says you may not approve', () => {
-    const current = { ...line.current!, approval: { environments: ['production'], canApprove: false } }
-    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current, holdable: false }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    const current = { ...line.current!, canApprove: false }
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current, holdUrl: null }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
     act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
     expect(host.querySelector('.release-actions')).toBeNull()
     expect([...host.querySelectorAll('.release-need button')].map((button) => button.textContent)).toEqual(['Run again'])
+  })
+
+  it('offers no second hold or lift while GitHub is at the first', () => {
+    const holdChange = { action: 'release' as const, at: '2026-12-15T11:59:50Z', late: false }
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current: null, holdChange }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    expect(host.querySelector('.release-card-state')?.textContent).toBe('Lifting hold')
+    expect(host.querySelector('.release-actions')).toBeNull()
   })
 
   it('marks the top bar button when one of your pull requests waits for approval', () => {
@@ -256,10 +276,15 @@ describe('cutLabel', () => {
   })
 })
 
+const change = (action: 'set' | 'release', late: boolean) => ({ action, at: '2026-12-15T11:58:00Z', late })
+
 describe('cardState', () => {
   const quiet: TrainLine = { ...line, hold: null, current: null }
   const cases: { name: string; line: TrainLine; want: string; dot: string }[] = [
     { name: 'an error comes first', line: { ...line, error: 'boom' }, want: 'Could not read', dot: 'failed' },
+    { name: 'then a hold being set', line: { ...quiet, holdChange: change('set', false) }, want: 'Holding', dot: 'live' },
+    { name: 'or lifted', line: { ...line, holdChange: change('release', false) }, want: 'Lifting hold', dot: 'live' },
+    { name: 'but not once that is late', line: { ...line, holdChange: change('release', true) }, want: 'Held', dot: 'failed' },
     { name: 'then a hold', line, want: 'Held', dot: 'failed' },
     { name: 'then a train waiting', line: { ...line, hold: null }, want: 'Waiting for approval', dot: 'live' },
     { name: 'then one deploying', line: { ...line, hold: null, current: { ...line.current!, stage: 'deploying' } }, want: 'Deploying', dot: 'live' },
@@ -296,6 +321,18 @@ describe('needsYou', () => {
     const needs = needsYou({ ...trains, lines: [{ ...line, current: null }], shipping: [ready] }, now)
     expect(needs.map((need) => need.text)).toEqual(['api trains are held'])
     expect(needs[0]?.detail).toBe('#12 of yours waits · staging is down')
+  })
+
+  it('says when a hold asked for has not been set in time, with the workflow to look at', () => {
+    const needs = needsYou({ ...trains, lines: [{ ...line, hold: null, current: null, holdChange: change('set', true) }], shipping: [] }, now)
+    expect(needs.map((need) => [need.text, need.detail, need.href])).toEqual([
+      ['api trains are not held yet', 'Asked 2m ago. The hold workflow may have failed.', line.holdUrl],
+    ])
+  })
+
+  it('offers no rerun when the newest commit has not failed', () => {
+    const needs = needsYou({ ...trains, lines: [{ ...line, hold: null, current: null, rerunId: null }], shipping: [trains.shipping[1]!] }, now)
+    expect(needs.map((need) => need.ask)).toEqual([null])
   })
 
   it('has nothing to say when nothing waits on you', () => {
@@ -367,6 +404,46 @@ describe('dayStops', () => {
   it('marks no stop next while trains are held', () => {
     expect(dayStops(day, null, Date.parse(at('15:00'))).some((stop) => stop.next)).toBe(false)
   })
+})
+
+describe('passedBy', () => {
+  const hold = { kind: 'hold' as const, repo: line.repo }
+  const approve = { kind: 'approve' as const, repo: line.repo }
+  const lift = { kind: 'lift' as const, repo: line.repo }
+  const cases: { name: string; ask: Parameters<typeof passedBy>[0]; latest: TrainLine[]; want: string | null }[] = [
+    { name: 'the train still waits', ask: approve, latest: [line], want: null },
+    {
+      name: 'the train went ahead',
+      ask: approve,
+      latest: [{ ...line, current: { ...line.current!, stage: 'deploying' } }],
+      want: 'v1.3.0 is no longer waiting for approval.',
+    },
+    { name: 'the train is gone', ask: approve, latest: [{ ...line, current: null }], want: 'v1.3.0 is no longer waiting for approval.' },
+    { name: 'the repository could not be read', ask: approve, latest: [{ ...line, current: null, error: 'boom' }], want: null },
+    { name: 'someone else held trains first', ask: hold, latest: [line], want: 'api trains are already held.' },
+    { name: 'someone else lifted the hold first', ask: lift, latest: [{ ...line, hold: null }], want: 'The hold has already been lifted.' },
+  ]
+  for (const tt of cases) {
+    it(tt.name, () => {
+      expect(passedBy(tt.ask, line, { ...trains, lines: tt.latest })).toBe(tt.want)
+    })
+  }
+})
+
+describe('readEvery', () => {
+  const quiet: TrainLine = { ...line, current: null }
+  const cases: { name: string; line: TrainLine; shown: boolean; want: number }[] = [
+    { name: 'a hold is changing', line: { ...quiet, holdChange: change('set', false) }, shown: true, want: 3_000 },
+    { name: 'a hold is late', line: { ...quiet, holdChange: change('set', true) }, shown: true, want: 30_000 },
+    { name: 'a train deploys', line: { ...line, current: { ...line.current!, stage: 'deploying' } }, shown: false, want: 10_000 },
+    { name: 'the page is open', line: quiet, shown: true, want: 30_000 },
+    { name: 'the page is closed', line: quiet, shown: false, want: 120_000 },
+  ]
+  for (const tt of cases) {
+    it(`is ${tt.want / 1000}s when ${tt.name}`, () => {
+      expect(readEvery({ ...trains, lines: [tt.line] }, tt.shown)).toBe(tt.want)
+    })
+  }
 })
 
 describe('wentLive', () => {
