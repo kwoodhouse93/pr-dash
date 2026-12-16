@@ -4,11 +4,11 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 16 December 2026
 
-### Choose what you are notified about
+### Choose what you are notified about, and where
 
-Settings has a new Notifications group with a switch for each notice, such as a merge, a merge held in the queue or a personal best. A pull request going live in production has two, one for the desktop notification and one for the toast. Everything starts on, and when something you did fails the dashboard still always says so.
+Every toast can now come as a desktop notification too, so a merge, a merge held in the queue or an agent that failed to start reaches you while you are in another app. They work with the dashboard's tab hidden or its window minimised, and are not sent while the dashboard is in front. Settings has a new Notifications group with a row for each event and a switch for each place. Everything starts on. In a browser, press Allow there first.
 
-![The Notifications group in Settings, with a switch for each notice](media/2026-12-16/notification-settings.png)
+![The Notifications table in Settings: a row for each event, with a switch for the dashboard and one for the desktop](media/2026-12-16/notification-settings.png)
 
 ## 15 December 2026
 

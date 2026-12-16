@@ -999,6 +999,14 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 .panel-row.setting { padding: 12px 16px; }
 .panel-row.setting > :first-child { flex: 1; min-width: 0; }
 .panel .text-btn { padding: 3px 8px; font-size: 14px; }
+.notify-table { width: 100%; border-collapse: collapse; }
+.notify-table th { font-weight: 400; text-align: left; text-transform: none; letter-spacing: normal; }
+.notify-table th, .notify-table td { padding: 10px 8px; border: 0; border-top: 1px solid var(--line); }
+.notify-table tr > :first-child { padding-left: 16px; }
+.notify-table tr > :last-child { padding-right: 16px; }
+.notify-table tr > :not(:first-child) { width: 1px; text-align: center; white-space: nowrap; }
+.notify-table .segmented { display: inline-flex; vertical-align: middle; }
+.notify-table thead th { padding-block: 7px; color: var(--muted); font-size: 14px; }
 .repo-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo-meta { color: var(--faint); font-size: 13px; white-space: nowrap; }
 .agent-settings .panel-head { align-items: center; flex-wrap: nowrap; padding-right: 12px; }

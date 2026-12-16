@@ -2,7 +2,7 @@ import { Toaster, toast } from 'sonner'
 import type { PersonalBest } from '../shared/activity.ts'
 import type { MergeEntry } from '../shared/queue.ts'
 import { confetti, confettiShower } from './confetti.ts'
-import { desktopPermission, notifies } from './notifications.ts'
+import { notifies, sendDesktop } from './notifications.ts'
 import { flySleigh } from './sleigh.ts'
 import { chime, type Chime } from './sounds.ts'
 
@@ -19,6 +19,15 @@ function arrive(id: string | number | undefined, kind: Chime) {
     standing.add(id)
   }
   chime(kind)
+}
+
+/** What each standing notice last said, so a redraw sends only what is new to the desktop. */
+const told = new Map<string, Set<string>>()
+
+function unheard(id: string, keys: string[]): string[] {
+  const before = told.get(id)
+  told.set(id, new Set(keys))
+  return keys.filter((key) => !before?.has(key))
 }
 
 function leave(id: string | number) {
@@ -104,19 +113,25 @@ const PAUSED = /^GitHub GraphQL refreshes are paused until /
 
 /**
  * `heading` names what failed and `message` is the detail under it; with no heading the message is the whole notice.
+ * `automatic` is something nobody asked for, such as a refresh on opening a list, which can be switched off.
  * A refresh paused for GitHub's budget is not a failure, so it says when it resumes instead.
  */
 export function toastError(
   message: string,
-  options: { heading?: string; onRetry?: () => void; retryLabel?: string; alsoOffer?: { label: string; onClick: () => void } } = {},
+  options: { heading?: string; automatic?: boolean; onRetry?: () => void; retryLabel?: string; alsoOffer?: { label: string; onClick: () => void } } = {},
 ) {
   clearActionError()
-  if (PAUSED.test(message)) {
-    actionErrorId = notice('info', 'Refreshes paused', { lines: [message.replace(PAUSED, 'Resumes ')], duration: READABLE })
+  const paused = PAUSED.test(message)
+  const detail = paused ? message.replace(PAUSED, 'Resumes ') : options.heading && options.heading !== message ? message : ''
+  const heading = paused ? 'Refreshes paused' : (options.heading ?? message)
+  void sendDesktop(options.automatic ? 'problems' : 'failures', heading, detail, heading)
+  if (options.automatic && !notifies('problems')) return
+  if (paused) {
+    actionErrorId = notice('info', heading, { lines: [detail], duration: READABLE })
     return
   }
-  actionErrorId = notice('error', options.heading ?? message, {
-    lines: options.heading ? [message] : [],
+  actionErrorId = notice('error', heading, {
+    lines: [detail],
     actions: options.onRetry
       ? [{ label: options.retryLabel ?? 'Retry', onClick: options.onRetry, primary: true }, ...(options.alsoOffer ? [options.alsoOffer] : [])]
       : [],
@@ -126,6 +141,8 @@ export function toastError(
 
 /** Problems a refresh finished with, one per line. It stays until a refresh comes back clean. */
 export function toastSyncWarning(warning: string | null, actions: { onRetry: () => void; onSettings: () => void }) {
+  if (unheard('snapshot-warning', warning ? ['warning'] : []).length > 0)
+    void sendDesktop('problems', 'Refresh finished with problems', warning ?? '', 'warning')
   if (!warning || !notifies('problems')) {
     leave('snapshot-warning')
     return
@@ -147,28 +164,34 @@ export function toastRerun(result: { reran: number; errors: string[] }, onRetryF
     toastSuccess(`${count}.`)
     return
   }
-  notice('warning', `${count}, ${result.errors.length} could not be rerun`, {
+  const heading = `${count}, ${result.errors.length} could not be rerun`
+  void sendDesktop('failures', heading, result.errors.join('\n'), heading)
+  notice('warning', heading, {
     lines: result.errors,
     actions: [{ label: 'Retry failed', onClick: onRetryFailed, primary: true }],
     duration: READABLE * 2,
   })
 }
 
+const LINEAR_HINT = 'Status, assignee and project need LINEAR_API_KEY. Issue titles still come from GitHub.'
+
 /** Shown while pull requests carry Linear links but no key is set. `onHide` is the user asking not to see it again. */
 export function toastLinearHint(show: boolean, onHide: () => void) {
+  if (unheard('linear-setup', show ? ['hint'] : []).length > 0) void sendDesktop('linear', 'Linear key not set', LINEAR_HINT, 'linear')
   if (!show || !notifies('linear')) {
     toast.dismiss('linear-setup')
     return
   }
   notice('info', 'Linear key not set', {
     id: 'linear-setup',
-    lines: ['Status, assignee and project need LINEAR_API_KEY. Issue titles still come from GitHub.'],
+    lines: [LINEAR_HINT],
     actions: [{ label: 'Don’t show again', onClick: onHide }],
     duration: Infinity,
   })
 }
 
 export function toastSuccess(message: string) {
+  void sendDesktop('confirmations', message, '', message)
   if (!notifies('confirmations')) return
   chime('success')
   toast.success(message, { duration: BRIEF })
@@ -187,12 +210,16 @@ export function toastUnsent(unsent: { number: number; count: number }[]) {
 
 /** Merges that just landed: the pull request, or how many, then the day's count so far. */
 export function toastLanded(landed: { number: number; title: string }[], today: number) {
-  if (landed.length === 0 || !notifies('merged')) return
+  if (landed.length === 0) return
   const only = landed.length === 1 ? landed[0]! : null
+  const heading = only ? `Landed #${only.number}` : `Landed ${landed.length} pull requests`
+  const line = only ? only.title : landed.map((pr) => `#${pr.number}`).join(', ')
+  void sendDesktop('merged', heading, line, `landed-${line}`)
+  if (!notifies('merged')) return
   chime('landed')
   confetti()
   flySleigh()
-  toast.success(only ? `Landed #${only.number}` : `Landed ${landed.length} pull requests`, {
+  toast.success(heading, {
     duration: READABLE,
     icon: (
       <span className="landed-pile" aria-hidden="true">
@@ -203,43 +230,40 @@ export function toastLanded(landed: { number: number; title: string }[], today: 
     ),
     description: (
       <div className="notice-toast">
-        <p className="notice-line">{only ? only.title : landed.map((pr) => `#${pr.number}`).join(', ')}</p>
+        <p className="notice-line">{line}</p>
         <p className="notice-more">{today === 1 ? 'First merge today' : `${today} merged today`}</p>
       </div>
     ),
   })
 }
 
-/**
- * Your pull requests that just reached production. A desktop notice goes with it when the window is not in front,
- * if this browser or the desktop app lets the dashboard send them. Each can be turned off without the other.
- */
+/** Your pull requests that just reached production. */
 export function toastShipped(shipped: { number: number; title: string; repo: string }[]) {
   if (shipped.length === 0) return
   const only = shipped.length === 1 ? shipped[0]! : null
   const heading = only ? `Live: #${only.number}` : `Live: ${shipped.length} pull requests`
   const line = only ? only.title : shipped.map((pr) => `#${pr.number}`).join(', ')
-  if (notifies('live')) {
-    chime('landed')
-    confetti()
-    toast.success(heading, {
-      duration: READABLE,
-      description: (
-        <div className="notice-toast">
-          <p className="notice-line">{line}</p>
-          <p className="notice-more">In production now</p>
-        </div>
-      ),
-    })
-  }
-  if (notifies('liveDesktop') && desktopPermission() === 'granted' && !document.hasFocus()) {
-    new Notification(heading, { body: line, tag: `live-${shipped.map((pr) => `${pr.repo}#${pr.number}`).join(',')}` })
-  }
+  void sendDesktop('live', heading, line, `live-${shipped.map((pr) => `${pr.repo}#${pr.number}`).join(',')}`)
+  if (!notifies('live')) return
+  chime('landed')
+  confetti()
+  toast.success(heading, {
+    duration: READABLE,
+    description: (
+      <div className="notice-toast">
+        <p className="notice-line">{line}</p>
+        <p className="notice-more">In production now</p>
+      </div>
+    ),
+  })
 }
 
 /** A day or a week that has passed your best on record: what it stands at, and what it beat. */
 export function toastBest(bests: PersonalBest[]) {
-  if (bests.length === 0 || !notifies('best')) return
+  if (bests.length === 0) return
+  const lines = bests.map((best) => `${best.count} ${best.kind} ${best.span === 'day' ? 'today' : 'this week'}, past your best ${best.span} of ${best.was}`)
+  void sendDesktop('best', 'Personal best', lines.join('\n'), 'best')
+  if (!notifies('best')) return
   chime('landed')
   confettiShower()
   toast.success('Personal best', {
@@ -253,9 +277,9 @@ export function toastBest(bests: PersonalBest[]) {
     ),
     description: (
       <div className="notice-toast">
-        {bests.map((best) => (
-          <p key={`${best.kind}-${best.span}`} className="notice-line">
-            {best.count} {best.kind} {best.span === 'day' ? 'today' : 'this week'}, past your best {best.span} of {best.was}
+        {lines.map((line) => (
+          <p key={line} className="notice-line">
+            {line}
           </p>
         ))}
       </div>
@@ -272,6 +296,14 @@ const HELD_LISTED = 3
  * several are listed by title and sent to the queue page. It stays until none are held.
  */
 export function toastHeld(entries: MergeEntry[], actions: { onRetry: (entryId: string) => void; onView: () => void }) {
+  const unheardIds = unheard(
+    HELD_ID,
+    entries.map((entry) => entry.id),
+  )
+  if (unheardIds.length > 0) {
+    const titles = entries.filter((entry) => unheardIds.includes(entry.id)).map((entry) => entry.title)
+    void sendDesktop('held', titles.length === 1 ? 'Merge held' : `${titles.length} merges held`, titles.join('\n'), `held-${unheardIds.join(',')}`)
+  }
   if (entries.length === 0 || !notifies('held')) {
     leave(HELD_ID)
     return

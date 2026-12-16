@@ -66,6 +66,7 @@ describe('dashboard preferences', () => {
     savePreferences({ ...loadPreferences(), notifications: undefined as never })
     const prefs = loadPreferences()
     expect(prefs.notifications.linear).toBe(false)
+    expect(prefs.notifications.linearDesktop).toBe(false)
     savePreferences({ ...prefs, notifications: { ...prefs.notifications, linear: true } })
     expect(loadPreferences().notifications.linear).toBe(true)
   })

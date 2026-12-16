@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ShipRow, TrainsSnapshot } from '../shared/trains.ts'
 import { api } from './api.ts'
+import { hearing } from './changes.ts'
 
 /** Trains move every few minutes at most, so the page is read every half a minute while it is open and less often elsewhere. A deploy is read every ten seconds, so its steps move as they happen. */
 const DEPLOYING_MS = 10_000
@@ -14,7 +15,7 @@ export function wentLive(before: TrainsSnapshot | null, after: TrainsSnapshot): 
   return after.shipping.filter((row) => row.status === 'live' && was.has(row.key) && was.get(row.key) !== 'live' && was.get(row.key) !== 'unknown')
 }
 
-/** The release trains, read while the tab is in view. `shown` is whether the Releases page is open. `onLive` hears of your pull requests as they go live. */
+/** The release trains, read while the tab is in view, or out of view and listening for desktop notifications. `shown` is whether the Releases page is open. `onLive` hears of your pull requests as they go live. */
 export function useTrains(shown: boolean, onLive: (rows: ShipRow[]) => void) {
   const [trains, setTrains] = useState<TrainsSnapshot | null>(null)
   const last = useRef<TrainsSnapshot | null>(null)
@@ -31,7 +32,7 @@ export function useTrains(shown: boolean, onLive: (rows: ShipRow[]) => void) {
   }, [])
 
   const load = useCallback(() => {
-    if (document.visibilityState !== 'visible') return
+    if (!hearing()) return
     api
       .trains()
       .then(adopt)
@@ -42,7 +43,7 @@ export function useTrains(shown: boolean, onLive: (rows: ShipRow[]) => void) {
     let timer = 0
     const tick = () => {
       const deploying = last.current?.lines.some((line) => line.current?.stage === 'deploying') ?? false
-      timer = window.setTimeout(tick, deploying ? DEPLOYING_MS : shownRef.current ? SHOWN_MS : ELSEWHERE_MS)
+      timer = window.setTimeout(tick, deploying ? DEPLOYING_MS : shownRef.current && !document.hidden ? SHOWN_MS : ELSEWHERE_MS)
       load()
     }
     tick()

@@ -3,7 +3,6 @@ import type { SyncStatus } from '../shared/sync.ts'
 import { isListName, type ListName, type Snapshot } from '../shared/types.ts'
 import { api, syncCancelled } from './api.ts'
 import { onChange } from './changes.ts'
-import { notifies } from './notifications.ts'
 import type { DashboardPage } from './prefs.ts'
 import { clearActionError, toastError } from './toasts.tsx'
 
@@ -101,8 +100,7 @@ export function useSnapshot(page: DashboardPage) {
       return false
     }
     const id = ++applyId.current
-    // One asked for by hand always says when it fails.
-    const tells = options.force === true || options.full === true || notifies('problems')
+    const automatic = !options.force && !options.full
     setRefreshing(true)
     clearActionError()
     setStatus('Starting refresh')
@@ -124,14 +122,14 @@ export function useSnapshot(page: DashboardPage) {
           }
         } catch (caught) {
           const message = caught instanceof Error ? caught.message : 'Could not load thread replies'
-          if (tells && !syncCancelled(caught) && id === applyId.current) toastError(message, { heading: 'Could not load thread replies' })
+          if (!syncCancelled(caught) && id === applyId.current) toastError(message, { heading: 'Could not load thread replies', automatic })
         }
       }
       return true
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'Refresh failed'
-      if (tells && !syncCancelled(caught) && id === applyId.current) {
-        toastError(message, { heading: 'Refresh failed', onRetry: () => void refresh({ ...options, force: true }) })
+      if (!syncCancelled(caught) && id === applyId.current) {
+        toastError(message, { heading: 'Refresh failed', automatic, onRetry: () => void refresh({ ...options, force: true }) })
       }
       return false
     } finally {
@@ -148,8 +146,8 @@ export function useSnapshot(page: DashboardPage) {
       await loadFeedback(focus)
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'Could not load thread replies'
-      if (notifies('problems') && !syncCancelled(caught) && id === applyId.current) {
-        toastError(message, { heading: 'Could not load thread replies', onRetry: () => void showFeedback(focus) })
+      if (!syncCancelled(caught) && id === applyId.current) {
+        toastError(message, { heading: 'Could not load thread replies', automatic: true, onRetry: () => void showFeedback(focus) })
       }
     } finally {
       if (id === applyId.current) setRefreshing(false)

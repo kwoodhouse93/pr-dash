@@ -17,7 +17,7 @@ import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
 import { MenuProvider } from './menus.tsx'
 import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
-import { askDesktopPermission, setNotifications, type NotificationKind } from './notifications.ts'
+import { askDesktopPermission, markInFront, setNotifications, type NotificationKind } from './notifications.ts'
 import { PrLinksProvider } from './pr-links.tsx'
 import { MarkdownCommentsContext } from './markdown.tsx'
 import { ReviewPageProvider } from './review-page.tsx'
@@ -86,6 +86,7 @@ export function App() {
   useEffect(() => setSoundsEnabled(prefs.sounds), [prefs.sounds])
   // In a layout effect, so it is set before any effect below raises a notice.
   useLayoutEffect(() => setNotifications(prefs.notifications), [prefs.notifications])
+  useEffect(() => markInFront(), [])
   const setNotification = (kind: NotificationKind, on: boolean) =>
     setPrefs((current) => ({ ...current, notifications: { ...current.notifications, [kind]: on } }))
   // In a layout effect, so the first thing drawn already goes by the choice.
@@ -140,7 +141,10 @@ export function App() {
   }, [data?.warning, prefs.notifications.problems])
 
   useEffect(() => {
-    toastLinearHint(linearHint, () => setNotification('linear', false))
+    toastLinearHint(linearHint, () => {
+      setNotification('linear', false)
+      setNotification('linearDesktop', false)
+    })
   }, [linearHint, prefs.notifications.linear])
 
   const heldEntries = (queue?.entries ?? []).filter((entry) => entry.status === 'failed')
