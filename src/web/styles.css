@@ -1084,13 +1084,16 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 }
 .info-tip:hover [role="tooltip"], .info-tip:focus-within [role="tooltip"] { display: block; }
 .info-tip [role="tooltip"] p + p { margin-top: 6px; }
+/* At the right edge the explanation opens leftwards, to stay on the page. */
+.notify-table thead .info-tip [role="tooltip"] { left: auto; right: -12px; }
 .notify-table { width: 100%; border-collapse: collapse; }
 .notify-table th { font-weight: 400; text-align: left; text-transform: none; letter-spacing: normal; }
-.notify-table th, .notify-table td { padding: 10px 8px; border: 0; border-top: 1px solid var(--line); }
+.notify-table th, .notify-table td { padding: 8px; border: 0; border-top: 1px solid var(--line); }
 .notify-table tr > :first-child { padding-left: 16px; }
 .notify-table tr > :last-child { padding-right: 16px; }
 .notify-table tr > :not(:first-child) { width: 1px; text-align: center; white-space: nowrap; }
 .notify-table thead th { padding-block: 7px; color: var(--muted); font-size: 14px; }
+.notify-table .notify-group th { padding-block: 12px 5px; background: var(--bg); color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .repo-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo-meta { color: var(--faint); font-size: 13px; white-space: nowrap; }
 .agent-settings .panel-head { align-items: center; flex-wrap: nowrap; padding-right: 12px; }

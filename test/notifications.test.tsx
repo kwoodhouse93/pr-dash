@@ -191,7 +191,7 @@ describe('notification settings', () => {
     await render(only('merged'))
     expect(document.querySelectorAll('[role="switch"]')).toHaveLength(Object.keys(only()).length)
     expect(choice('Merged, in the dashboard').getAttribute('aria-checked')).toBe('false')
-    await act(async () => choice('Merge held, on your desktop').click())
+    await act(async () => choice('Held by the merge queue, on your desktop').click())
     expect(changed).toHaveBeenCalledWith('heldDesktop', false)
   })
 
