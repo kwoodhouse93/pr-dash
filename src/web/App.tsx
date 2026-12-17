@@ -741,11 +741,7 @@ export function App() {
                       />
                     ) : null}
                     {page === 'agents' ? (
-                      <AgentProvider
-                        start={() => Promise.reject(new Error('Start an agent from its pull request.'))}
-                        routing={data?.agents}
-                        t3Origin={prefs.t3Origin}
-                      >
+                      <AgentProvider start={startAgent} routing={data?.agents} t3Origin={prefs.t3Origin}>
                         <AgentsPage items={agents} />
                       </AgentProvider>
                     ) : null}

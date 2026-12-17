@@ -4,6 +4,8 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  againProvider,
+  againRequest,
   environmentFor,
   fallbackOrder,
   LOCAL_ENVIRONMENT,
@@ -60,6 +62,51 @@ describe('agent routing', () => {
     expect(fallbackOrder(routing, 't3')).toEqual(['cursor', 'inspect', 'orca'])
     expect(fallbackOrder({ ...routing, fallbackProvider: 'inspect' }, 't3')).toEqual(['inspect', 'cursor', 'orca'])
     expect(fallbackOrder({ ...routing, fallbackProvider: 'inspect' }, 'inspect')).toEqual(['cursor', 't3', 'orca'])
+  })
+
+  it('tries a failed run again with the chosen fallback, or the usual provider when that is what failed', () => {
+    const routing = { defaultProvider: 't3' as const, repos: { 'acme/web': 'orca' as const } }
+    expect(againProvider(routing, 'acme/app', 't3')).toBe('t3')
+    expect(againProvider({ ...routing, fallbackProvider: 'inspect' }, 'acme/app', 't3')).toBe('inspect')
+    expect(againProvider({ ...routing, fallbackProvider: 'inspect' }, 'acme/web', 'inspect')).toBe('orca')
+  })
+
+  it('asks for the same work again, while it is still needed and nobody has', () => {
+    const failed = session({ kind: 'prompt', prompt: 'Fix it.\n\nAll of it.', status: 'failed' })
+    const pr = (over = {}) => ({ ...pullRequest(1), agentSessions: [failed], ...over })
+    expect(againRequest(pr(), failed)).toEqual({ kind: 'prompt', prompt: 'Fix it.\n\nAll of it.' })
+    expect(againRequest(pr(), { ...failed, status: 'finished' })).toBeNull()
+    expect(againRequest(pr({ fromFork: true }), failed)).toBeNull()
+    const later = { ...failed, agentId: 'later', createdAt: '2026-11-20T11:00:00Z' }
+    expect(againRequest(pr({ agentSessions: [later, failed] }), failed)).toBeNull()
+    expect(againRequest(pr({ agentSessions: [{ ...later, prompt: 'Something else' }, failed] }), failed)).not.toBeNull()
+
+    const conflict = session({ kind: 'conflict', status: 'failed' })
+    expect(againRequest(pr({ conflict: true }), conflict)).toEqual({ kind: 'conflict' })
+    expect(againRequest(pr(), conflict)).toBeNull()
+
+    const thread = session({ kind: 'thread', prompt: 'src/a.ts:12\n\nKeep the name.', threadId: 'PRRT_1', status: 'failed' })
+    expect(againRequest(pr(), thread)).toMatchObject({ kind: 'thread', thread: { id: 'PRRT_1', path: 'src/a.ts:12', comments: [] }, prompt: 'Keep the name.' })
+    expect(againRequest(pr(), { ...thread, threadId: null })).toBeNull()
+  })
+
+  it('keeps which review thread an agent was sent', async () => {
+    const db = openDatabase(path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-agents-')), 'db.sqlite'))
+    vi.spyOn(agentProviders.cursor, 'start').mockResolvedValue(session({ provider: 'cursor', kind: 'thread' }))
+    const thread = {
+      id: 'PRRT_1',
+      path: 'a.ts',
+      line: 1,
+      startLine: null,
+      url: null,
+      outdated: false,
+      diffHunk: null,
+      truncated: false,
+      comments: [{ author: 'ada', body: 'Why?' }],
+    }
+    await launchAgent(db, pullRequest(1), { kind: 'thread', thread, prompt: null }, null)
+    expect(db.agentSessions()[0]?.session.threadId).toBe('PRRT_1')
+    vi.restoreAllMocks()
   })
 
   it('offers the chosen fallback when it is ready, and another that is when it is not', async () => {

@@ -220,6 +220,8 @@ export type AgentSession = {
   kind: AgentKind
   /** The user's text, or the file a review-thread fix was aimed at. */
   prompt: string | null
+  /** GitHub's ID for the review thread a review-thread fix was sent, so it can be sent again. Absent from sessions older than this. */
+  threadId?: string | null
   status: AgentSessionStatus
   result: string | null
   branch: string | null

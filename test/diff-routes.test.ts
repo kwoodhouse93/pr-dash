@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { startingSession } from '../src/shared/agents.ts'
+import { agentProviders } from '../src/server/agents.ts'
 import { createApp } from '../src/server/app.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { pullRequest } from './support/pull.ts'
@@ -61,6 +63,35 @@ describe('diff and review routes', () => {
       filesTruncated: false,
       files: [{ path: 'b.ts', previousPath: 'a.ts', status: 'renamed', additions: 1, deletions: 0, patch: '@@ -1 +1 @@\n+x' }],
     })
+  })
+
+  it('reads a review thread again for an agent sent only its ID, and refuses one that is resolved', async () => {
+    const thread = (id: string, isResolved: boolean) => ({
+      id,
+      isResolved,
+      isOutdated: false,
+      path: 'src/a.ts',
+      line: 12,
+      comments: {
+        pageInfo: { hasPreviousPage: false },
+        nodes: [{ id: 'c', body: 'Why this name?', createdAt: '2026-12-01T00:00:00Z', url: null, author: null }],
+      },
+    })
+    const pull = {
+      id: 'PR_7',
+      reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [thread('PRRT_open', false), thread('PRRT_done', true)] },
+      comments: { nodes: [] },
+      reviews: { nodes: [] },
+    }
+    answer = () => Response.json({ data: { repository: { pullRequest: pull } } })
+    const start = vi.spyOn(agentProviders.inspect, 'start').mockImplementation(async ({ request }) => startingSession(request, 'inspect'))
+    const again = (id: string) =>
+      call('POST', '/api/pulls/agents', { key, provider: 'inspect', kind: 'thread', thread: { id, path: 'src/a.ts:12', outdated: false, comments: [] } })
+    expect((await again('PRRT_open')).status).toBe(200)
+    expect(start.mock.calls[0]?.[0].task.prompt).toContain('Why this name?')
+    expect((await again('PRRT_done')).status).toBe(409)
+    expect(start).toHaveBeenCalledTimes(1)
+    start.mockRestore()
   })
 
   it('reads a file at a commit for the lines the diff leaves out, and refuses a missing commit', async () => {

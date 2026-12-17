@@ -14,6 +14,12 @@ Inspect joins Grok Build, T3 Code and Orca as a place to run agents. Pick it und
 
 When an agent can't start because its provider is not answering or not set up, the message offers another provider. It now does so too when Grok Build or Inspect refuses to start one, such as over a usage limit. You can also pick which is offered, with If it can't start, offer, under Agents in Settings (pictured above). If your pick isn't ready either, you are offered one that is. Nothing starts until you press the button.
 
+### Try a failed run again with another agent
+
+A run that started and then failed, such as one that met a usage limit in T3 Code, now has Try again with, naming the fallback you picked in Settings, or the repository's usual agent if you picked none. Open the failed run on the Agents page or from its row to find it. It starts a new agent on the same work. Orca doesn't say when a run has failed, so its runs don't have the button.
+
+![A failed T3 Code run opened on the Agents page, with Try again with Inspect](media/2026-12-17/try-again.png)
+
 ## 16 December 2026
 
 ### Approve, hold and rerun from the Releases page

@@ -21,6 +21,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   stackMethods,
   trainSource,
   fallbackProvider,
+  sessionThread,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -333,4 +334,9 @@ function trainSource(db: DatabaseSync) {
 /** The provider offered first when another cannot start an agent. Null is whichever is ready. */
 function fallbackProvider(db: DatabaseSync) {
   db.exec('ALTER TABLE agent_settings ADD COLUMN fallback_provider TEXT')
+}
+
+/** The review thread a session was sent to fix. Null for other kinds, and for sessions from before this step. */
+function sessionThread(db: DatabaseSync) {
+  db.exec('ALTER TABLE agent_sessions ADD COLUMN thread_id TEXT')
 }

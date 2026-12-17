@@ -37,6 +37,12 @@ export function fallbackOrder(routing: AgentRouting, failed: AgentProviderId): A
   return order.filter((id) => id !== failed)
 }
 
+/** The provider to try a failed run again with: the chosen fallback, or the repository's own when there is none or it is the one that failed. */
+export function againProvider(routing: AgentRouting, repo: string, failed: AgentProviderId): AgentProviderId {
+  const { fallbackProvider } = routing
+  return fallbackProvider && fallbackProvider !== failed ? fallbackProvider : providerFor(routing, repo)
+}
+
 /**
  * Where T3 Code sends the browser once the user has answered its approval page for PR Dash's sign-in.
  * It is outside `/api` because it arrives from T3 Code's page, which the API refuses as another site.
@@ -231,6 +237,7 @@ export type AgentRequest =
   | { kind: 'conflict' }
   | { kind: 'ci' }
   | { kind: 'prompt'; prompt: string }
+  /** One review thread. A run tried again sends its ID and no comments: the server reads the thread from GitHub. */
   | { kind: 'thread'; thread: ThreadFix; prompt: string | null }
   /** Every unresolved review thread. The browser sends none: the server reads them from GitHub when the agent starts. */
   | { kind: 'threads'; threads?: ThreadFix[] }
@@ -329,6 +336,41 @@ export function agentBlocker(pr: PullRequest, request: AgentRequest): string | n
   }
 }
 
+/**
+ * What to ask for to try a failed run again, or null when there is nothing to try: it did not fail, the same work
+ * has been started since, or the pull request no longer needs it.
+ */
+export function againRequest(pr: PullRequest, session: AgentSession): AgentRequest | null {
+  if (session.status !== 'failed' || pr.fromFork) return null
+  const own = session.kind === 'prompt' || session.kind === 'thread'
+  const since = (pr.agentSessions ?? []).some(
+    (other) =>
+      other.kind === session.kind &&
+      other.createdAt > session.createdAt &&
+      (!own || (other.prompt === session.prompt && (other.threadId ?? null) === (session.threadId ?? null))),
+  )
+  if (since) return null
+  if (session.kind === 'thread') {
+    if (!session.threadId) return null
+    // The note is the thread's place, then whatever the user added.
+    const [place = '', ...extra] = (session.prompt ?? '').split('\n\n')
+    const thread = {
+      id: session.threadId,
+      path: place,
+      line: null,
+      startLine: null,
+      url: null,
+      outdated: false,
+      diffHunk: null,
+      truncated: false,
+      comments: [],
+    }
+    return { kind: 'thread', thread, prompt: extra.join('\n\n') || null }
+  }
+  const request: AgentRequest = session.kind === 'prompt' ? { kind: 'prompt', prompt: session.prompt ?? '' } : { kind: session.kind }
+  return agentBlocker(pr, request) ? null : request
+}
+
 /** Text stored on the session so the Agents column can say what was asked. */
 export function sessionNote(request: AgentRequest): string | null {
   if (request.kind === 'prompt') return request.prompt.trim()
@@ -364,6 +406,7 @@ export function startingSession(request: AgentRequest, provider: AgentProviderId
     runId: '',
     kind: request.kind,
     prompt: sessionNote(request),
+    threadId: request.kind === 'thread' ? request.thread.id : null,
     status: 'creating',
     result: null,
     branch: null,
