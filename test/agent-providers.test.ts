@@ -2,15 +2,27 @@ import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, it } from 'vitest'
-import { environmentFor, LOCAL_ENVIRONMENT, pairingCode, providerFor, sessionActive, sessionLinks, leadingStatus, t3ThreadUrl } from '../src/shared/agents.ts'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  environmentFor,
+  fallbackOrder,
+  LOCAL_ENVIRONMENT,
+  pairingCode,
+  providerFor,
+  sessionActive,
+  sessionLinks,
+  leadingStatus,
+  t3ThreadUrl,
+} from '../src/shared/agents.ts'
 import type { AgentSession } from '../src/shared/types.ts'
 import { AgentUnavailable, refreshSessions, type AgentProvider } from '../src/server/agent-provider.ts'
+import { agentProviders, launchAgent } from '../src/server/agents.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { t3Origin } from '../src/server/t3-home.ts'
 import { parseRpc, readConnection, readPending, saveConnection, savePending } from '../src/server/t3-mcp.ts'
 import { readRemotes, saveRemote } from '../src/server/t3-remotes.ts'
 import { originRepo, remoteThread, remoteThreadLink, t3Organized, t3Projects, t3Session, worktreeNote } from '../src/server/t3.ts'
+import { pullRequest } from './support/pull.ts'
 
 function session(patch: Partial<AgentSession> = {}): AgentSession {
   return {
@@ -43,10 +55,34 @@ describe('agent routing', () => {
     expect(providerFor(undefined, 'acme/app')).toBe('cursor')
   })
 
+  it('offers the chosen fallback first, and never the provider that failed', () => {
+    const routing = { defaultProvider: 't3' as const, repos: {} }
+    expect(fallbackOrder(routing, 't3')).toEqual(['cursor', 'inspect', 'orca'])
+    expect(fallbackOrder({ ...routing, fallbackProvider: 'inspect' }, 't3')).toEqual(['inspect', 'cursor', 'orca'])
+    expect(fallbackOrder({ ...routing, fallbackProvider: 'inspect' }, 'inspect')).toEqual(['cursor', 't3', 'orca'])
+  })
+
+  it('offers the chosen fallback when it is ready, and another that is when it is not', async () => {
+    const db = openDatabase(path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-agents-')), 'db.sqlite'))
+    db.setDefaultProvider('t3')
+    db.setFallbackProvider('inspect')
+    vi.spyOn(agentProviders.t3, 'start').mockRejectedValue(new AgentUnavailable('unreachable', 'T3 Code is not running.'))
+    vi.spyOn(agentProviders.cursor, 'health').mockResolvedValue({ state: 'ready', detail: null })
+    const inspect = vi.spyOn(agentProviders.inspect, 'health').mockResolvedValue({ state: 'ready', detail: null })
+    db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: '/code/app', orcaAgent: null, orcaEnvironment: null })
+    const pr = { ...pullRequest(1), key: 'acme/app#1', repo: 'acme/app' }
+    const launch = () => launchAgent(db, pr, { kind: 'prompt', prompt: 'Fix it.' }, null)
+    await expect(launch()).rejects.toMatchObject({ provider: 't3', fallback: 'inspect' })
+    inspect.mockResolvedValue({ state: 'unconfigured', detail: 'No key.' })
+    await expect(launch()).rejects.toMatchObject({ provider: 't3', fallback: 'cursor' })
+    vi.restoreAllMocks()
+  })
+
   it('stores the default, each repository choice, and drops a repository with nothing set', () => {
     const db = openDatabase(path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-agents-')), 'db.sqlite'))
     expect(db.agentRouting()).toEqual({
       defaultProvider: 'cursor',
+      fallbackProvider: null,
       repos: {},
       checkouts: {},
       environments: {},
@@ -58,6 +94,7 @@ describe('agent routing', () => {
       orcaCleanup: true,
     })
     db.setDefaultProvider('t3')
+    db.setFallbackProvider('inspect')
     db.setRepoAgent('acme/app', { provider: null, environmentId: null, checkout: '~/code/app', orcaAgent: null, orcaEnvironment: null })
     db.setRepoAgent('acme/web', { provider: 'cursor', environmentId: 'env-1', checkout: null, orcaAgent: null, orcaEnvironment: null })
     db.setRepoAgent('acme/api', { provider: 'orca', environmentId: null, checkout: null, orcaAgent: 'codex', orcaEnvironment: null })
@@ -66,6 +103,7 @@ describe('agent routing', () => {
     // Everything chosen goes with the routing, so Settings can show it without asking the providers.
     const routing = {
       defaultProvider: 't3',
+      fallbackProvider: 'inspect',
       repos: { 'acme/web': 'cursor', 'acme/api': 'orca' },
       checkouts: { 'acme/app': '~/code/app' },
       environments: { 'acme/web': 'env-1' },

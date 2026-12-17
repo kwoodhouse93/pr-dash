@@ -107,6 +107,7 @@ export const api = {
   setDefaultOrcaEnvironment: (defaultOrcaEnvironment: string | null) => post<Snapshot>('/api/agents', { defaultOrcaEnvironment }),
   setOrcaCleanup: (orcaCleanup: boolean) => post<Snapshot>('/api/agents', { orcaCleanup }),
   setDefaultAgent: (defaultProvider: AgentProviderId) => post<Snapshot>('/api/agents', { defaultProvider }),
+  setFallbackAgent: (fallbackProvider: AgentProviderId | null) => post<Snapshot>('/api/agents', { fallbackProvider }),
   setDefaultEnvironment: (defaultEnvironmentId: string | null) => post<Snapshot>('/api/agents', { defaultEnvironmentId }),
   setRepoAgent: (
     repo: string,

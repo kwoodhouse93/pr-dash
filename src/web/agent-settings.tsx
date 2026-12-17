@@ -234,6 +234,23 @@ export function AgentSettingsPanel({
           ))}
         </div>
       </div>
+      <div className="panel-row setting">
+        <h3>If it can't start, offer</h3>
+        <select
+          className="select"
+          aria-label="Agent provider to offer when another cannot start"
+          value={routing.fallbackProvider ?? ''}
+          disabled={busy}
+          onChange={(event) => void save(() => api.setFallbackAgent((event.target.value || null) as AgentProviderId | null))}
+        >
+          <option value="">Whichever is ready</option>
+          {AGENT_PROVIDERS.map((provider) => (
+            <option key={provider.id} value={provider.id}>
+              {provider.label}
+            </option>
+          ))}
+        </select>
+      </div>
       {AGENT_PROVIDERS.map(({ id }) => {
         const health = checks?.providers.find((provider) => provider.id === id)?.health ?? null
         return (

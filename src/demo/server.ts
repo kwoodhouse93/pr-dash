@@ -173,8 +173,9 @@ app.post('/api/assignments', async (c) => {
 })
 
 app.post('/api/agents', async (c) => {
-  const { defaultProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await body<{
+  const { defaultProvider, fallbackProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await body<{
     defaultProvider: AgentProviderId
+    fallbackProvider: AgentProviderId | null
     defaultEnvironmentId: string | null
     defaultOrcaAgent: string | null
     defaultOrcaEnvironment: string | null
@@ -182,6 +183,7 @@ app.post('/api/agents', async (c) => {
   }>(c)
   if (!snap.agents) return c.json(snap)
   if (orcaCleanup !== undefined) snap.agents.orcaCleanup = orcaCleanup
+  else if (fallbackProvider !== undefined) snap.agents.fallbackProvider = fallbackProvider
   else if (defaultOrcaEnvironment !== undefined) snap.agents.defaultOrcaEnvironment = defaultOrcaEnvironment
   else if (defaultOrcaAgent !== undefined) snap.agents.defaultOrcaAgent = defaultOrcaAgent
   else if (defaultEnvironmentId !== undefined) snap.agents.defaultEnvironmentId = defaultEnvironmentId

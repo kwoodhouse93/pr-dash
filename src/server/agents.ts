@@ -1,4 +1,13 @@
-import { AGENT_PROVIDERS, environmentFor, forkAgentNote, providerFor, type AgentRequest, type AgentChecks, type T3Environment } from '../shared/agents.ts'
+import {
+  AGENT_PROVIDERS,
+  environmentFor,
+  fallbackOrder,
+  forkAgentNote,
+  providerFor,
+  type AgentRequest,
+  type AgentChecks,
+  type T3Environment,
+} from '../shared/agents.ts'
 import { buildStacks, downstackKeys, restackChain, type Stack, stackOf } from '../shared/stacks.ts'
 import type { AgentProviderId, AgentSession, PullRequest } from '../shared/types.ts'
 import { AgentUnavailable, type AgentProvider, type AgentTarget } from './agent-provider.ts'
@@ -58,7 +67,7 @@ export async function launchAgent(db: DashboardDb, pr: PullRequest, request: Age
     return session
   } catch (error) {
     if (!(error instanceof AgentUnavailable)) throw error
-    throw new AgentLaunchUnavailable(error.message, id, await readyOtherThan(id))
+    throw new AgentLaunchUnavailable(error.message, id, await firstReady(fallbackOrder(db.agentRouting(), id)))
   }
 }
 
@@ -88,11 +97,10 @@ function chainFrom(db: DashboardDb, pr: PullRequest, start: (stack: Stack) => st
   return stack ? restackChain(stack, start(stack)) : null
 }
 
-async function readyOtherThan(id: AgentProviderId): Promise<AgentProviderId | null> {
-  for (const { id: other } of AGENT_PROVIDERS) {
-    if (other === id) continue
-    const health = await agentProviders[other].health().catch(() => null)
-    if (health?.state === 'ready') return other
+async function firstReady(ids: AgentProviderId[]): Promise<AgentProviderId | null> {
+  for (const id of ids) {
+    const health = await agentProviders[id].health().catch(() => null)
+    if (health?.state === 'ready') return id
   }
   return null
 }

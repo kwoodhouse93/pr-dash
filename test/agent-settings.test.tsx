@@ -12,6 +12,7 @@ vi.mock('../src/web/api.ts', () => ({
   api: {
     agentChecks: vi.fn(),
     setDefaultAgent: vi.fn(),
+    setFallbackAgent: vi.fn(),
     setDefaultEnvironment: vi.fn(),
     setDefaultOrcaAgent: vi.fn(),
     setDefaultOrcaEnvironment: vi.fn(),
@@ -241,6 +242,20 @@ describe('agent settings and launch', () => {
     await act(async () => pick(rows[2]?.querySelector('[aria-label^="Where T3 Code threads start"]'), 'local'))
     expect(api.setRepoAgent).toHaveBeenCalledWith('acme/api', { provider: 't3', checkout: null, environmentId: 'local' })
     expect(document.querySelector('.agent-connection[data-state="connected"]')?.textContent).toMatch(/^Threads on other machines: connected until /)
+  })
+
+  it('picks the provider to offer when another cannot start', async () => {
+    vi.mocked(api.agentChecks).mockResolvedValue(checks())
+    vi.mocked(api.setFallbackAgent).mockResolvedValue({ agents: routing({ fallbackProvider: 'inspect' }) } as Snapshot)
+    await render(<Panel />)
+    const select = () => document.querySelector<HTMLSelectElement>('[aria-label="Agent provider to offer when another cannot start"]')!
+    expect(select().value).toBe('')
+    await act(async () => {
+      select().value = 'inspect'
+      select().dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(api.setFallbackAgent).toHaveBeenCalledWith('inspect')
+    expect(select().value).toBe('inspect')
   })
 
   it("picks which of Orca's agents runs, for every repository and for one", async () => {

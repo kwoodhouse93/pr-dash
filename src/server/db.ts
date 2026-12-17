@@ -102,6 +102,8 @@ export type DashboardDb = {
   agentSessions(): { prKey: string; session: AgentSession }[]
   agentRouting(): AgentRouting
   setDefaultProvider(provider: AgentProviderId): void
+  /** The provider offered first when another cannot start an agent. Null is whichever is ready. */
+  setFallbackProvider(provider: AgentProviderId | null): void
   /** The T3 Code environment threads start in unless a repository says otherwise. Null is this machine. */
   defaultEnvironment(): string | null
   setDefaultEnvironment(environmentId: string | null): void
@@ -317,10 +319,13 @@ export function openDatabase(file = databasePath()): DashboardDb {
 
   function agentRouting(): AgentRouting {
     const row = db
-      .prepare('SELECT default_provider, default_environment_id, orca_agent, orca_environment, orca_cleanup FROM agent_settings WHERE id = 1')
+      .prepare(
+        'SELECT default_provider, fallback_provider, default_environment_id, orca_agent, orca_environment, orca_cleanup FROM agent_settings WHERE id = 1',
+      )
       .get() as
       | {
           default_provider: string
+          fallback_provider: string | null
           default_environment_id: string | null
           orca_agent: string | null
           orca_environment: string | null
@@ -341,6 +346,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
     }
     return {
       defaultProvider: isAgentProvider(row?.default_provider) ? row.default_provider : DEFAULT_ROUTING.defaultProvider,
+      fallbackProvider: isAgentProvider(row?.fallback_provider) ? row.fallback_provider : null,
       repos,
       checkouts,
       environments,
@@ -872,6 +878,12 @@ export function openDatabase(file = databasePath()): DashboardDb {
       db.prepare(
         'INSERT INTO agent_settings (id, default_provider) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET default_provider = excluded.default_provider',
       ).run(provider)
+    },
+    setFallbackProvider(provider) {
+      db.prepare(
+        `INSERT INTO agent_settings (id, default_provider, fallback_provider) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET fallback_provider = excluded.fallback_provider`,
+      ).run(DEFAULT_ROUTING.defaultProvider, provider)
     },
     defaultEnvironment() {
       const row = db.prepare('SELECT default_environment_id FROM agent_settings WHERE id = 1').get() as { default_environment_id: string | null } | undefined

@@ -20,6 +20,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   sessionActivity,
   stackMethods,
   trainSource,
+  fallbackProvider,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -327,4 +328,9 @@ function stackMethods(db: DatabaseSync) {
 /** Where the release train config is kept, when it is set. One row at most. */
 function trainSource(db: DatabaseSync) {
   db.exec('CREATE TABLE train_source (id INTEGER PRIMARY KEY CHECK (id = 1), repo TEXT NOT NULL, path TEXT NOT NULL)')
+}
+
+/** The provider offered first when another cannot start an agent. Null is whichever is ready. */
+function fallbackProvider(db: DatabaseSync) {
+  db.exec('ALTER TABLE agent_settings ADD COLUMN fallback_provider TEXT')
 }

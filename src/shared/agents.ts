@@ -30,6 +30,13 @@ export function providerFor(routing: AgentRouting | null | undefined, repo: stri
   return (repo ? chosen.repos[repo] : undefined) ?? chosen.defaultProvider
 }
 
+/** The providers to offer in place of one that cannot start an agent, in the order to try them. */
+export function fallbackOrder(routing: AgentRouting, failed: AgentProviderId): AgentProviderId[] {
+  const ids = AGENT_PROVIDERS.map((provider) => provider.id)
+  const order = routing.fallbackProvider ? [routing.fallbackProvider, ...ids.filter((id) => id !== routing.fallbackProvider)] : ids
+  return order.filter((id) => id !== failed)
+}
+
 /**
  * Where T3 Code sends the browser once the user has answered its approval page for PR Dash's sign-in.
  * It is outside `/api` because it arrives from T3 Code's page, which the API refuses as another site.

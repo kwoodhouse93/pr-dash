@@ -8,7 +8,11 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 Inspect joins Grok Build, T3 Code and Orca as a place to run agents. Pick it under Agents in Settings, for every repository or just one, and start agents from a row as before. Each runs in Inspect's cloud and opens there in a tab, while its progress and reply show in the Agents column. It needs `INSPECT_API_KEY` set on the server and the repository added in Inspect.
 
-![Agents in Settings, with Inspect among the providers and chosen for one repository](media/2026-12-17/inspect-provider.png)
+![Agents in Settings, with Inspect among the providers and chosen for one repository and as the one to offer when another can't start](media/2026-12-17/inspect-provider.png)
+
+### Choose which agent is offered when yours can't start
+
+When an agent can't start because its provider is not answering or not set up, the message offers another provider. You can now pick which, with If it can't start, offer, under Agents in Settings (pictured above). If your pick isn't ready either, you are offered one that is. Nothing starts until you press the button.
 
 ## 16 December 2026
 

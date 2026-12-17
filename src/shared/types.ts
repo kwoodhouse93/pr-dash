@@ -258,6 +258,8 @@ export type SessionOrganized = {
 /** Which provider starts agents: the default, and the repositories that use another. */
 export type AgentRouting = {
   defaultProvider: AgentProviderId
+  /** The provider to offer first when another cannot start an agent. Null offers whichever is ready. */
+  fallbackProvider?: AgentProviderId | null
   repos: Record<string, AgentProviderId>
   /** The folder set by hand for T3 Code to work in on this machine, for each repository that has one. */
   checkouts?: Record<string, string>
