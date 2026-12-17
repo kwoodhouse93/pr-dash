@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### Search settings
+
+A search box sits above the list of pages in Settings. Type a setting's name, or another word for it such as "squash" or "fallback", and the matches are listed with the page each is on. Pick one, or press Enter, to go to it; the setting is marked for a moment so you can see where it is. Repositories and agent providers can be found by name too.
+
+![Searching Settings for merge](media/2026-12-17/settings-search.png)
+
 ### Switch an agent provider off
 
 Each provider's card in Settings, under Agents, has a switch. Off, that provider starts no agent: it can't be the default, it isn't offered when another fails, and nothing started by hand reaches it. A repository set to it keeps its choice and uses the default meanwhile; its line under Repositories says so, and the settings cog shows a dot until you pick another provider for it or switch the first back on. The provider agents start with can't be switched off until you choose another.
