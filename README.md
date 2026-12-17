@@ -24,6 +24,7 @@ Keys are read from the environment, or from a `.env` file in the folder the serv
 | `GITHUB_TOKEN` or `GH_TOKEN` | Reads pull requests, reruns workflows and merges. Without either, the server uses `gh auth token`. |
 | `LINEAR_API_KEY` | Optional. Project names, status, assignee, and linking a pull request to an issue. |
 | `CURSOR_API_KEY` | Optional. Starts agents in Grok Build (formerly Cursor). |
+| `INSPECT_API_KEY` | Optional. Starts agents in Inspect. A personal key, so commits are yours. |
 | `T3_BIN` | Optional. The path to the `t3` command when it is not on your `PATH`, for agents in T3 Code. |
 | `HOST`, `PORT`, `DATABASE_PATH` | Where the server listens and keeps its data. See Deploy. |
 

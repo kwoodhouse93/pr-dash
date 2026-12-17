@@ -5,6 +5,7 @@ import {
   DEFAULT_ROUTING,
   forkAgentNote,
   isAgentProvider,
+  isCloudProvider,
   providerFor,
   providerLabel,
   sessionLinks,
@@ -15,7 +16,7 @@ import {
 import { onDesktopEvent } from '../shared/desktop-events.ts'
 import { pullKeyRepo } from '../shared/repos.ts'
 import type { AgentProviderId, AgentRouting, AgentSession } from '../shared/types.ts'
-import { paintCursorLoading } from './cursor-loading.ts'
+import { paintAgentLoading } from './agent-loading.ts'
 import { flyParcel, markCaught, type Box } from './flight.ts'
 import { AGENTS_BUTTON, pressBox, sendOff } from './send-off.ts'
 import { landed, whoosh } from './sounds.ts'
@@ -111,7 +112,7 @@ type LaunchOptions = {
 }
 
 type AgentLaunch = {
-  /** Resolves true once the agent has started. For Cursor, that is once its tab is showing the session. */
+  /** Resolves true once the agent has started. For a cloud agent, that is once its tab is showing the session. */
   launch: (pr: { key: string }, request: AgentRequest, options?: LaunchOptions) => Promise<boolean>
   pending: string | null
   error: string | null
@@ -140,7 +141,7 @@ export function useAgentLaunch(): AgentLaunch {
     // this tab and opens the session in a second one.
     // A T3 Code thread has a page to open only when this browser is paired with T3 Code.
     // Otherwise it is followed from the Agents column.
-    const opensTab = !stay && (provider === 'cursor' || t3Origin !== null)
+    const opensTab = !stay && (isCloudProvider(provider) || t3Origin !== null)
     // The desktop app reads from the tab's address which pull request the agent is for, and lists the tab with its agents from the start.
     const desktop = (window as { prDashDesktop?: unknown }).prDashDesktop === true
     const from = pressBox()
@@ -148,9 +149,9 @@ export function useAgentLaunch(): AgentLaunch {
     // In the desktop app the task flies to the window's own list of agents, which the tab is filed in. Here it flies to the agents button.
     if (desktop && agent) sendOffToWindow(from, agentKindLabel(request.kind))
     else sendOffToAgents(from, agentKindLabel(request.kind), agent !== null)
-    if (agent && provider === 'cursor') {
+    if (agent && isCloudProvider(provider)) {
       try {
-        paintCursorLoading(agent, agentWork(request.kind, provider))
+        paintAgentLoading(agent, provider, agentWork(request.kind, provider))
       } catch {
         // The tab still redirects when the session URL is ready.
       }

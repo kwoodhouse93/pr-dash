@@ -6,6 +6,7 @@ import { agentTask } from './agent-tasks.ts'
 import { cursorProvider } from './cursor.ts'
 import type { DashboardDb, RepoAgent } from './db.ts'
 import { Refused } from './errors.ts'
+import { inspectProvider } from './inspect.ts'
 import { installedOrcaAgents, orcaEnvironments, orcaProvider, removable, removeOrcaWorktree } from './orca.ts'
 import { t3Origin } from './t3-home.ts'
 import { t3ConnectedUntil } from './t3-mcp.ts'
@@ -13,6 +14,7 @@ import { checkoutProblem, shortFolder, t3Environments, t3Provider, t3ProjectsByR
 
 export const agentProviders: Record<AgentProviderId, AgentProvider> = {
   cursor: cursorProvider,
+  inspect: inspectProvider,
   t3: t3Provider,
   orca: orcaProvider,
 }

@@ -34,7 +34,7 @@ function providers(read: AgentProvider['read']): Record<AgentProvider['id'], Age
     start: async () => session('new'),
     read,
   })
-  return { t3: one('t3'), cursor: one('cursor'), orca: one('orca') }
+  return { t3: one('t3'), cursor: one('cursor'), inspect: one('inspect'), orca: one('orca') }
 }
 
 let dir = ''

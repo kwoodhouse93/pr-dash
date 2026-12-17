@@ -211,7 +211,7 @@ export type AgentSessionStatus = 'creating' | 'running' | 'waiting' | 'finished'
 export type AgentKind = 'conflict' | 'ci' | 'prompt' | 'thread' | 'threads' | 'stack-threads' | 'tour'
 
 /** Where an agent runs. Each has a provider on the server. */
-export type AgentProviderId = 'cursor' | 't3' | 'orca'
+export type AgentProviderId = 'cursor' | 'inspect' | 't3' | 'orca'
 
 export type AgentSession = {
   provider: AgentProviderId
@@ -223,7 +223,7 @@ export type AgentSession = {
   status: AgentSessionStatus
   result: string | null
   branch: string | null
-  /** The T3 Code environment the session runs in. Null is this machine, and every Cursor session. */
+  /** The T3 Code environment the session runs in. Null is this machine, and every session of another provider. */
   environmentId: string | null
   /** The provider's page for the session, once it has one. */
   url: string | null

@@ -2,6 +2,14 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 17 December 2026
+
+### Start agents in Inspect
+
+Inspect joins Grok Build, T3 Code and Orca as a place to run agents. Pick it under Agents in Settings, for every repository or just one, and start agents from a row as before. Each runs in Inspect's cloud and opens there in a tab, while its progress and reply show in the Agents column. It needs `INSPECT_API_KEY` set on the server and the repository added in Inspect.
+
+![Agents in Settings, with Inspect among the providers and chosen for one repository](media/2026-12-17/inspect-provider.png)
+
 ## 16 December 2026
 
 ### Choose what you are notified about, and where

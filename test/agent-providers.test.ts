@@ -154,8 +154,10 @@ describe('refreshing sessions', () => {
     const down = provider('t3', async () => {
       throw new AgentUnavailable('unreachable', 'T3 Code is not running on this machine.')
     })
-    await refreshSessions({ t3: down, cursor: down, orca: down }, [{ prKey: 'acme/app#1', session: session({ status: 'running' }) }], (_key, next) =>
-      saved.push(next),
+    await refreshSessions(
+      { t3: down, cursor: down, inspect: down, orca: down },
+      [{ prKey: 'acme/app#1', session: session({ status: 'running' }) }],
+      (_key, next) => saved.push(next),
     )
     expect(saved).toHaveLength(1)
     expect(saved[0]).toMatchObject({ status: 'running', updatedAt: '2026-11-20T10:00:00Z' })
@@ -170,9 +172,9 @@ describe('refreshing sessions', () => {
     })
     const up = provider('t3', async (current) => ({ ...current, status: 'finished' }))
     const item = { prKey: 'acme/app#1', session: session({ status: 'running', unreachableSince: since }) }
-    await refreshSessions({ t3: down, cursor: down, orca: down }, [item], (_key, next) => saved.push(next))
+    await refreshSessions({ t3: down, cursor: down, inspect: down, orca: down }, [item], (_key, next) => saved.push(next))
     expect(saved).toHaveLength(0)
-    await refreshSessions({ t3: up, cursor: up, orca: up }, [item], (_key, next) => saved.push(next))
+    await refreshSessions({ t3: up, cursor: up, inspect: up, orca: up }, [item], (_key, next) => saved.push(next))
     expect(saved[0]).toMatchObject({ status: 'finished', unreachableSince: null })
   })
 
@@ -181,8 +183,10 @@ describe('refreshing sessions', () => {
     const broken = provider('t3', async () => {
       throw new Error('unreadable')
     })
-    await refreshSessions({ t3: broken, cursor: broken, orca: broken }, [{ prKey: 'acme/app#2', session: session({ status: 'running' }) }], (_key, next) =>
-      saved.push(next),
+    await refreshSessions(
+      { t3: broken, cursor: broken, inspect: broken, orca: broken },
+      [{ prKey: 'acme/app#2', session: session({ status: 'running' }) }],
+      (_key, next) => saved.push(next),
     )
     expect(saved).toHaveLength(0)
   })
@@ -200,7 +204,7 @@ describe('refreshing sessions', () => {
           await settle?.(current)
         },
       }
-      return { asked, providers: { t3, cursor: t3, orca: t3 } }
+      return { asked, providers: { t3, cursor: t3, inspect: t3, orca: t3 } }
     }
 
     it('settles its thread once the tour is written', async () => {
@@ -244,7 +248,7 @@ describe('refreshing sessions', () => {
       const saved: AgentSession[] = []
       const continued = provider('t3', async (current) => ({ ...current, status: 'running', runId: 'run-2', updatedAt: '2026-11-21T10:00:00Z' }))
       await refreshSessions(
-        { t3: continued, cursor: continued, orca: continued },
+        { t3: continued, cursor: continued, inspect: continued, orca: continued },
         [{ prKey: 'acme/app#1', session: ended }],
         (_key, next) => saved.push(next),
         at,
@@ -256,7 +260,12 @@ describe('refreshing sessions', () => {
     it('is not saved when nothing changed, so it keeps the time it last changed', async () => {
       const saved: AgentSession[] = []
       const still = provider('t3', async (current) => ({ ...current, updatedAt: '2026-11-21T10:00:00Z' }))
-      await refreshSessions({ t3: still, cursor: still, orca: still }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
+      await refreshSessions(
+        { t3: still, cursor: still, inspect: still, orca: still },
+        [{ prKey: 'acme/app#1', session: ended }],
+        (_key, next) => saved.push(next),
+        at,
+      )
       expect(saved).toHaveLength(0)
     })
 
@@ -267,12 +276,17 @@ describe('refreshing sessions', () => {
         organized: { settled: true, snoozed: false, archived: false },
         updatedAt: '2026-11-21T10:00:00Z',
       }))
-      await refreshSessions({ t3: settled, cursor: settled, orca: settled }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
+      await refreshSessions(
+        { t3: settled, cursor: settled, inspect: settled, orca: settled },
+        [{ prKey: 'acme/app#1', session: ended }],
+        (_key, next) => saved.push(next),
+        at,
+      )
       expect(saved).toHaveLength(1)
       expect(saved[0]).toMatchObject({ organized: { settled: true }, updatedAt: ended.updatedAt })
       const again: AgentSession[] = []
       await refreshSessions(
-        { t3: settled, cursor: settled, orca: settled },
+        { t3: settled, cursor: settled, inspect: settled, orca: settled },
         [{ prKey: 'acme/app#1', session: saved[0]! }],
         (_key, next) => again.push(next),
         at,
@@ -287,7 +301,7 @@ describe('refreshing sessions', () => {
         return current
       })
       await refreshSessions(
-        { t3: counting, cursor: counting, orca: counting },
+        { t3: counting, cursor: counting, inspect: counting, orca: counting },
         [
           { prKey: 'acme/app#1', session: session({ status: 'finished', updatedAt: '2026-11-14T09:00:00Z' }) },
           { prKey: 'acme/app#2', session: session({ status: 'expired' }) },
@@ -303,7 +317,12 @@ describe('refreshing sessions', () => {
       const down = provider('t3', async () => {
         throw new AgentUnavailable('unreachable', 'down')
       })
-      await refreshSessions({ t3: down, cursor: down, orca: down }, [{ prKey: 'acme/app#1', session: ended }], (_key, next) => saved.push(next), at)
+      await refreshSessions(
+        { t3: down, cursor: down, inspect: down, orca: down },
+        [{ prKey: 'acme/app#1', session: ended }],
+        (_key, next) => saved.push(next),
+        at,
+      )
       expect(saved).toHaveLength(0)
     })
   })
