@@ -15,12 +15,15 @@ const RULES: [selector: string, sound: Sound][] = [
   // Moving between views: the page tabs, the queue, settings and shortcuts, and what a drawer shows.
   ['.refresh-tool', 'halo-hard'],
   [
-    '.tab, .tally, .tool-btn, .feedback-filters button, .feedback-hit, .agent-all, .pop-back, ' + '.dv-tabs [role="tab"], .dv-panel-toggle, .dv-stack-pr',
+    '.tab, .tally, .tool-btn, .feedback-filters button, .feedback-hit, .agent-all, .pop-back, ' +
+      '.settings-rail button, .settings-results button, ' +
+      '.dv-tabs [role="tab"], .dv-panel-toggle, .dv-stack-pr',
     'halo-shift',
   ],
   // Switching something on or off, choosing from a list, and opening or closing a section.
   [
     '.chip, .chip-x, .sort, .segmented button, .switch, .mark-swatch, .mark-icon, .option, [role="menuitemradio"], ' +
+      '[role="radio"], .theme-card, select.select, ' +
       '.thread-toggle, .queue-row-main, .queue-log-toggle, .agent-row, ' +
       '.dv-icon-btn, .dv-find-case, .dv-tree-file, .dv-tour-steps button, .dv-expand-button, .dv-plus',
     'halo-soft',
@@ -37,7 +40,7 @@ let enabled = false
 
 export function soundFor(target: EventTarget | null): Sound | null {
   if (!(target instanceof Element)) return null
-  const control = target.closest('button, [data-sound]')
+  const control = target.closest('button, select, [data-sound]')
   if (!control || control.matches(':disabled, [aria-disabled="true"]')) return null
   const named = control.getAttribute('data-sound')
   if (named === 'off') return null

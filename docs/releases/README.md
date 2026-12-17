@@ -4,6 +4,10 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### Sounds across Settings
+
+With Button sounds on, the rest of Settings now sounds too: moving between its pages, picking a search result, choosing a theme or a merge method, and opening a menu. Switches, segmented choices and the lines that open and shut already did.
+
 ### Search settings
 
 A search box sits above the list of pages in Settings. Type a setting's name, or another word for it such as "squash" or "fallback", and the matches are listed with the page each is on. Pick one, or press Enter, to go to it; the setting is marked for a moment so you can see where it is. Repositories and agent providers can be found by name too, and by other names: "cursor" finds Grok Build, and "merge requests" finds Pull requests.
