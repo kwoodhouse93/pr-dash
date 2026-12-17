@@ -1,6 +1,16 @@
-import { agentBlocker, isAgentProvider, LOCAL_ENVIRONMENT, parseAgentRequest, PROMPT_LIMIT, T3_CONNECTED_PATH, type ThreadFix } from '../../shared/agents.ts'
+import {
+  agentBlocker,
+  isAgentProvider,
+  LOCAL_ENVIRONMENT,
+  parseAgentRequest,
+  PROMPT_LIMIT,
+  providerEnabled,
+  providerLabel,
+  T3_CONNECTED_PATH,
+  type ThreadFix,
+} from '../../shared/agents.ts'
 import { threadFix } from '../../shared/feedback.ts'
-import type { PullRequest } from '../../shared/types.ts'
+import type { AgentProviderId, PullRequest } from '../../shared/types.ts'
 import { agentChecks, launchAgent, wholeStackOf } from '../agents.ts'
 import { messageOf, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
@@ -41,7 +51,9 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
   app.get('/api/agents/checks', async (c) => c.json(await agentChecks(db)))
 
   app.post('/api/agents', async (c) => {
-    const { defaultProvider, fallbackProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await read<{
+    const { defaultProvider, fallbackProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup, provider, enabled } = await read<{
+      provider: unknown
+      enabled: unknown
       defaultProvider: unknown
       fallbackProvider: unknown
       defaultEnvironmentId: unknown
@@ -49,11 +61,23 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
       defaultOrcaEnvironment: unknown
       orcaCleanup: unknown
     }>(c)
-    if (orcaCleanup !== undefined) {
+    const routing = db.agentRouting()
+    const mustBeOn = (id: AgentProviderId) => {
+      if (!providerEnabled(routing, id)) throw new Refused(`${providerLabel(id)} is switched off. Switch it on first.`, 409)
+    }
+    if (enabled !== undefined) {
+      if (!isAgentProvider(provider) || typeof enabled !== 'boolean') throw new Refused('Say which agent provider to switch on or off.')
+      if (!enabled && routing.defaultProvider === provider)
+        throw new Refused(`Agents start with ${providerLabel(provider)}. Choose another provider to start them with before switching it off.`, 409)
+      db.setProviderEnabled(provider, enabled)
+      // A provider that is off is not one to offer in another's place.
+      if (!enabled && routing.fallbackProvider === provider) db.setFallbackProvider(null)
+    } else if (orcaCleanup !== undefined) {
       if (typeof orcaCleanup !== 'boolean') throw new Refused('Say whether to remove the worktrees.')
       db.setOrcaCleanup(orcaCleanup)
     } else if (fallbackProvider !== undefined) {
       if (fallbackProvider !== null && !isAgentProvider(fallbackProvider)) throw new Refused('Pick an agent provider from the list.')
+      if (fallbackProvider !== null) mustBeOn(fallbackProvider)
       db.setFallbackProvider(fallbackProvider)
     } else if (defaultOrcaEnvironment !== undefined) {
       db.setDefaultOrcaEnvironment(defaultOrcaEnvironment === null ? null : await pairedOrcaServer(defaultOrcaEnvironment))
@@ -63,6 +87,7 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
       db.setDefaultEnvironment(defaultEnvironmentId === null ? null : await linkedEnvironment(defaultEnvironmentId))
     } else {
       if (!isAgentProvider(defaultProvider)) throw new Refused('Pick an agent provider from the list.')
+      mustBeOn(defaultProvider)
       db.setDefaultProvider(defaultProvider)
     }
     return c.json(db.snapshot())

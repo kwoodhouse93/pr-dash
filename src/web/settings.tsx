@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import type { AgentChecks } from '../shared/agents.ts'
+import { type AgentChecks, strandedRepos } from '../shared/agents.ts'
 import { STACK_METHOD_NOTES, STACK_METHODS, stackMethodLabel, type StackMethod } from '../shared/queue.ts'
 import { parseRepoName, removalWarning, type RepoCatalog, type RepoChoice } from '../shared/repos.ts'
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/themes.ts'
@@ -60,6 +60,9 @@ export function settingsAttention(about: {
   const wants: Partial<Record<SettingsTab, string>> = {}
   if (agentsNeedAttention(about.repos, about.agentRouting, about.agentChecks, about.t3Origin, about.t3PairPrompt))
     wants.agents = 'An agent provider needs a look'
+  // Only a change here puts it right: another provider for the repository, or the one it names switched back on.
+  if (strandedRepos(about.agentRouting).some((repo) => about.repos.includes(repo)))
+    wants.repositories = 'A repository is set to an agent provider that is switched off'
   if (about.status?.graphql.paused) wants.sync = 'List refreshes are paused'
   return wants
 }

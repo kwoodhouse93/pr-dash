@@ -89,6 +89,23 @@ describe('api routes', () => {
     expect(same.status).toBe(304)
   })
 
+  it('switches an agent provider off, but not the one agents start with, and stops offering it', async () => {
+    const headers = { host: '127.0.0.1:4317', 'content-type': 'application/json' }
+    const send = (body: unknown) => app.request('/api/agents', { method: 'POST', headers, body: JSON.stringify(body) })
+    const agents = async (response: Response) => ((await response.json()) as { agents: unknown }).agents
+    await send({ fallbackProvider: 'orca' })
+    // Agents start with Grok Build until another is chosen.
+    const refused = await send({ provider: 'cursor', enabled: false })
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toMatchObject({ error: expect.stringMatching(/Choose another provider/) })
+    expect(await agents(await send({ provider: 'orca', enabled: false }))).toMatchObject({ disabledProviders: ['orca'], fallbackProvider: null })
+    expect((await send({ defaultProvider: 'orca' })).status).toBe(409)
+    expect((await send({ fallbackProvider: 'orca' })).status).toBe(409)
+    expect((await send({ provider: 'nope', enabled: false })).status).toBe(400)
+    expect(await agents(await send({ provider: 'orca', enabled: true }))).toMatchObject({ disabledProviders: [] })
+    expect((await send({ defaultProvider: 'orca' })).status).toBe(200)
+  })
+
   it("takes T3 Code's answer to a sign-in from T3 Code's own page, and turns down one it did not start", async () => {
     // The browser arrives from T3 Code's page, which the API itself refuses as another site.
     const headers = { host: '127.0.0.1:4317', 'sec-fetch-site': 'cross-site' }

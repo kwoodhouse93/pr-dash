@@ -17,6 +17,7 @@ vi.mock('../src/web/api.ts', () => ({
     setDefaultOrcaAgent: vi.fn(),
     setDefaultOrcaEnvironment: vi.fn(),
     setOrcaCleanup: vi.fn(),
+    setAgentProviderEnabled: vi.fn(),
     setRepoAgent: vi.fn(),
     pairT3: vi.fn(),
     pairT3Remote: vi.fn(),
@@ -569,12 +570,37 @@ describe('agent settings and launch', () => {
     expect(paired).toEqual(['http://127.0.0.1:3773'])
   })
 
+  it('switches a provider off, strikes it from the choices, and says which repository follows the default meanwhile', async () => {
+    vi.mocked(api.agentChecks).mockResolvedValue(checks())
+    const off = routing({ defaultProvider: 'inspect', repos: { 'acme/web': 't3' }, disabledProviders: ['t3'] })
+    vi.mocked(api.setAgentProviderEnabled).mockResolvedValue({ agents: off } as Snapshot)
+    await render(<Panel routing={routing({ defaultProvider: 'inspect', repos: { 'acme/web': 't3' } })} />)
+    const use = (name: string) => document.querySelector(`[role="switch"][aria-label="Use ${name}"]`) as HTMLButtonElement
+    // The one agents start with stays on, and one that is not set up has nothing to switch.
+    expect([use('Inspect').disabled, use('Inspect').getAttribute('aria-checked')]).toEqual([true, 'true'])
+    expect([use('Grok Build').disabled, use('Grok Build').getAttribute('aria-checked')]).toEqual([true, 'false'])
+    expect(use('T3 Code').getAttribute('aria-checked')).toBe('true')
+    await act(async () => use('T3 Code').click())
+    expect(api.setAgentProviderEnabled).toHaveBeenCalledWith('t3', false)
+    const t3 = document.querySelectorAll('.agent-provider')[2]
+    expect(t3?.hasAttribute('data-off')).toBe(true)
+    expect(t3?.querySelector('.agent-health-state')?.textContent).toBe('Switched off')
+    expect(t3?.querySelector('.agent-stranded')?.textContent).toContain('acme/web is set to T3 Code, and uses Inspect while it is off.')
+    const choice = [...document.querySelectorAll('[aria-label="Default agent provider"] button')].find((button) => button.textContent === 'T3 Code')
+    expect((choice as HTMLButtonElement).disabled).toBe(true)
+    // The repository keeps its choice, flagged, and cannot be newly set to a provider that is off.
+    const select = document.querySelector('[aria-label="Agent provider for acme/web"]') as HTMLSelectElement
+    expect(select.value).toBe('t3')
+    expect(select.parentElement?.querySelector('.agent-off-note')?.textContent).toBe('Uses Inspect while it is off')
+    expect([...select.options].find((option) => option.value === 't3')?.disabled).toBe(true)
+  })
+
   it('says a paired browser is paired, and forgets it when asked', async () => {
     vi.mocked(api.agentChecks).mockResolvedValue(checks())
     const paired: (string | null)[] = []
     await render(<Panel repos={[]} t3Origin="http://127.0.0.1:3773" onT3Origin={(origin) => paired.push(origin)} />)
     // Nothing starts with T3 Code and it needs nothing, so its card is shut and says so on its line.
-    const head = document.querySelectorAll('.agent-provider')[2]?.querySelector('button.agent-head') as HTMLElement
+    const head = document.querySelectorAll('.agent-provider')[2]?.querySelector('button.agent-scan') as HTMLElement
     expect(head.getAttribute('aria-expanded')).toBe('false')
     expect(head.querySelector('.agent-summary')?.textContent).toBe('This machine · paired')
     await act(async () => head.click())

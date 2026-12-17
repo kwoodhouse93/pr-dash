@@ -105,6 +105,7 @@ export const api = {
   replyToOrca: (agentId: string, text: string) => post<{ sent: boolean }>('/api/agents/orca/reply', { agentId, text }),
   setDefaultOrcaAgent: (defaultOrcaAgent: string | null) => post<Snapshot>('/api/agents', { defaultOrcaAgent }),
   setDefaultOrcaEnvironment: (defaultOrcaEnvironment: string | null) => post<Snapshot>('/api/agents', { defaultOrcaEnvironment }),
+  setAgentProviderEnabled: (provider: AgentProviderId, enabled: boolean) => post<Snapshot>('/api/agents', { provider, enabled }),
   setOrcaCleanup: (orcaCleanup: boolean) => post<Snapshot>('/api/agents', { orcaCleanup }),
   setDefaultAgent: (defaultProvider: AgentProviderId) => post<Snapshot>('/api/agents', { defaultProvider }),
   setFallbackAgent: (fallbackProvider: AgentProviderId | null) => post<Snapshot>('/api/agents', { fallbackProvider }),

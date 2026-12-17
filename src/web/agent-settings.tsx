@@ -8,7 +8,10 @@ import {
   environmentName,
   LOCAL_ENVIRONMENT,
   pairingCode,
+  providerEnabled,
+  providerFor,
   providerLabel,
+  strandedRepos,
   type T3Environment,
 } from '../shared/agents.ts'
 import type { AgentProviderId, AgentRouting, Snapshot } from '../shared/types.ts'
@@ -91,7 +94,7 @@ function rowsOf(repos: string[], routing: AgentRouting, checks: AgentChecks | nu
 /** Some repository's T3 Code threads start on another environment, which PR Dash reaches through its own sign-in to T3 Code. */
 function startsRemotely(rows: Row[], routing: AgentRouting): boolean {
   const fallback = routing.defaultEnvironmentId ?? null
-  return rows.some((row) => (row.provider ?? routing.defaultProvider) === 't3' && environmentFor(fallback, row.environmentId) !== null)
+  return rows.some((row) => providerFor(routing, row.repo) === 't3' && environmentFor(fallback, row.environmentId) !== null)
 }
 
 /**
@@ -108,7 +111,7 @@ export function agentsNeedAttention(
   if (!checks) return false
   const chosen = routing ?? DEFAULT_ROUTING
   const rows = rowsOf(repos, chosen, checks)
-  const used = new Set<AgentProviderId>([chosen.defaultProvider, ...rows.flatMap((row) => row.provider ?? [])])
+  const used = new Set<AgentProviderId>([chosen.defaultProvider, ...rows.map((row) => providerFor(chosen, row.repo))])
   if (checks.providers.some(({ id, health }) => used.has(id) && health.state !== 'ready')) return true
   if (!used.has('t3')) return false
   return pairingFlagged(pairingOf(checks, t3Origin), pairPrompt) || (startsRemotely(rows, chosen) && !checks.t3.connectedUntil)
@@ -238,7 +241,7 @@ export function AgentSettingsPanel({
 }) {
   const { routing, checks, rows, check, save, busy, checking, error, fallback, environments, unlisted, choosing } = setup
   const { orcaAgents, orcaDefault, orcaServers, orcaMachine, orcaChoosing } = setup
-  const usesT3 = (row: Row) => (row.provider ?? routing.defaultProvider) === 't3'
+  const usesT3 = (row: Row) => providerFor(routing, row.repo) === 't3'
   const running = checks?.t3Origin ?? null
   const pairing = pairingOf(checks, t3Origin)
   const flagged = pairingFlagged(pairing, pairPrompt)
@@ -246,7 +249,8 @@ export function AgentSettingsPanel({
   const unconnected = checks !== null && remote && !checks.t3.connectedUntil
 
   const differing = rows.filter((row) => row.provider !== null).length
-  const used = new Set<AgentProviderId>([routing.defaultProvider, ...rows.flatMap((row) => row.provider ?? [])])
+  const used = new Set<AgentProviderId>([routing.defaultProvider, ...rows.map((row) => providerFor(routing, row.repo))])
+  const stranded = strandedRepos(routing).filter((repo) => rows.some((row) => row.repo === repo))
   // A provider in use, or one that needs something, is open. One that nothing starts with keeps to its line
   // until it is asked for. Opening or shutting one by hand holds from then on.
   const [chosen, setChosen] = useState<Partial<Record<AgentProviderId, boolean>>>({})
@@ -289,7 +293,9 @@ export function AgentSettingsPanel({
                 key={provider.id}
                 type="button"
                 aria-pressed={routing.defaultProvider === provider.id}
-                disabled={busy}
+                data-off={providerEnabled(routing, provider.id) ? undefined : ''}
+                title={providerEnabled(routing, provider.id) ? undefined : `${provider.label} is switched off`}
+                disabled={busy || !providerEnabled(routing, provider.id)}
                 onClick={() => void save(() => api.setDefaultAgent(provider.id))}
               >
                 {provider.label}
@@ -308,8 +314,9 @@ export function AgentSettingsPanel({
           >
             <option value="">Whichever is ready</option>
             {AGENT_PROVIDERS.map((provider) => (
-              <option key={provider.id} value={provider.id}>
+              <option key={provider.id} value={provider.id} disabled={!providerEnabled(routing, provider.id)}>
                 {provider.label}
+                {providerEnabled(routing, provider.id) ? '' : ' (switched off)'}
               </option>
             ))}
           </select>
@@ -321,6 +328,11 @@ export function AgentSettingsPanel({
         // Only the providers with something to set have anything to open.
         const settable = id === 't3' || id === 'orca'
         const shown = settable && isOpen(id)
+        const on = providerEnabled(routing, id)
+        const isDefault = routing.defaultProvider === id
+        // Not set up, it could start nothing anyway, so there is nothing to switch until it is.
+        const unready = health?.state === 'unconfigured'
+        const left = stranded.filter((repo) => routing.repos[repo] === id)
         const head = (
           <>
             <span className="agent-health">
@@ -329,11 +341,10 @@ export function AgentSettingsPanel({
                 {providerLabel(id)}
                 {health?.detail && health.state === 'ready' ? <span className="panel-note">{health.detail}</span> : null}
               </span>
-              <span className="agent-health-state">{health ? healthLabel(health) : 'Checking…'}</span>
+              <span className="agent-health-state">{!on ? 'Switched off' : health ? healthLabel(health) : 'Checking…'}</span>
             </span>
             {routing.defaultProvider === id ? <span className="agent-default">Default</span> : null}
             {settable && !shown ? <span className="agent-summary">{summary(id)}</span> : null}
-            {settable ? <Icon name="caret" className="repo-caret" /> : null}
           </>
         )
         return (
@@ -343,15 +354,38 @@ export function AgentSettingsPanel({
             data-state={health?.state ?? 'checking'}
             data-flagged={id === 't3' && (flagged || unconnected) ? '' : undefined}
             data-open={shown ? '' : undefined}
+            data-off={on ? undefined : ''}
           >
-            {settable ? (
-              <button type="button" className="agent-head" aria-expanded={shown} onClick={() => toggle(id)}>
-                {head}
-              </button>
-            ) : (
-              <div className="agent-head">{head}</div>
-            )}
-            {health?.detail && health.state !== 'ready' ? <p className="agent-provider-line panel-note">{health.detail}</p> : null}
+            <div className="agent-head">
+              {settable ? (
+                <button type="button" className="agent-scan" aria-expanded={shown} onClick={() => toggle(id)}>
+                  <Icon name="caret" className="repo-caret" />
+                  {head}
+                </button>
+              ) : (
+                <div className="agent-scan">{head}</div>
+              )}
+              <span title={isDefault ? 'Agents start with this one. Choose another to switch it off.' : unready && on ? 'Not set up yet' : undefined}>
+                <Switch
+                  label={`Use ${providerLabel(id)}`}
+                  on={on && !unready}
+                  disabled={busy || isDefault || (unready && on)}
+                  onChange={(next) => void save(() => api.setAgentProviderEnabled(id, next))}
+                />
+              </span>
+            </div>
+            {on && health?.detail && health.state !== 'ready' ? <p className="agent-provider-line panel-note">{health.detail}</p> : null}
+            {left.length > 0 ? (
+              <p className="agent-stranded">
+                {left.join(', ')} {left.length === 1 ? 'is' : 'are'} set to {providerLabel(id)}, and {left.length === 1 ? 'uses' : 'use'}{' '}
+                {providerLabel(routing.defaultProvider)} while it is off.{' '}
+                {onRepositories ? (
+                  <button type="button" className="text-btn" onClick={onRepositories}>
+                    Repositories
+                  </button>
+                ) : null}
+              </p>
+            ) : null}
             <Fold open={shown}>
               <div className="agent-provider-lines">
                 {id === 't3' ? (
@@ -796,7 +830,13 @@ function T3Pairing({
 /** How one repository differs from the agent defaults, in a few words, or null when it follows them. */
 export function repoAgentSummary(routing: AgentRouting | undefined, repo: string): string | null {
   const provider = (routing ?? DEFAULT_ROUTING).repos[repo]
-  return provider ? providerLabel(provider) : null
+  return provider && providerEnabled(routing, provider) ? providerLabel(provider) : null
+}
+
+/** The provider a repository is set to that is switched off, so that it follows the default instead. Null when there is none. */
+export function repoAgentOff(routing: AgentRouting | undefined, repo: string): AgentProviderId | null {
+  const provider = (routing ?? DEFAULT_ROUTING).repos[repo]
+  return provider && !providerEnabled(routing, provider) ? provider : null
 }
 
 /** One repository's agent: which provider starts it, where it runs, and the folder or agent it uses there. */
@@ -804,9 +844,10 @@ export function RepoAgentSetting({ setup, repo }: { setup: AgentSetup; repo: str
   const row = setup.rows.find((item) => item.repo === repo)
   if (!row) return null
   const { routing, checks } = setup
-  const provider = row.provider ?? routing.defaultProvider
+  const provider = providerFor(routing, repo)
   return (
     <RepoRow
+      off={routing.disabledProviders ?? []}
       row={row}
       needsCheckout={provider === 't3'}
       orca={
@@ -836,10 +877,13 @@ function RepoRow({
   unlisted,
   fallback,
   defaultProvider,
+  off,
   busy,
   onSave,
 }: {
   row: Row
+  /** The providers switched off, which a repository cannot be set to. One already set to one follows the default. */
+  off: AgentProviderId[]
   /** This repository's agents start in T3 Code, which needs a folder to work in. */
   needsCheckout: boolean
   /**
@@ -901,11 +945,15 @@ function RepoRow({
       >
         <option value="">Default ({providerLabel(defaultProvider)})</option>
         {AGENT_PROVIDERS.map((provider) => (
-          <option key={provider.id} value={provider.id}>
+          <option key={provider.id} value={provider.id} disabled={off.includes(provider.id)}>
             {provider.label}
+            {off.includes(provider.id) ? ' (switched off)' : ''}
           </option>
         ))}
       </select>
+      {row.provider && off.includes(row.provider) ? (
+        <span className="repo-flag agent-off-note">Uses {providerLabel(defaultProvider)} while it is off</span>
+      ) : null}
       {needsCheckout && choosing ? (
         <select
           className="select"

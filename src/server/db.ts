@@ -112,6 +112,8 @@ export type DashboardDb = {
   /** The paired Orca server that runs agents unless a repository says otherwise. Null is this machine. */
   setDefaultOrcaEnvironment(environmentId: string | null): void
   setOrcaCleanup(on: boolean): void
+  /** Switches a provider off, so that it starts no agent, or back on. */
+  setProviderEnabled(provider: AgentProviderId, on: boolean): void
   /** The pull requests known to have merged since `at`. */
   mergedSince(at: string): string[]
   /** What each repository has set for agents. A repository with nothing set is left out. */
@@ -322,7 +324,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
   function agentRouting(): AgentRouting {
     const row = db
       .prepare(
-        'SELECT default_provider, fallback_provider, default_environment_id, orca_agent, orca_environment, orca_cleanup FROM agent_settings WHERE id = 1',
+        'SELECT default_provider, fallback_provider, default_environment_id, orca_agent, orca_environment, orca_cleanup, disabled_providers FROM agent_settings WHERE id = 1',
       )
       .get() as
       | {
@@ -332,6 +334,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
           orca_agent: string | null
           orca_environment: string | null
           orca_cleanup: number
+          disabled_providers: string
         }
       | undefined
     const repos: AgentRouting['repos'] = {}
@@ -358,6 +361,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
       orcaEnvironments,
       defaultOrcaEnvironment: row?.orca_environment ?? null,
       orcaCleanup: (row?.orca_cleanup ?? 1) === 1,
+      disabledProviders: (row?.disabled_providers ?? '').split(',').filter(isAgentProvider),
     }
   }
 
@@ -913,6 +917,15 @@ export function openDatabase(file = databasePath()): DashboardDb {
         `INSERT INTO agent_settings (id, default_provider, orca_cleanup) VALUES (1, ?, ?)
          ON CONFLICT(id) DO UPDATE SET orca_cleanup = excluded.orca_cleanup`,
       ).run(DEFAULT_ROUTING.defaultProvider, on ? 1 : 0)
+    },
+    setProviderEnabled(provider, on) {
+      const off = new Set(agentRouting().disabledProviders)
+      if (on) off.delete(provider)
+      else off.add(provider)
+      db.prepare(
+        `INSERT INTO agent_settings (id, default_provider, disabled_providers) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET disabled_providers = excluded.disabled_providers`,
+      ).run(DEFAULT_ROUTING.defaultProvider, [...off].join(','))
     },
     setDefaultOrcaAgent(agent) {
       db.prepare(

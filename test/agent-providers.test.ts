@@ -11,6 +11,7 @@ import {
   LOCAL_ENVIRONMENT,
   pairingCode,
   providerFor,
+  strandedRepos,
   sessionActive,
   sessionLinks,
   leadingStatus,
@@ -55,6 +56,41 @@ describe('agent routing', () => {
     expect(providerFor(routing, 'acme/app')).toBe('t3')
     expect(providerFor(routing, 'acme/web')).toBe('cursor')
     expect(providerFor(undefined, 'acme/app')).toBe('cursor')
+  })
+
+  it("never uses a provider that is switched off: its repositories follow the default, and it is not offered in another's place", () => {
+    const routing = {
+      defaultProvider: 't3' as const,
+      fallbackProvider: 'orca' as const,
+      repos: { 'acme/web': 'orca' as const, 'acme/api': 'inspect' as const },
+      disabledProviders: ['orca' as const],
+    }
+    expect(providerFor(routing, 'acme/web')).toBe('t3')
+    expect(providerFor(routing, 'acme/api')).toBe('inspect')
+    expect(strandedRepos(routing)).toEqual(['acme/web'])
+    expect(strandedRepos({ ...routing, disabledProviders: [] })).toEqual([])
+    expect(fallbackOrder(routing, 't3')).toEqual(['cursor', 'inspect'])
+    expect(againProvider(routing, 'acme/api', 'inspect')).toBe('inspect')
+  })
+
+  it('refuses to start an agent with a provider that is switched off, and keeps the switch', async () => {
+    const db = openDatabase(path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-agents-')), 'db.sqlite'))
+    db.setDefaultProvider('t3')
+    db.setProviderEnabled('cursor', false)
+    db.setProviderEnabled('orca', false)
+    expect(db.agentRouting().disabledProviders).toEqual(['cursor', 'orca'])
+    const cursor = vi.spyOn(agentProviders.cursor, 'start')
+    // Asked for by name, as a retry with another provider does.
+    await expect(launchAgent(db, pullRequest(1), { kind: 'prompt', prompt: 'Fix it.' }, 'cursor')).rejects.toThrow('Grok Build is switched off in Settings.')
+    expect(cursor).not.toHaveBeenCalled()
+    // When the usual provider cannot start, one that is off is not offered, though it is ready.
+    vi.spyOn(agentProviders.t3, 'start').mockRejectedValue(new AgentUnavailable('unreachable', 'T3 Code is not running.'))
+    vi.spyOn(agentProviders.cursor, 'health').mockResolvedValue({ state: 'ready', detail: null })
+    vi.spyOn(agentProviders.inspect, 'health').mockResolvedValue({ state: 'ready', detail: null })
+    await expect(launchAgent(db, pullRequest(1), { kind: 'prompt', prompt: 'Fix it.' }, null)).rejects.toMatchObject({ provider: 't3', fallback: 'inspect' })
+    db.setProviderEnabled('cursor', true)
+    expect(db.agentRouting().disabledProviders).toEqual(['orca'])
+    vi.restoreAllMocks()
   })
 
   it('offers the chosen fallback first, and never the provider that failed', () => {
@@ -146,6 +182,7 @@ describe('agent routing', () => {
       orcaEnvironments: {},
       defaultOrcaEnvironment: null,
       orcaCleanup: true,
+      disabledProviders: [],
     })
     db.setDefaultProvider('t3')
     db.setFallbackProvider('inspect')
@@ -167,6 +204,7 @@ describe('agent routing', () => {
       orcaEnvironments: {},
       defaultOrcaEnvironment: null,
       orcaCleanup: true,
+      disabledProviders: [],
     }
     expect(db.agentRouting()).toEqual(routing)
     expect(db.snapshot().agents).toEqual(routing)

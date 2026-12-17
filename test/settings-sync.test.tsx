@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SyncStatus } from '../src/web/api.ts'
-import { SettingsPage, type SettingsTab } from '../src/web/settings.tsx'
+import { SettingsPage, type SettingsTab, settingsAttention } from '../src/web/settings.tsx'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -34,6 +34,17 @@ function status(patch: Partial<SyncStatus> = {}): SyncStatus {
 }
 
 describe('settings sync queue', () => {
+  it('wants a look at Repositories while one is set to an agent provider that is switched off', () => {
+    const about = { repos: ['acme/web'], agentChecks: null, t3Origin: null, t3PairPrompt: true, status: null }
+    const routing = { defaultProvider: 't3' as const, repos: { 'acme/web': 'orca' as const, 'acme/gone': 'cursor' as const } }
+    expect(settingsAttention({ ...about, agentRouting: routing })).toEqual({})
+    expect(settingsAttention({ ...about, agentRouting: { ...routing, disabledProviders: ['orca'] } })).toEqual({
+      repositories: 'A repository is set to an agent provider that is switched off',
+    })
+    // A repository no longer synced has no line to put it right on.
+    expect(settingsAttention({ ...about, agentRouting: { ...routing, disabledProviders: ['cursor'] } })).toEqual({})
+  })
+
   let root: Root | null = null
 
   beforeEach(() => {
