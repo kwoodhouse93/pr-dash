@@ -30,6 +30,17 @@ describe('soundFor', () => {
     expect(soundFor(control('<button class="dv-caret" aria-expanded="true">Fold</button>'))).toBeNull()
   })
 
+  it('sounds the controls of Settings: its pages, what search finds, and each kind of choice', () => {
+    expect(soundFor(control('<nav class="settings-rail"><button data-hit>Agents</button></nav>'))).toBe('halo-shift')
+    expect(soundFor(control('<ul class="settings-results"><li><button data-hit>Merge method</button></li></ul>'))).toBe('halo-shift')
+    expect(soundFor(control('<button role="radio" aria-checked="false">Top-down</button>'))).toBe('halo-soft')
+    expect(soundFor(control('<button class="theme-card">Ember</button>'))).toBe('halo-soft')
+    expect(soundFor(control('<select class="select"><option>Inspect</option></select>'))).toBe('halo-soft')
+    expect(soundFor(control('<button class="switch" role="switch">Use Orca</button>'))).toBe('halo-soft')
+    expect(soundFor(control('<button class="repo-toggle" aria-expanded="false">acme/web</button>'))).toBe('halo-soft')
+    expect(soundFor(control('<select class="select" disabled><option>Inspect</option></select>'))).toBeNull()
+  })
+
   it('sounds a button that opens a popup, whatever it looks like', () => {
     expect(soundFor(control('<button class="ci-pill" aria-expanded="false">Checks</button>'))).toBe('halo-soft')
     expect(soundFor(control('<button class="section-toggle" aria-expanded="true">Fold</button>'))).toBeNull()
