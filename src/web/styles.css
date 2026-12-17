@@ -2820,6 +2820,31 @@ tr.draft .cobweb { opacity: 0.5; }
 
 /* Settings: the trimmings wrap as a set of chips. */
 .xmas-setting .segmented { flex-wrap: wrap; justify-content: flex-end; }
+.xmas-setting { flex-wrap: wrap; }
+/* Christmas has a card of its own in Settings, edged in red with a string of lights along the top. */
+.xmas-panel {
+  position: relative;
+  border-color: color-mix(in oklab, var(--red) 45%, var(--line));
+  background: linear-gradient(color-mix(in oklab, var(--red) 9%, var(--bg-child)), var(--bg-child) 76px);
+}
+.xmas-panel::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 14px;
+  right: 14px;
+  height: 11px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-red) 96%, transparent) 0 0 / 150px 11px repeat-x,
+    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-gold) 96%, transparent) 30px 0 / 150px 11px repeat-x,
+    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-green) 96%, transparent) 60px 0 / 150px 11px repeat-x,
+    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-blue) 96%, transparent) 90px 0 / 150px 11px repeat-x,
+    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-purple) 96%, transparent) 120px 0 / 150px 11px repeat-x;
+  filter: drop-shadow(0 1px 3px color-mix(in oklab, var(--xmas-gold) 60%, transparent));
+}
+.xmas-head { align-items: center; padding-top: 16px; }
+.xmas-head h2 { flex: 1; }
 .xmas-extras { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 460px; }
 
 /* The review page: a pull request's changes over the whole window, with the files down the side. */

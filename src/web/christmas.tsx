@@ -45,6 +45,8 @@ import {
 } from '../shared/scene.ts'
 import { setClocks } from '../shared/clocks.ts'
 import { reducedMotion } from './animations.ts'
+import { InfoTip } from './info-tip.tsx'
+import { Fold } from './motion.tsx'
 import { setSnowflakeConfetti } from './confetti.ts'
 import { driveSnowplough } from './plough.ts'
 import { flySleigh, setMergeSleigh } from './sleigh.ts'
@@ -455,38 +457,36 @@ const EXTRA_LABELS: Record<Extra, string> = {
   countdown: 'Countdown',
 }
 
-/** Christmas in Settings, once the decorations have been put up this year. */
+/** Christmas in Settings, once the decorations have been put up this year: the head of its own card, and the rows under it. */
 export function ChristmasSettings({ christmas, onChange, desktop }: { christmas: Christmas; onChange: (next: Christmas) => void; desktop: boolean }) {
   const set = (patch: Partial<Christmas>) => onChange({ ...christmas, ...patch })
   return (
     <>
-      <div className="panel-row setting">
-        <h3>Christmas</h3>
+      <header className="panel-head xmas-head">
+        <h2>Christmas</h2>
         <Switch label="Christmas" on={christmas.on} onChange={(on) => set({ on })} />
-      </div>
+      </header>
       {christmas.on ? (
         <>
           <div className="panel-row setting xmas-setting">
             <h3>Fairy lights</h3>
-            <div className="segmented" role="group" aria-label="Fairy lights">
+            <select
+              className="select"
+              aria-label="Fairy lights"
+              value={christmas.lights}
+              onChange={(event) => {
+                if (christmas.lights === 'off') askLightsIntro()
+                set({ lights: event.target.value as Christmas['lights'] })
+              }}
+            >
               {(['off', ...LIGHT_PATTERNS] as const).map((choice) => (
-                <button
-                  key={choice}
-                  type="button"
-                  aria-pressed={christmas.lights === choice}
-                  onClick={() => {
-                    if (christmas.lights === 'off') askLightsIntro()
-                    set({ lights: choice })
-                  }}
-                >
+                <option key={choice} value={choice}>
                   {choice === 'off' ? 'Off' : PATTERN_LABELS[choice]}
-                </button>
+                </option>
               ))}
-            </div>
-          </div>
-          {christmas.lights === 'off' ? null : (
-            <div className="panel-row setting xmas-setting">
-              <h3>Light colours</h3>
+            </select>
+            {/* The colours only show on lights that are lit, so they share the row. */}
+            {christmas.lights === 'off' ? null : (
               <div className="segmented" role="group" aria-label="Light colours">
                 {(Object.keys(COLOUR_LABELS) as LightColours[]).map((choice) => (
                   <button key={choice} type="button" aria-pressed={christmas.colours === choice} onClick={() => set({ colours: choice })}>
@@ -494,8 +494,8 @@ export function ChristmasSettings({ christmas, onChange, desktop }: { christmas:
                   </button>
                 ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
           <div className="panel-row setting xmas-setting">
             <h3>Snow</h3>
             <div className="segmented" role="group" aria-label="Snow">
@@ -520,12 +520,11 @@ export function ChristmasSettings({ christmas, onChange, desktop }: { christmas:
             <SceneSettings scene={christmas.scene} onChange={(scene) => set({ scene })} />
           ) : (
             <div className="panel-row setting">
-              <div>
-                <h3>Sidebar scene</h3>
-                <p className="panel-note">
-                  A fireplace or Christmas tree at the foot of the sidebar, dressed as you like. It needs the desktop app, where it is set up here.
-                </p>
-              </div>
+              <h3>
+                Sidebar scene
+                <InfoTip about="the sidebar scene">A fireplace or Christmas tree at the foot of the sidebar, dressed as you like. It is set up here.</InfoTip>
+              </h3>
+              <span className="panel-note">In the desktop app</span>
             </div>
           )}
         </>
@@ -651,6 +650,8 @@ function SceneSettings({ scene, onChange }: { scene: Scene; onChange: (next: Sce
   const tree = treePlacement(scene.show)
   const preview = useRef<HTMLDivElement>(null)
   const markup = sceneSvg(scene, fresh)
+  // The dressing is a dozen choices and a preview, so it stays folded until asked for.
+  const [dressing, setDressing] = useState(false)
 
   // The clocks keep time: set when the drawing changes, and again every few seconds.
   useLayoutEffect(() => {
@@ -683,19 +684,33 @@ function SceneSettings({ scene, onChange }: { scene: Scene; onChange: (next: Sce
   return (
     <>
       <div className="panel-row setting xmas-setting">
-        <div>
-          <h3>Sidebar scene</h3>
-          <p className="panel-note">At the foot of the sidebar, under your tabs.</p>
-        </div>
+        <h3>
+          Sidebar scene
+          <InfoTip about="the sidebar scene">At the foot of the sidebar, under your tabs.</InfoTip>
+        </h3>
+        {scene.show === 'off' ? null : (
+          <button type="button" className="text-btn" aria-expanded={dressing} onClick={() => setDressing((current) => !current)}>
+            {dressing ? 'Done' : 'Dress it'}
+          </button>
+        )}
         <div className="segmented" role="group" aria-label="Sidebar scene">
           {SCENE_SHOWS.map((choice) => (
-            <button key={choice} type="button" aria-pressed={scene.show === choice} onClick={() => set({ show: choice })}>
+            <button
+              key={choice}
+              type="button"
+              aria-pressed={scene.show === choice}
+              onClick={() => {
+                // Putting a scene up opens its dressing, as that is what comes next.
+                if (scene.show === 'off' && choice !== 'off') setDressing(true)
+                set({ show: choice })
+              }}
+            >
               {SHOW_LABELS[choice]}
             </button>
           ))}
         </div>
       </div>
-      {scene.show === 'off' ? null : (
+      <Fold open={dressing && scene.show !== 'off'}>
         <div className="panel-row xmas-scene">
           <div className="xmas-scene-side">
             {/* Hanging baubles is decoration, and the choices beside it do the rest, so it needs no keyboard of its own. */}
@@ -834,7 +849,7 @@ function SceneSettings({ scene, onChange }: { scene: Scene; onChange: (next: Sce
             ) : null}
           </div>
         </div>
-      )}
+      </Fold>
     </>
   )
 }
