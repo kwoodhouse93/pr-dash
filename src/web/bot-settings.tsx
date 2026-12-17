@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BOT_READS, botKind, botOn, botOnByDefault, OTHER_BOTS, REVIEW_BOTS, type ReviewBot, type ReviewBotId } from '../shared/bots.ts'
 import type { BotSettings, RepoBots } from '../shared/types.ts'
 import { CloseButton } from './menus.tsx'
+import { InfoTip } from './info-tip.tsx'
 import { RepoIcon } from './repo-mark.tsx'
 
 /** Where requests for a new bot, and reports that one is read wrong, are filed. It is public. */
@@ -180,13 +181,14 @@ export function BotReviewersPanel({
   return (
     <section className="panel">
       <header className="panel-head">
-        <h2>Bot reviewers</h2>
-        <span className="panel-note">Saved on the server</span>
+        <h2>
+          Bot reviewers
+          <InfoTip about="bot reviewers">
+            Pick the review bots you rely on in each repository. The Review column flags a pull request when one of them was rate limited, failed, or has not
+            run on the latest push. Counts are of the listed pull requests that are ready and were opened by a person.
+          </InfoTip>
+        </h2>
       </header>
-      <p className="panel-row panel-note">
-        Pick the review bots you rely on in each repository. The Review column flags a pull request when one of them was rate limited, failed, or has not run on
-        the latest push. Counts are of the listed pull requests that are ready and were opened by a person.
-      </p>
       {error ? <p className="panel-row repo-error">{error}</p> : null}
       <ul aria-label="Bot reviewers by repository">
         {[...repos]

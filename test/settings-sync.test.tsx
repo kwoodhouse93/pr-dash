@@ -156,7 +156,8 @@ describe('settings sync queue', () => {
     act(() => root?.unmount())
     const base = status()
     await renderSync({ ...base, graphql: { ...base.graphql, paused: true, message: 'Paused until 17:14' } })
-    expect([...document.querySelectorAll('.panel h2')].map((heading) => heading.textContent)).toEqual(['Sync'])
+    // The heading's own words, without the explanation behind its (i).
+    expect([...document.querySelectorAll('.panel h2')].map((heading) => heading.firstChild?.textContent)).toEqual(['Sync'])
     expect(tabs()[2]?.querySelector('.rail-dot')?.getAttribute('aria-label')).toBe('List refreshes are paused')
     expect(document.querySelector('.sync-warn')?.textContent).toBe('Paused until 17:14')
   })
