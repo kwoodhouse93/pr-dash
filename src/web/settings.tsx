@@ -482,7 +482,15 @@ export function SettingsPage({
         ) : null}
         {shown === 'agents' && onAgents ? (
           <AgentSetupScope repos={repos} routing={agentRouting} checks={agentChecks} onChecks={onAgentChecks} onSnapshot={onAgents}>
-            {(setup) => <AgentSettingsPanel setup={setup} t3Origin={t3Origin} onT3Origin={onT3Origin} pairPrompt={t3PairPrompt} />}
+            {(setup) => (
+              <AgentSettingsPanel
+                setup={setup}
+                t3Origin={t3Origin}
+                onT3Origin={onT3Origin}
+                pairPrompt={t3PairPrompt}
+                onRepositories={() => onTab('repositories')}
+              />
+            )}
           </AgentSetupScope>
         ) : null}
         {shown === 'appearance' ? (

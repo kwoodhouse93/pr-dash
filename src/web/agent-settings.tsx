@@ -15,6 +15,7 @@ import type { AgentProviderId, AgentRouting, Snapshot } from '../shared/types.ts
 import { api } from './api.ts'
 import { onDesktopEvent } from '../shared/desktop-events.ts'
 import { Icon } from './icons.tsx'
+import { Fold } from './motion.tsx'
 import { Switch } from './switch.tsx'
 import { toastSuccess } from './toasts.tsx'
 
@@ -224,8 +225,11 @@ export function AgentSettingsPanel({
   t3Origin = null,
   onT3Origin = () => {},
   pairPrompt = true,
+  onRepositories,
 }: {
   setup: AgentSetup
+  /** Shows the repositories, where one can differ from these defaults. Left out, the count of those that do is not shown. */
+  onRepositories?: () => void
   /** The T3 Code this browser is paired with, or null. */
   t3Origin?: string | null
   onT3Origin?: (origin: string | null) => void
@@ -241,127 +245,177 @@ export function AgentSettingsPanel({
   const remote = startsRemotely(rows, routing)
   const unconnected = checks !== null && remote && !checks.t3.connectedUntil
 
+  const differing = rows.filter((row) => row.provider !== null).length
+  const used = new Set<AgentProviderId>([routing.defaultProvider, ...rows.flatMap((row) => row.provider ?? [])])
+  // A provider in use, or one that needs something, is open. One that nothing starts with keeps to its line
+  // until it is asked for. Opening or shutting one by hand holds from then on.
+  const [chosen, setChosen] = useState<Partial<Record<AgentProviderId, boolean>>>({})
+  const isOpen = (id: AgentProviderId) => chosen[id] ?? (used.has(id) || (id === 't3' && (flagged || unconnected)))
+  const toggle = (id: AgentProviderId) => setChosen((current) => ({ ...current, [id]: !isOpen(id) }))
+  /** What a provider is set to, in a few words, for its line while it is shut. */
+  const summary = (id: AgentProviderId): string | null => {
+    if (id === 't3') {
+      const where = fallback ? (environments.find((item) => item.id === fallback)?.label ?? 'Another machine') : 'This machine'
+      return `${where} · ${pairing === 'paired' ? 'paired' : pairing === 'stale' ? 'pairing out of date' : 'not paired'}`
+    }
+    if (id === 'orca') {
+      const machine = orcaMachine ? (orcaServers.find((server) => server.id === orcaMachine)?.name ?? 'Another machine') : 'This machine'
+      return `${orcaName(orcaAgents, orcaDefault) ?? orcaDefaultLabel(orcaAgents)} · ${machine} · ${routing.orcaCleanup !== false ? 'removes' : 'keeps'} worktrees on merge`
+    }
+    return null
+  }
+
   return (
-    <section className="panel agent-settings">
-      <header className="panel-head">
-        <h2>Agents</h2>
-        <span className="panel-note">Where an agent runs when you start one from a pull request</span>
-        <button type="button" className="icon-btn" aria-label="Check again" title="Check again" disabled={checking} onClick={() => void check()}>
-          <Icon name="refresh" />
-        </button>
-      </header>
-      <div className="panel-row setting">
-        <h3>Start agents with</h3>
-        <div className="segmented" role="group" aria-label="Default agent provider">
-          {AGENT_PROVIDERS.map((provider) => (
-            <button
-              key={provider.id}
-              type="button"
-              aria-pressed={routing.defaultProvider === provider.id}
-              disabled={busy}
-              onClick={() => void save(() => api.setDefaultAgent(provider.id))}
-            >
-              {provider.label}
+    <>
+      <section className="panel agent-settings">
+        <header className="panel-head">
+          <h2>Defaults</h2>
+          {differing > 0 && onRepositories ? (
+            <button type="button" className="text-btn agent-differ" onClick={onRepositories}>
+              {differing === 1 ? '1 repository differs' : `${differing} repositories differ`}
             </button>
-          ))}
+          ) : (
+            <span className="panel-note">Where an agent runs when you start one from a pull request</span>
+          )}
+          <button type="button" className="icon-btn" aria-label="Check again" title="Check again" disabled={checking} onClick={() => void check()}>
+            <Icon name="refresh" />
+          </button>
+        </header>
+        <div className="panel-row setting">
+          <h3>Start agents with</h3>
+          <div className="segmented" role="group" aria-label="Default agent provider">
+            {AGENT_PROVIDERS.map((provider) => (
+              <button
+                key={provider.id}
+                type="button"
+                aria-pressed={routing.defaultProvider === provider.id}
+                disabled={busy}
+                onClick={() => void save(() => api.setDefaultAgent(provider.id))}
+              >
+                {provider.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <div className="panel-row setting">
-        <h3>If it can't start, offer</h3>
-        <select
-          className="select"
-          aria-label="Agent provider to offer when another cannot start"
-          value={routing.fallbackProvider ?? ''}
-          disabled={busy}
-          onChange={(event) => void save(() => api.setFallbackAgent((event.target.value || null) as AgentProviderId | null))}
-        >
-          <option value="">Whichever is ready</option>
-          {AGENT_PROVIDERS.map((provider) => (
-            <option key={provider.id} value={provider.id}>
-              {provider.label}
-            </option>
-          ))}
-        </select>
-      </div>
+        <div className="panel-row setting">
+          <h3>If it can't start, offer</h3>
+          <select
+            className="select"
+            aria-label="Agent provider to offer when another cannot start"
+            value={routing.fallbackProvider ?? ''}
+            disabled={busy}
+            onChange={(event) => void save(() => api.setFallbackAgent((event.target.value || null) as AgentProviderId | null))}
+          >
+            <option value="">Whichever is ready</option>
+            {AGENT_PROVIDERS.map((provider) => (
+              <option key={provider.id} value={provider.id}>
+                {provider.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {error ? <p className="panel-row repo-error">{error}</p> : null}
+      </section>
       {AGENT_PROVIDERS.map(({ id }) => {
         const health = checks?.providers.find((provider) => provider.id === id)?.health ?? null
-        return (
-          <div
-            key={id}
-            className="agent-provider"
-            data-state={health?.state ?? 'checking'}
-            data-flagged={id === 't3' && (flagged || unconnected) ? '' : undefined}
-          >
-            <div className="agent-health">
+        // Only the providers with something to set have anything to open.
+        const settable = id === 't3' || id === 'orca'
+        const shown = settable && isOpen(id)
+        const head = (
+          <>
+            <span className="agent-health">
               <i className="agent-health-dot" aria-hidden="true" />
               <span className="agent-health-name">
                 {providerLabel(id)}
                 {health?.detail && health.state === 'ready' ? <span className="panel-note">{health.detail}</span> : null}
               </span>
               <span className="agent-health-state">{health ? healthLabel(health) : 'Checking…'}</span>
-            </div>
+            </span>
+            {routing.defaultProvider === id ? <span className="agent-default">Default</span> : null}
+            {settable && !shown ? <span className="agent-summary">{summary(id)}</span> : null}
+            {settable ? <Icon name="caret" className="repo-caret" /> : null}
+          </>
+        )
+        return (
+          <section
+            key={id}
+            className="panel agent-provider"
+            data-state={health?.state ?? 'checking'}
+            data-flagged={id === 't3' && (flagged || unconnected) ? '' : undefined}
+            data-open={shown ? '' : undefined}
+          >
+            {settable ? (
+              <button type="button" className="agent-head" aria-expanded={shown} onClick={() => toggle(id)}>
+                {head}
+              </button>
+            ) : (
+              <div className="agent-head">{head}</div>
+            )}
             {health?.detail && health.state !== 'ready' ? <p className="agent-provider-line panel-note">{health.detail}</p> : null}
-            {id === 't3' ? (
-              <T3Pairing running={running} unknown={checks === null} paired={t3Origin} pairing={pairing} flagged={flagged} onPaired={onT3Origin} />
-            ) : null}
-            {id === 't3' && (choosing || fallback) ? (
-              <T3Environments
-                t3={{ connectedUntil: checks?.t3.connectedUntil ?? null, environments, environmentsProblem: unlisted, defaultEnvironmentId: fallback }}
-                unknown={checks === null}
-                unlisted={unlisted}
-                used={rows.flatMap((row) => (usesT3(row) ? (environmentFor(fallback, row.environmentId) ?? []) : []))}
-                running={running}
-                needed={remote}
-                busy={busy}
-                onDefault={(environmentId) => void save(() => api.setDefaultEnvironment(environmentId))}
-                onDisconnect={() => void save(() => api.disconnectT3(), true)}
-                onCheck={() => void check()}
-              />
-            ) : null}
-            {id === 'orca' ? (
-              <div className="agent-provider-line">
-                <span>Start with</span>
-                <OrcaAgentSelect
-                  label="Which agent Orca starts"
-                  value={orcaDefault}
-                  agents={orcaAgents}
-                  unknown={checks === null}
-                  empty={orcaDefaultLabel(orcaAgents)}
-                  disabled={busy}
-                  onChange={(agent) => void save(() => api.setDefaultOrcaAgent(agent))}
-                />
+            <Fold open={shown}>
+              <div className="agent-provider-lines">
+                {id === 't3' ? (
+                  <T3Pairing running={running} unknown={checks === null} paired={t3Origin} pairing={pairing} flagged={flagged} onPaired={onT3Origin} />
+                ) : null}
+                {id === 't3' && (choosing || fallback) ? (
+                  <T3Environments
+                    t3={{ connectedUntil: checks?.t3.connectedUntil ?? null, environments, environmentsProblem: unlisted, defaultEnvironmentId: fallback }}
+                    unknown={checks === null}
+                    unlisted={unlisted}
+                    used={rows.flatMap((row) => (usesT3(row) ? (environmentFor(fallback, row.environmentId) ?? []) : []))}
+                    running={running}
+                    needed={remote}
+                    busy={busy}
+                    onDefault={(environmentId) => void save(() => api.setDefaultEnvironment(environmentId))}
+                    onDisconnect={() => void save(() => api.disconnectT3(), true)}
+                    onCheck={() => void check()}
+                  />
+                ) : null}
+                {id === 'orca' ? (
+                  <div className="agent-provider-line">
+                    <span>Start with</span>
+                    <OrcaAgentSelect
+                      label="Which agent Orca starts"
+                      value={orcaDefault}
+                      agents={orcaAgents}
+                      unknown={checks === null}
+                      empty={orcaDefaultLabel(orcaAgents)}
+                      disabled={busy}
+                      onChange={(agent) => void save(() => api.setDefaultOrcaAgent(agent))}
+                    />
+                  </div>
+                ) : null}
+                {id === 'orca' && (orcaChoosing || orcaMachine) ? (
+                  <div className="agent-provider-line">
+                    <span>Start agents on</span>
+                    <OrcaMachineSelect
+                      label="Where Orca agents start"
+                      value={orcaMachine}
+                      servers={orcaServers}
+                      unknown={checks === null}
+                      empty="This machine"
+                      disabled={busy}
+                      onChange={(server) => void save(() => api.setDefaultOrcaEnvironment(server))}
+                    />
+                  </div>
+                ) : null}
+                {id === 'orca' ? (
+                  <div className="agent-provider-line">
+                    <span>Remove the worktrees it made once a pull request merges</span>
+                    <Switch
+                      label="Remove Orca worktrees once a pull request merges"
+                      on={routing.orcaCleanup !== false}
+                      disabled={busy}
+                      onChange={(on) => void save(() => api.setOrcaCleanup(on))}
+                    />
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-            {id === 'orca' && (orcaChoosing || orcaMachine) ? (
-              <div className="agent-provider-line">
-                <span>Start agents on</span>
-                <OrcaMachineSelect
-                  label="Where Orca agents start"
-                  value={orcaMachine}
-                  servers={orcaServers}
-                  unknown={checks === null}
-                  empty="This machine"
-                  disabled={busy}
-                  onChange={(server) => void save(() => api.setDefaultOrcaEnvironment(server))}
-                />
-              </div>
-            ) : null}
-            {id === 'orca' ? (
-              <div className="agent-provider-line">
-                <span>Remove the worktrees it made once a pull request merges</span>
-                <Switch
-                  label="Remove Orca worktrees once a pull request merges"
-                  on={routing.orcaCleanup !== false}
-                  disabled={busy}
-                  onChange={(on) => void save(() => api.setOrcaCleanup(on))}
-                />
-              </div>
-            ) : null}
-          </div>
+            </Fold>
+          </section>
         )
       })}
-      {error ? <p className="panel-row repo-error">{error}</p> : null}
-    </section>
+    </>
   )
 }
 

@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### A card for each agent provider
+
+Agents in Settings starts with the defaults: which provider starts agents, and which to offer when it can't. Below that each provider has its own card, with its settings inside. A provider nothing starts with is shut and says what it is set to on one line; click it to open. The defaults card says how many repositories use something else and takes you to them.
+
+![Agents in Settings, with a card for each provider](media/2026-12-17/agent-cards.png)
+
 ### One line per repository
 
 Repositories in Settings is one list. Each repository's line says how many approval checks and review bots it has and which agent it uses, coloured when that differs from the default. Open a line to change them, set its icon, or remove it. Approval checks, Bot reviewers and the agents table no longer list the repositories again.
