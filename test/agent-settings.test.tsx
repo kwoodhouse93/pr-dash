@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentChecks } from '../src/shared/agents.ts'
 import type { AgentRouting, Snapshot } from '../src/shared/types.ts'
 import { AgentProvider, useAgentLaunch, useAgentName } from '../src/web/agent-launch.tsx'
-import { AgentSettingsPanel } from '../src/web/agent-settings.tsx'
+import { AgentSettingsPanel, RepoAgentSetting, useAgentSetup } from '../src/web/agent-settings.tsx'
 import { api } from '../src/web/api.ts'
 
 vi.mock('../src/web/api.ts', () => ({
@@ -74,7 +74,7 @@ function checks(patch: Partial<AgentChecks> = {}): AgentChecks {
   }
 }
 
-/** The panel as the app holds it: the checks are kept outside it, and a saved snapshot brings the new routing. */
+/** The providers and each repository's agent as the app holds them: one setup between them, whose checks are kept outside and whose saved snapshot brings the new routing. */
 function Panel({
   repos = REPOS,
   routing: initial = routing(),
@@ -90,18 +90,23 @@ function Panel({
 }) {
   const [answer, setAnswer] = useState<AgentChecks | null>(null)
   const [route, setRoute] = useState(initial)
+  const setup = useAgentSetup({
+    repos,
+    routing: route,
+    checks: answer,
+    onChecks: setAnswer,
+    onSnapshot: (snapshot) => {
+      if (snapshot.agents) setRoute(snapshot.agents)
+      onSnapshot?.(snapshot)
+    },
+  })
   return (
-    <AgentSettingsPanel
-      repos={repos}
-      routing={route}
-      checks={answer}
-      onChecks={setAnswer}
-      onSnapshot={(snapshot) => {
-        if (snapshot.agents) setRoute(snapshot.agents)
-        onSnapshot?.(snapshot)
-      }}
-      {...rest}
-    />
+    <>
+      <AgentSettingsPanel setup={setup} {...rest} />
+      {repos.map((repo) => (
+        <RepoAgentSetting key={repo} setup={setup} repo={repo} />
+      ))}
+    </>
   )
 }
 

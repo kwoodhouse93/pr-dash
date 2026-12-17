@@ -1125,13 +1125,6 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 .agent-provider-line .select { font-size: 14px; }
 .agent-pairing[data-state="unpaired"], .agent-connection[data-state="unconnected"] { color: var(--muted); }
 .agent-pairing[data-flagged], .agent-connection[data-flagged] { color: var(--yellow); }
-.agent-repos-head { align-items: baseline; padding: 10px 16px 8px; }
-.agent-cols, .agent-repo { display: grid; grid-template-columns: minmax(0, 1fr) 100px minmax(0, 1.5fr) 112px; gap: 10px; }
-/* With linked environments to choose from, each repository also says where its threads start. */
-.agent-cols[data-environments], [data-environments] > .agent-repo { grid-template-columns: minmax(0, 1fr) 100px 130px minmax(0, 1.2fr) 112px; }
-.agent-cols { padding: 0 16px 5px; color: var(--faint); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
-.agent-repo { align-items: center; row-gap: 4px; }
-.agent-repo .select { width: 100%; font-size: 14px; }
 .agent-folder-form { display: contents; }
 .agent-folder-form .search { min-width: 0; padding: 3px 8px; font-family: "Source Code Pro", ui-monospace, monospace; font-size: 13px; }
 /* A folder too long for its column loses its start, since the end names the repository. */
@@ -1149,10 +1142,6 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 .agent-folder[data-missing] { direction: ltr; color: var(--yellow); font-family: inherit; font-size: 14px; }
 .agent-folder-actions { display: flex; justify-content: flex-end; margin-right: -8px; }
 .panel .agent-problem { grid-column: 1 / -1; color: var(--yellow); font-size: 14px; }
-@media (max-width: 560px) {
-  .agent-cols { display: none; }
-  .agent-repo, [data-environments] > .agent-repo { grid-template-columns: minmax(0, 1fr) 112px; }
-}
 .agent-unreachable { color: var(--yellow); }
 .repo-error { color: var(--red); }
 .icon-btn {
@@ -3674,16 +3663,38 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .xmas-scene-options .xmas-extras { justify-content: flex-start; }
 .xmas-scene-options .segmented button { padding: 4px 9px; }
 
-.panel-row.approval-repo { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 16px; }
-.approval-repo-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.approval-checks { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 30px; }
+/* Settings: a repository's line, which says what is set for it, and everything set for it underneath. */
+.repo-item { border-top: 1px solid var(--line); }
+.panel-row.repo-line { padding-block: 0; border-top: 0; }
+.repo-toggle { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 9px 0; border: 0; background: transparent; color: var(--text); text-align: left; }
+.repo-toggle .repo-name { flex: none; max-width: 45%; }
+.repo-summary { flex: 1; display: flex; flex-wrap: wrap; gap: 0 14px; min-width: 0; color: var(--muted); font-size: 14px; }
+/* What a repository sets for itself, where the rest follow a default. */
+.repo-summary [data-own] { color: var(--accent); }
+.repo-flag { flex: none; padding: 1px 8px; border-radius: 99px; background: color-mix(in oklab, var(--yellow) 18%, transparent); color: var(--yellow); font-size: 13px; }
+.repo-caret { flex: none; width: 10px; height: 10px; color: var(--faint); transition: transform 140ms; }
+.repo-toggle:hover .repo-caret { color: var(--text); }
+.repo-item[data-open] .repo-caret { transform: rotate(180deg); }
+.repo-detail { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px 16px; margin: 0; padding: 14px 16px 16px 46px; border-top: 1px dashed var(--line); background: var(--bg); font-size: 14px; }
+.repo-detail dt { padding-top: 4px; color: var(--muted); }
+.repo-detail dd { display: grid; gap: 6px; justify-items: start; min-width: 0; margin: 0; }
+.repo-detail dd.repo-rules { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.repo-detail .text-btn:last-child { margin-right: -8px; }
+.agent-repo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; max-width: 100%; }
+.agent-repo .select { font-size: 14px; }
+.agent-repo .agent-folder { max-width: 100%; }
+.agent-repo .agent-problem { flex-basis: 100%; }
+@media (max-width: 560px) {
+  .repo-detail { grid-template-columns: minmax(0, 1fr); gap: 4px; padding-left: 16px; }
+  .repo-detail dd { margin-bottom: 10px; }
+}
+.approval-checks { display: flex; flex-wrap: wrap; gap: 6px; }
 .approval-checks .chip { height: 28px; }
-.panel .approval-note { padding-left: 30px; }
 
 /* Settings: bot reviewers. */
 .bot-chip.warn .chip-count { color: var(--amber); }
 .bot-chip.unknown, .bot-chip.add { border-style: dashed; }
-.bot-add { display: grid; gap: 2px; width: min(320px, 100%); margin-left: 30px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); }
+.bot-add { display: grid; gap: 2px; width: min(320px, 100%); padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); }
 .bot-add button { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
 .bot-add button:hover:not(:disabled) { background: var(--chip); }
 .panel-row.bot-catalog { display: block; }

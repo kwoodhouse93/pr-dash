@@ -3,9 +3,7 @@ import type { AgentChecks } from '../shared/agents.ts'
 import { STACK_METHOD_NOTES, STACK_METHODS, stackMethodLabel, type StackMethod } from '../shared/queue.ts'
 import { parseRepoName, removalWarning, type RepoCatalog, type RepoChoice } from '../shared/repos.ts'
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/themes.ts'
-import { AgentSettingsPanel, agentsNeedAttention } from './agent-settings.tsx'
-import { ApprovalChecksPanel } from './approval-settings.tsx'
-import { BotReviewersPanel } from './bot-settings.tsx'
+import { type AgentSetup, AgentSetupScope, AgentSettingsPanel, agentsNeedAttention } from './agent-settings.tsx'
 import { api, type SyncKind, type SyncStatus } from './api.ts'
 import { formatAgo, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
@@ -16,7 +14,7 @@ import { Fold } from './motion.tsx'
 import { NotificationSettingsPanel } from './notification-settings.tsx'
 import type { NotificationKind, Notifications } from './notifications.ts'
 import type { PrLinkHost } from './pr-links.tsx'
-import { RepoIcon, RepoMarkPicker } from './repo-mark.tsx'
+import { RepoSettingsList } from './repo-settings.tsx'
 import { Switch } from './switch.tsx'
 import { dismiss } from './sounds.ts'
 import type { AgentRouting, BotSettings, RepoBots, RepoMark, Snapshot } from '../shared/types.ts'
@@ -243,7 +241,6 @@ export function SettingsPage({
     const chosen = new Set(repos)
     return (catalog?.repos ?? []).filter((row) => !chosen.has(row.name) && row.name.toLowerCase().includes(query)).sort((a, b) => a.name.localeCompare(b.name))
   }, [catalog, repos, query])
-  const ruleTimes = new Map((status?.rules ?? []).map((rule) => [rule.repo, rule.fetchedAt]))
   const warning = pending ? removalWarning(pending.name, pending.stored, pending.busy) : null
   const activity = status?.activity ?? null
   const upcoming = status?.queue ?? []
@@ -296,6 +293,22 @@ export function SettingsPage({
     }
   }
 
+  const repoList = (agents: AgentSetup | null) => (
+    <RepoSettingsList
+      repos={selected}
+      rules={status?.rules ?? []}
+      approvalChecks={approvalChecks}
+      onApprovalChecks={onApprovalChecks}
+      botsSeen={botsSeen}
+      botSettings={botSettings}
+      onBotReviewer={onBotReviewer}
+      agents={agents}
+      onRepoMark={onRepoMark}
+      busy={(repo) => removing || busyName === repo}
+      onRemove={setPending}
+    />
+  )
+
   return (
     <div className="settings">
       <nav className="settings-rail" aria-label="Settings">
@@ -318,118 +331,93 @@ export function SettingsPage({
           Settings <span aria-hidden="true">/</span> {shownGroup?.name} <span aria-hidden="true">/</span> <b>{TAB_NAMES[shown]}</b>
         </p>
         {shown === 'repositories' ? (
-          <>
-            <section className="panel">
-              <header className="panel-head">
-                <h2>Repositories</h2>
-                <span className="panel-note">{repos.length === 0 ? 'None selected yet' : `${repos.length} syncing`}</span>
-              </header>
-              <form
-                className="panel-row repo-add"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  submitDraft()
+          <section className="panel">
+            <header className="panel-head">
+              <h2>Repositories</h2>
+              <span className="panel-note">{repos.length === 0 ? 'None selected yet' : `${repos.length} syncing`}</span>
+            </header>
+            <form
+              className="panel-row repo-add"
+              onSubmit={(event) => {
+                event.preventDefault()
+                submitDraft()
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setOpen(false)
+              }}
+            >
+              <input
+                className="search"
+                value={draft}
+                onChange={(event) => {
+                  setDraft(event.target.value)
+                  setOpen(true)
+                  setError(null)
                 }}
-                onBlur={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') setOpen(false)
-                }}
-              >
-                <input
-                  className="search"
-                  value={draft}
-                  onChange={(event) => {
-                    setDraft(event.target.value)
-                    setOpen(true)
-                    setError(null)
-                  }}
-                  onFocus={() => setOpen(true)}
-                  placeholder="Add a repository: search, or type owner/name"
-                  aria-label="Add a repository"
-                  disabled={busyName != null}
-                />
-                {open && catalog ? (
-                  // Keeps focus in the search box so a click lands before the list closes.
-                  <ul className="repo-matches" aria-label="Repositories to add" onMouseDown={(event) => event.preventDefault()}>
-                    {matches.slice(0, MATCH_LIMIT).map((row) => (
-                      <li key={row.name}>
-                        <button type="button" onClick={() => void add(row.name)}>
-                          <span className="repo-name">{row.name}</span>
-                          {row.stored ? <span className="repo-meta">Saved data</span> : null}
-                        </button>
-                      </li>
-                    ))}
-                    {matches.length > MATCH_LIMIT ? <li className="repo-note">{matches.length - MATCH_LIMIT} more. Keep typing to narrow the list.</li> : null}
-                    {matches.length === 0 ? (
-                      <li className="repo-note">
-                        {query.includes('/') ? 'Not in the list GitHub returned. Press Enter to add it anyway.' : 'No repositories match.'}
-                      </li>
-                    ) : null}
-                  </ul>
-                ) : null}
-              </form>
-              {error && !pending ? <p className="panel-row repo-error">{error}</p> : null}
-              {catalog?.warning ? <p className="panel-row panel-note">{catalog.warning}</p> : null}
-              {catalog?.truncated ? <p className="panel-row panel-note">GitHub returned the first 1000 repositories. Add any other as owner/name.</p> : null}
-              <ul aria-label="Repositories syncing">
-                {selected.map((row) => {
-                  const fetchedAt = ruleTimes.get(row.name)
-                  return (
-                    <li key={row.name} className="panel-row">
-                      {onRepoMark ? <RepoMarkPicker repo={row.name} onPick={onRepoMark} /> : <RepoIcon repo={row.name} />}
-                      <span className="repo-name">{row.name}</span>
-                      <span className="repo-meta" title={fetchedAt ? formatExact(fetchedAt) : undefined}>
-                        {fetchedAt ? `rules read ${formatAgo(fetchedAt)}` : 'rules not read yet'}
-                      </span>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={`Remove ${row.name}`}
-                        title="Remove"
-                        disabled={removing || busyName === row.name}
-                        onClick={() => setPending(row)}
-                      >
-                        <Icon name="x" />
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-              {stored.length > 0 ? (
-                <div className="panel-row panel-note">
-                  <span className="repo-name">
-                    {stored.length === 1 ? '1 unselected repository still has saved data' : `${stored.length} unselected repositories still have saved data`}
-                  </span>
-                  <button type="button" className="text-btn" aria-expanded={showStored} onClick={() => setShowStored((current) => !current)}>
-                    {showStored ? 'Hide' : 'Review'}
-                  </button>
-                </div>
-              ) : null}
-              <Fold open={showStored && stored.length > 0}>
-                <ul aria-label="Unselected repositories with saved data">
-                  {stored.map((row) => (
-                    <li key={row.name} className="panel-row">
-                      <span className="repo-name">{row.name}</span>
-                      <button type="button" className="text-btn" disabled={busyName != null} onClick={() => void add(row.name)}>
-                        Sync again
-                      </button>
-                      <button type="button" className="text-btn" onClick={() => setPending(row)}>
-                        Delete data
+                onFocus={() => setOpen(true)}
+                placeholder="Add a repository: search, or type owner/name"
+                aria-label="Add a repository"
+                disabled={busyName != null}
+              />
+              {open && catalog ? (
+                // Keeps focus in the search box so a click lands before the list closes.
+                <ul className="repo-matches" aria-label="Repositories to add" onMouseDown={(event) => event.preventDefault()}>
+                  {matches.slice(0, MATCH_LIMIT).map((row) => (
+                    <li key={row.name}>
+                      <button type="button" onClick={() => void add(row.name)}>
+                        <span className="repo-name">{row.name}</span>
+                        {row.stored ? <span className="repo-meta">Saved data</span> : null}
                       </button>
                     </li>
                   ))}
+                  {matches.length > MATCH_LIMIT ? <li className="repo-note">{matches.length - MATCH_LIMIT} more. Keep typing to narrow the list.</li> : null}
+                  {matches.length === 0 ? (
+                    <li className="repo-note">
+                      {query.includes('/') ? 'Not in the list GitHub returned. Press Enter to add it anyway.' : 'No repositories match.'}
+                    </li>
+                  ) : null}
                 </ul>
-              </Fold>
-            </section>
-            {onApprovalChecks && repos.length > 0 ? (
-              <ApprovalChecksPanel repos={repos} rules={status?.rules ?? []} approvalChecks={approvalChecks} onChange={onApprovalChecks} />
+              ) : null}
+            </form>
+            {error && !pending ? <p className="panel-row repo-error">{error}</p> : null}
+            {catalog?.warning ? <p className="panel-row panel-note">{catalog.warning}</p> : null}
+            {catalog?.truncated ? <p className="panel-row panel-note">GitHub returned the first 1000 repositories. Add any other as owner/name.</p> : null}
+            {onAgents ? (
+              <AgentSetupScope repos={repos} routing={agentRouting} checks={agentChecks} onChecks={onAgentChecks} onSnapshot={onAgents}>
+                {repoList}
+              </AgentSetupScope>
+            ) : (
+              repoList(null)
+            )}
+            {stored.length > 0 ? (
+              <div className="panel-row panel-note">
+                <span className="repo-name">
+                  {stored.length === 1 ? '1 unselected repository still has saved data' : `${stored.length} unselected repositories still have saved data`}
+                </span>
+                <button type="button" className="text-btn" aria-expanded={showStored} onClick={() => setShowStored((current) => !current)}>
+                  {showStored ? 'Hide' : 'Review'}
+                </button>
+              </div>
             ) : null}
-            {onBotReviewer && repos.length > 0 ? (
-              <BotReviewersPanel repos={repos} botsSeen={botsSeen} botSettings={botSettings} onChange={onBotReviewer} />
-            ) : null}
-          </>
+            <Fold open={showStored && stored.length > 0}>
+              <ul aria-label="Unselected repositories with saved data">
+                {stored.map((row) => (
+                  <li key={row.name} className="panel-row">
+                    <span className="repo-name">{row.name}</span>
+                    <button type="button" className="text-btn" disabled={busyName != null} onClick={() => void add(row.name)}>
+                      Sync again
+                    </button>
+                    <button type="button" className="text-btn" onClick={() => setPending(row)}>
+                      Delete data
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Fold>
+          </section>
         ) : null}
         {shown === 'initiatives' && initiatives ? <section className="panel initiatives">{initiatives}</section> : null}
         {shown === 'releases' ? releases : null}
@@ -493,16 +481,9 @@ export function SettingsPage({
           </section>
         ) : null}
         {shown === 'agents' && onAgents ? (
-          <AgentSettingsPanel
-            repos={repos}
-            routing={agentRouting}
-            checks={agentChecks}
-            onChecks={onAgentChecks}
-            onSnapshot={onAgents}
-            t3Origin={t3Origin}
-            onT3Origin={onT3Origin}
-            pairPrompt={t3PairPrompt}
-          />
+          <AgentSetupScope repos={repos} routing={agentRouting} checks={agentChecks} onChecks={onAgentChecks} onSnapshot={onAgents}>
+            {(setup) => <AgentSettingsPanel setup={setup} t3Origin={t3Origin} onT3Origin={onT3Origin} pairPrompt={t3PairPrompt} />}
+          </AgentSetupScope>
         ) : null}
         {shown === 'appearance' ? (
           <>

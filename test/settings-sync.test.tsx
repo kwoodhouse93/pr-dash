@@ -166,14 +166,19 @@ describe('settings sync queue', () => {
   it('lists the repositories that sync with the age of their rules, and asks before removing one', async () => {
     await render(status({ rules: [{ repo: 'acme/app', fetchedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() }] }), ['acme/app', 'acme/web'])
 
-    const rows = [...document.querySelectorAll('[aria-label="Repositories syncing"] li')].map((row) => row.textContent)
-    expect(rows[0]).toContain('acme/app')
-    expect(rows[0]).toContain('rules read 2h ago')
-    expect(rows[1]).toContain('rules not read yet')
+    // Each repository is a line that opens to what is set for it.
+    const rows = () => [...document.querySelectorAll('[aria-label="Repositories syncing"] > li')]
+    expect(rows().map((row) => row.querySelector('.repo-name')?.textContent)).toEqual(['acme/app', 'acme/web'])
+    expect(document.body.textContent).not.toContain('Read 2h ago')
+    await act(async () => {
+      for (const row of rows()) row.querySelector<HTMLButtonElement>('.repo-toggle')?.click()
+    })
+    expect(rows()[0]?.textContent).toContain('Read 2h ago')
+    expect(rows()[1]?.textContent).toContain('Not read yet')
     expect(document.body.textContent).toContain('2 syncing')
 
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('button[aria-label="Remove acme/web"]')?.click()
+      ;[...document.querySelectorAll<HTMLButtonElement>('.repo-detail button')].find((button) => button.textContent === 'Remove acme/web')?.click()
     })
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Remove acme/web?')
   })

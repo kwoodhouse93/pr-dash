@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### One line per repository
+
+Repositories in Settings is one list. Each repository's line says how many approval checks and review bots it has and which agent it uses, coloured when that differs from the default. Open a line to change them, set its icon, or remove it. Approval checks, Bot reviewers and the agents table no longer list the repositories again.
+
+![Repositories in Settings, with one repository opened](media/2026-12-17/repository-rows.png)
+
 ### Settings regrouped
 
 The Settings rail is in two groups. Workspace is how you work: Repositories, Pull requests, Agents, Initiatives and Releases, each now a page of its own where they shared one long one. PR Dash is how the dashboard behaves: Appearance, Notifications and Sync. A line above each page says where you are.
