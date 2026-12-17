@@ -1107,7 +1107,15 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 /* A provider and, under its status, the settings that belong to it. */
 .agent-differ { margin-right: auto; }
 /* A provider has a card of its own: a line that says how it is and what it is set to, over the settings that belong to it. */
-.agent-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 16px; border: 0; background: transparent; color: var(--text); text-align: left; }
+.agent-head { display: flex; align-items: center; gap: 14px; padding: 10px 16px; }
+.agent-scan { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
+/* Without a caret of its own, a provider with nothing to open still lines its dot up with the others. */
+div.agent-scan { padding-left: 20px; }
+.agent-provider[data-off] .agent-scan { opacity: 0.55; }
+.agent-provider > .agent-stranded { margin: 0 16px 12px 56px; color: var(--yellow); font-size: 14px; }
+.agent-stranded .text-btn { display: inline; padding: 0; text-decoration: underline; }
+.agent-off-note { align-self: center; }
+.segmented button[data-off] { text-decoration: line-through; opacity: 0.6; }
 .agent-health { flex: none; display: grid; grid-template-columns: 8px auto auto; align-items: center; gap: 10px; }
 .agent-health-state { order: 9; }
 .agent-head .agent-health { display: contents; }
@@ -1115,17 +1123,17 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 .agent-head .agent-health-state { margin-left: auto; }
 .agent-default { padding: 1px 8px; border-radius: 99px; background: var(--chip); color: var(--muted); font-size: 13px; }
 .agent-summary { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.agent-head .repo-caret { order: 10; }
 .agent-head .agent-summary { order: 8; }
 .agent-provider[data-open] .repo-caret { transform: rotate(180deg); }
-.agent-provider > .agent-provider-line { margin: 0 16px 10px 34px; }
-.agent-provider-lines { padding: 2px 16px 10px; border-top: 1px solid var(--line); }
+.agent-provider > .agent-provider-line { margin: 0 16px 10px 54px; }
+.agent-provider-lines { padding: 2px 16px 10px 36px; border-top: 1px solid var(--line); }
 .agent-health-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--faint); }
 /* Before a provider has answered, its dot is the faint one and its line is already in place. */
 .agent-provider[data-state="ready"] .agent-health-dot { background: var(--green); }
 .agent-provider[data-state="ready"][data-flagged] .agent-health-dot,
 .agent-provider[data-state="unconfigured"] .agent-health-dot { background: var(--yellow); }
 .agent-provider[data-state="unreachable"] .agent-health-dot { background: var(--red); }
+.agent-provider[data-off] .agent-health-dot { background: var(--faint); }
 .agent-health-name .panel-note { margin-left: 8px; }
 .agent-health-state { color: var(--muted); font-size: 14px; }
 .panel .agent-provider-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 2px 18px; font-size: 14px; }

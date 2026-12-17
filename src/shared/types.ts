@@ -260,6 +260,8 @@ export type SessionOrganized = {
 /** Which provider starts agents: the default, and the repositories that use another. */
 export type AgentRouting = {
   defaultProvider: AgentProviderId
+  /** The providers switched off: none of them starts an agent, whatever a repository or a retry asks for. */
+  disabledProviders?: AgentProviderId[]
   /** The provider to offer first when another cannot start an agent. Null offers whichever is ready. */
   fallbackProvider?: AgentProviderId | null
   repos: Record<string, AgentProviderId>

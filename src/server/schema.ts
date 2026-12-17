@@ -22,6 +22,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   trainSource,
   fallbackProvider,
   sessionThread,
+  providerSwitches,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -339,4 +340,9 @@ function fallbackProvider(db: DatabaseSync) {
 /** The review thread a session was sent to fix. Null for other kinds, and for sessions from before this step. */
 function sessionThread(db: DatabaseSync) {
   db.exec('ALTER TABLE agent_sessions ADD COLUMN thread_id TEXT')
+}
+
+/** Which agent providers are switched off, as their ids with commas between. */
+function providerSwitches(db: DatabaseSync) {
+  db.exec(`ALTER TABLE agent_settings ADD COLUMN disabled_providers TEXT NOT NULL DEFAULT '';`)
 }

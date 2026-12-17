@@ -1,7 +1,8 @@
+import { providerLabel } from '../shared/agents.ts'
 import { useState } from 'react'
 import type { RepoChoice } from '../shared/repos.ts'
 import type { BotSettings, RepoBots, RepoMark } from '../shared/types.ts'
-import { type AgentSetup, RepoAgentSetting, repoAgentSummary } from './agent-settings.tsx'
+import { type AgentSetup, RepoAgentSetting, repoAgentOff, repoAgentSummary } from './agent-settings.tsx'
 import type { SyncStatus } from './api.ts'
 import { APPROVAL_CHECKS_ABOUT, RepoApprovalChecks } from './approval-settings.tsx'
 import { BOT_REVIEWERS_ABOUT, BotCatalog, type BotRequest, RepoBotReviewers, repoBotCounts, SupportDialog, supportRequest } from './bot-settings.tsx'
@@ -68,6 +69,7 @@ export function RepoSettingsList({
           const marked = approvalChecks[repo] ?? []
           const bots = repoBotCounts(repo, seenOf.get(repo), botSettings)
           const agent = agents ? repoAgentSummary(agents.routing, repo) : null
+          const agentOff = agents ? repoAgentOff(agents.routing, repo) : null
           const shown = open.has(repo)
           return (
             <li key={repo} className="repo-item" data-open={shown ? '' : undefined}>
@@ -83,6 +85,7 @@ export function RepoSettingsList({
                     {agents ? <span data-own={agent ? '' : undefined}>{agent ?? 'Default agent'}</span> : null}
                   </span>
                   {onBotReviewer && bots.unknown > 0 ? <span className="repo-flag">{count(bots.unknown, 'unknown bot', 'unknown bots')}</span> : null}
+                  {agentOff ? <span className="repo-flag">{providerLabel(agentOff)} switched off</span> : null}
                   <Icon name="caret" className="repo-caret" />
                 </button>
               </div>

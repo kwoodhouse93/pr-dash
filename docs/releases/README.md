@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### Switch an agent provider off
+
+Each provider's card in Settings, under Agents, has a switch. Off, that provider starts no agent: it can't be the default, it isn't offered when another fails, and nothing started by hand reaches it. A repository set to it keeps its choice and uses the default meanwhile; its line under Repositories says so, and the settings cog shows a dot until you pick another provider for it or switch the first back on. The provider agents start with can't be switched off until you choose another.
+
+![Agents in Settings with Orca switched off](media/2026-12-17/provider-switches.png)
+
 ### A card for each agent provider
 
 Agents in Settings starts with the defaults: which provider starts agents, and which to offer when it can't. Below that each provider has its own card, with its settings inside. A provider nothing starts with is shut and says what it is set to on one line; click it to open. The defaults card says how many repositories use something else and takes you to them.

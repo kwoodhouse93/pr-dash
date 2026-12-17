@@ -24,23 +24,35 @@ export function isCloudProvider(id: AgentProviderId): boolean {
   return id === 'cursor' || id === 'inspect'
 }
 
-/** The provider that starts agents for this repository. */
+/** False for a provider switched off in Settings, which starts no agent. */
+export function providerEnabled(routing: AgentRouting | null | undefined, id: AgentProviderId): boolean {
+  return !routing?.disabledProviders?.includes(id)
+}
+
+/** The provider that starts agents for this repository. One set to a provider that is switched off follows the default. */
 export function providerFor(routing: AgentRouting | null | undefined, repo: string | null): AgentProviderId {
   const chosen = routing ?? DEFAULT_ROUTING
-  return (repo ? chosen.repos[repo] : undefined) ?? chosen.defaultProvider
+  const own = repo ? chosen.repos[repo] : undefined
+  return own && providerEnabled(chosen, own) ? own : chosen.defaultProvider
+}
+
+/** The repositories set to a provider that is switched off, which follow the default until one or the other changes. */
+export function strandedRepos(routing: AgentRouting | null | undefined): string[] {
+  if (!routing) return []
+  return Object.keys(routing.repos).filter((repo) => !providerEnabled(routing, routing.repos[repo]!))
 }
 
 /** The providers to offer in place of one that cannot start an agent, in the order to try them. */
 export function fallbackOrder(routing: AgentRouting, failed: AgentProviderId): AgentProviderId[] {
   const ids = AGENT_PROVIDERS.map((provider) => provider.id)
   const order = routing.fallbackProvider ? [routing.fallbackProvider, ...ids.filter((id) => id !== routing.fallbackProvider)] : ids
-  return order.filter((id) => id !== failed)
+  return order.filter((id) => id !== failed && providerEnabled(routing, id))
 }
 
 /** The provider to try a failed run again with: the chosen fallback, or the repository's own when there is none or it is the one that failed. */
 export function againProvider(routing: AgentRouting, repo: string, failed: AgentProviderId): AgentProviderId {
   const { fallbackProvider } = routing
-  return fallbackProvider && fallbackProvider !== failed ? fallbackProvider : providerFor(routing, repo)
+  return fallbackProvider && fallbackProvider !== failed && providerEnabled(routing, fallbackProvider) ? fallbackProvider : providerFor(routing, repo)
 }
 
 /**

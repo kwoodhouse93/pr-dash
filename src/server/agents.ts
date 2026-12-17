@@ -3,7 +3,9 @@ import {
   environmentFor,
   fallbackOrder,
   forkAgentNote,
+  providerEnabled,
   providerFor,
+  providerLabel,
   type AgentRequest,
   type AgentChecks,
   type T3Environment,
@@ -50,7 +52,10 @@ export class AgentLaunchUnavailable extends Refused {
  */
 export async function launchAgent(db: DashboardDb, pr: PullRequest, request: AgentRequest, override: AgentProviderId | null): Promise<AgentSession> {
   if (pr.fromFork) throw new Refused(forkAgentNote(pr.number), 409)
-  const id = override ?? providerFor(db.agentRouting(), pr.repo)
+  const routing = db.agentRouting()
+  const id = override ?? providerFor(routing, pr.repo)
+  // Checked here, where every agent starts, so nothing reaches a provider that was switched off.
+  if (!providerEnabled(routing, id)) throw new Refused(`${providerLabel(id)} is switched off in Settings.`, 409)
   const repo = db.repoAgents().get(pr.repo)
   try {
     const environmentId = id === 't3' ? environmentFor(db.defaultEnvironment(), repo?.environmentId ?? null) : null

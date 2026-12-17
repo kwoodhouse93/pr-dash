@@ -5,7 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { createChangeFeed } from '../server/change-feed.ts'
 import { tagOf } from '../server/tag.ts'
-import { parseAgentRequest, sessionNote } from '../shared/agents.ts'
+import { parseAgentRequest, providerFor, sessionNote } from '../shared/agents.ts'
 import { stackMethodOf, type MergeEntry, type StackMethod } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentProviderId, AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
@@ -173,7 +173,9 @@ app.post('/api/assignments', async (c) => {
 })
 
 app.post('/api/agents', async (c) => {
-  const { defaultProvider, fallbackProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await body<{
+  const { defaultProvider, fallbackProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup, provider, enabled } = await body<{
+    provider: AgentProviderId
+    enabled: boolean
     defaultProvider: AgentProviderId
     fallbackProvider: AgentProviderId | null
     defaultEnvironmentId: string | null
@@ -182,7 +184,11 @@ app.post('/api/agents', async (c) => {
     orcaCleanup: boolean
   }>(c)
   if (!snap.agents) return c.json(snap)
-  if (orcaCleanup !== undefined) snap.agents.orcaCleanup = orcaCleanup
+  if (provider && enabled !== undefined) {
+    const off = (snap.agents.disabledProviders ?? []).filter((id) => id !== provider)
+    snap.agents.disabledProviders = enabled ? off : [...off, provider]
+    if (!enabled && snap.agents.fallbackProvider === provider) snap.agents.fallbackProvider = null
+  } else if (orcaCleanup !== undefined) snap.agents.orcaCleanup = orcaCleanup
   else if (fallbackProvider !== undefined) snap.agents.fallbackProvider = fallbackProvider
   else if (defaultOrcaEnvironment !== undefined) snap.agents.defaultOrcaEnvironment = defaultOrcaEnvironment
   else if (defaultOrcaAgent !== undefined) snap.agents.defaultOrcaAgent = defaultOrcaAgent
@@ -220,7 +226,7 @@ app.post('/api/pulls/agents', async (c) => {
   const request = parseAgentRequest(sent)
   const pr = pullAt(sent.key)
   if (!pr || !request) return c.json({ error: 'A pull request and an agent kind are required.' }, 400)
-  const provider = sent.provider ?? snap.agents?.repos[pr.repo] ?? snap.agents?.defaultProvider ?? 't3'
+  const provider = sent.provider ?? providerFor(snap.agents, pr.repo)
   const now = new Date().toISOString()
   const agentId = `agent-demo-${++made}`
   const session: AgentSession = {
