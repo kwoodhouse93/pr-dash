@@ -24,7 +24,7 @@ Agents in Settings starts with the defaults: which provider starts agents, and w
 
 ### One line per repository
 
-Repositories in Settings is one list. Each repository's line says how many approval checks and review bots it has and which agent it uses, coloured when that differs from the default. Open a line to change them, set its icon, or remove it. Approval checks, Bot reviewers and the agents table no longer list the repositories again. Every bot seen has a card of its own below the list.
+Repositories in Settings is one list. Each repository's line says how many approval checks and review bots it has and which agent it uses, coloured when that differs from the default. Open a line to change them, set its icon, or remove it. Approval checks, Bot reviewers and the agents table no longer list the repositories again. Every bot seen has a card of its own below the list, which opens to show them in groups.
 
 ![Repositories in Settings, with one repository opened](media/2026-12-17/repository-rows.png)
 
@@ -48,7 +48,7 @@ Appearance in Settings is now Theme, Motion and sound, and a Christmas card with
 
 ### Explanations in Settings moved behind an (i)
 
-Settings is shorter. The paragraphs under Approval checks, Bot reviewers, Animations and the pull request switches now sit behind an (i) beside each name, shown when you hover, focus or tap it. How syncing works is behind one beside Sync. Merge method lists its three choices with a line on what each does. Train config is the exception: under Releases it now spells out what the file holds, with an example.
+Settings is shorter. The paragraphs under Approval checks, Bot reviewers and the pull request switches now sit behind an (i) beside each name, shown when you hover, focus or tap it. How syncing works is behind one beside Sync. Merge method lists its three choices with a line on what each does. Train config is the exception: under Releases it now spells out what the file holds, with an example.
 
 ![Pull requests in Settings, with each merge method described and an explanation open beside Allow merge without approval](media/2026-12-17/setting-explainers.png)
 

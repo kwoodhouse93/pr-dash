@@ -84,7 +84,7 @@ export function searchSettings(
 
 /** Brings the setting with this name into view on the page on show, and marks it for a moment. False when the page has none. */
 export function revealSetting(root: ParentNode, name: string): boolean {
-  const named = [...root.querySelectorAll<HTMLElement>('h2, h3, th[scope="row"], .repo-name, .agent-health-name')].find(
+  const named = [...root.querySelectorAll<HTMLElement>('h2, h3, th[scope="row"], .repo-name, .agent-health-name, .bot-catalog-title')].find(
     (element) => (element.firstChild?.textContent ?? '').trim() === name,
   )
   const target = named?.closest<HTMLElement>('.panel-row, tr, .repo-item, .agent-provider, .panel-head') ?? named

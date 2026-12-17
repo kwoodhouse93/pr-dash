@@ -603,12 +603,7 @@ export function SettingsPage({
                 <h2>Motion and sound</h2>
               </header>
               <div className="panel-row setting">
-                <h3>
-                  Animations
-                  <InfoTip about="animations">
-                    System follows your computer's reduce motion setting. Off stops flights, confetti, sliding rows, folding sections and spinners.
-                  </InfoTip>
-                </h3>
+                <h3>Animations</h3>
                 <div className="segmented" role="group" aria-label="Animations">
                   {(['system', 'on', 'off'] as const).map((choice) => (
                     <button key={choice} type="button" aria-pressed={animations === choice} onClick={() => onAnimations(choice)}>

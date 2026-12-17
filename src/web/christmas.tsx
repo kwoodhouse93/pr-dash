@@ -45,7 +45,6 @@ import {
 } from '../shared/scene.ts'
 import { setClocks } from '../shared/clocks.ts'
 import { reducedMotion } from './animations.ts'
-import { InfoTip } from './info-tip.tsx'
 import { Fold } from './motion.tsx'
 import { setSnowflakeConfetti } from './confetti.ts'
 import { driveSnowplough } from './plough.ts'
@@ -520,10 +519,7 @@ export function ChristmasSettings({ christmas, onChange, desktop }: { christmas:
             <SceneSettings scene={christmas.scene} onChange={(scene) => set({ scene })} />
           ) : (
             <div className="panel-row setting">
-              <h3>
-                Sidebar scene
-                <InfoTip about="the sidebar scene">A fireplace or Christmas tree at the foot of the sidebar, dressed as you like. It is set up here.</InfoTip>
-              </h3>
+              <h3>Sidebar scene</h3>
               <span className="panel-note">In the desktop app</span>
             </div>
           )}
@@ -684,10 +680,7 @@ function SceneSettings({ scene, onChange }: { scene: Scene; onChange: (next: Sce
   return (
     <>
       <div className="panel-row setting xmas-setting">
-        <h3>
-          Sidebar scene
-          <InfoTip about="the sidebar scene">At the foot of the sidebar, under your tabs.</InfoTip>
-        </h3>
+        <h3>Sidebar scene</h3>
         {scene.show === 'off' ? null : (
           <button type="button" className="text-btn" aria-expanded={dressing} onClick={() => setDressing((current) => !current)}>
             {dressing ? 'Done' : 'Dress it'}
