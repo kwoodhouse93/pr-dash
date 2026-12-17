@@ -16,6 +16,7 @@ import type {
 import { api } from './api.ts'
 import { formatAgo, formatClock, formatDuration, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
+import { InfoTip } from './info-tip.tsx'
 import { CloseButton } from './menus.tsx'
 import { PrLink } from './pr-links.tsx'
 import { RepoIcon } from './repo-mark.tsx'
@@ -943,11 +944,13 @@ export function TrainSourceSetting({ trains, onTrains }: { trains: TrainsSnapsho
       </header>
       <form className="panel-row setting train-source" onSubmit={submit}>
         <div>
-          <h3>Train config</h3>
-          <p className="panel-note">
-            A JSON file in a repository, as <code>owner/repo/path/to/trains.json</code>. Releases then shows each train and where your merged pull requests are.
-            Read with this dashboard's GitHub token; nothing is started or approved from here.
-          </p>
+          <h3>
+            Train config
+            <InfoTip about="the train config">
+              A JSON file in a repository, as <code>owner/repo/path/to/trains.json</code>. Releases then shows each train and where your merged pull requests
+              are. Read with this dashboard's GitHub token.
+            </InfoTip>
+          </h3>
           {error ? <p className="queue-error">{error}</p> : null}
         </div>
         <div className="train-source-field">

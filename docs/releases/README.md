@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### Explanations in Settings moved behind an (i)
+
+Settings is shorter. The paragraphs under Approval checks, Bot reviewers, Train config, Animations and the pull request switches now sit behind an (i) beside each name, shown when you hover, focus or tap it. How syncing works is behind one beside Sync. Merge method lists its three choices with a line on what each does.
+
+![Pull requests in Settings, with each merge method described and an explanation open beside Allow merge without approval](media/2026-12-17/setting-explainers.png)
+
 ### Start agents in Inspect
 
 Inspect joins Grok Build, T3 Code and Orca as a place to run agents. Pick it under Agents in Settings, for every repository or just one, and start agents from a row as before. Each runs in Inspect's cloud and opens there in a tab, while its progress and reply show in the Agents column. It needs `INSPECT_API_KEY` set on the server and the repository added in Inspect.

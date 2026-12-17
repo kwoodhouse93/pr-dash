@@ -35,7 +35,6 @@ export function NotificationSettingsPanel({
     <section className="panel">
       <header className="panel-head">
         <h2>Notifications</h2>
-        <span className="panel-note">Saved in this browser</span>
       </header>
       {permission === 'default' ? (
         <p className="panel-row panel-note">

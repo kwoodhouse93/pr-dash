@@ -9,6 +9,7 @@ import { BotReviewersPanel } from './bot-settings.tsx'
 import { api, type SyncKind, type SyncStatus } from './api.ts'
 import { formatAgo, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
+import { InfoTip } from './info-tip.tsx'
 import { CloseButton } from './menus.tsx'
 import type { Animations } from './animations.ts'
 import { Fold } from './motion.tsx'
@@ -407,7 +408,6 @@ export function SettingsPage({
             <section className="panel">
               <header className="panel-head">
                 <h2>Pull requests</h2>
-                <span className="panel-note">Saved in this browser</span>
               </header>
               <div className="panel-row setting">
                 <h3>Open pull requests in</h3>
@@ -424,39 +424,41 @@ export function SettingsPage({
                 </div>
               </div>
               {onStackMethod ? (
-                <div className="panel-row setting">
-                  <div>
-                    <h3>Merge method</h3>
-                    <p className="panel-note">
-                      {STACK_METHOD_NOTES[stackMethod]} A single pull request{' '}
-                      {stackMethod === 'one-at-a-time' ? 'is brought up to date first' : 'merges as it stands'}. The arrow beside a Merge button picks another
-                      way for one merge.
-                    </p>
-                  </div>
-                  <div className="segmented" role="group" aria-label="Merge method">
+                <div className="panel-row setting choices">
+                  <h3>
+                    Merge method
+                    <InfoTip about="the merge method">
+                      How Merge lands a stack. A single pull request is brought up to date first with One at a time, and merges as it stands with the others.
+                      The arrow beside a Merge button picks another way for one merge.
+                    </InfoTip>
+                  </h3>
+                  <div className="choice-list" role="radiogroup" aria-label="Merge method">
                     {STACK_METHODS.map((method) => (
-                      <button key={method} type="button" aria-pressed={stackMethod === method} onClick={() => onStackMethod(method)}>
-                        {stackMethodLabel(method)}
+                      <button key={method} type="button" role="radio" aria-checked={stackMethod === method} onClick={() => onStackMethod(method)}>
+                        <span className="choice-name">{stackMethodLabel(method)}</span>
+                        <span className="choice-note">{STACK_METHOD_NOTES[method]}</span>
                       </button>
                     ))}
                   </div>
                 </div>
               ) : null}
               <div className="panel-row setting">
-                <div>
-                  <h3>Allow merge without approval</h3>
-                  <p className="panel-note">Adds a menu option to merge a pull request that has not been approved. Merge itself does not change.</p>
-                </div>
+                <h3>
+                  Allow merge without approval
+                  <InfoTip about="merging without approval">
+                    Adds a menu option to merge a pull request that has not been approved. Merge itself does not change.
+                  </InfoTip>
+                </h3>
                 <Switch label="Allow merge without approval" on={mergeUnapproved} onChange={onMergeUnapproved} />
               </div>
               <div className="panel-row setting">
-                <div>
-                  <h3>Show hidden comments</h3>
-                  <p className="panel-note">
+                <h3>
+                  Show hidden comments
+                  <InfoTip about="hidden comments">
                     Shows <code>&lt;!-- comments --&gt;</code> in descriptions and replies, faded. GitHub hides them, such as the notes a pull request template
                     leaves.
-                  </p>
-                </div>
+                  </InfoTip>
+                </h3>
                 <Switch label="Show hidden comments" on={markdownComments} onChange={onMarkdownComments} />
               </div>
             </section>
@@ -479,7 +481,6 @@ export function SettingsPage({
           <section className="panel">
             <header className="panel-head">
               <h2>Appearance</h2>
-              <span className="panel-note">Saved in this browser</span>
             </header>
             <div className="themes" role="group" aria-label="Theme">
               {THEMES.map((option) => (
@@ -495,12 +496,12 @@ export function SettingsPage({
               ))}
             </div>
             <div className="panel-row setting">
-              <div>
-                <h3>Animations</h3>
-                <p className="panel-note">
+              <h3>
+                Animations
+                <InfoTip about="animations">
                   System follows your computer's reduce motion setting. Off stops flights, confetti, sliding rows, folding sections and spinners.
-                </p>
-              </div>
+                </InfoTip>
+              </h3>
               <div className="segmented" role="group" aria-label="Animations">
                 {(['system', 'on', 'off'] as const).map((choice) => (
                   <button key={choice} type="button" aria-pressed={animations === choice} onClick={() => onAnimations(choice)}>
@@ -524,7 +525,17 @@ export function SettingsPage({
         {shown === 'sync' ? (
           <section className="panel sync">
             <header className="panel-head">
-              <h2>Sync</h2>
+              <h2>
+                Sync
+                <InfoTip about="how syncing works">
+                  <p>
+                    Refreshes carry on while this tab is in the background. Finished checks stay put when that pull request and its check rollup have not
+                    changed. Running checks are read again, and each refresh also rereads the checks that were fetched least recently. Thread replies load after
+                    that, and again only when that pull request changes.
+                  </p>
+                  <p>Refreshes pause while the lowest window has fewer than {BUDGET_FLOOR} points left. Refresh on a row reloads just that pull request.</p>
+                </InfoTip>
+              </h2>
               <SyncButton
                 className="primary"
                 label="Full sync"
@@ -610,18 +621,6 @@ export function SettingsPage({
                 ))}
               </dd>
             </dl>
-            <details className="how">
-              <summary>
-                <span className="how-open">How syncing works</span>
-                <span className="how-close">Hide</span>
-              </summary>
-              <p>
-                Refreshes carry on while this tab is in the background. Finished checks stay put when that pull request and its check rollup have not changed.
-                Running checks are read again, and each refresh also rereads the checks that were fetched least recently. Thread replies load after that, and
-                again only when that pull request changes.
-              </p>
-              <p>Refreshes pause while the lowest window has fewer than {BUDGET_FLOOR} points left. Refresh on a row reloads just that pull request.</p>
-            </details>
           </section>
         ) : null}
       </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { SyncStatus } from './api.ts'
+import { InfoTip } from './info-tip.tsx'
 import { RepoIcon } from './repo-mark.tsx'
 
 /** A check whose name reads like a review, worth suggesting as an approval check. */
@@ -39,13 +40,14 @@ export function ApprovalChecksPanel({
   return (
     <section className="panel">
       <header className="panel-head">
-        <h2>Approval checks</h2>
-        <span className="panel-note">Saved on the server</span>
+        <h2>
+          Approval checks
+          <InfoTip about="approval checks">
+            Pick the required checks that stand for an approval. They show as review, not CI, and Merge without approval may merge past them. Every other
+            required check still has to pass.
+          </InfoTip>
+        </h2>
       </header>
-      <p className="panel-row panel-note">
-        Pick the required checks that stand for an approval. They show as review, not CI, and Merge without approval may merge past them. Every other required
-        check still has to pass.
-      </p>
       {error ? <p className="panel-row repo-error">{error}</p> : null}
       <ul aria-label="Approval checks by repository">
         {[...repos]
