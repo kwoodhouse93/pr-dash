@@ -20,6 +20,14 @@ A run that started and then failed, such as one that met a usage limit in T3 Cod
 
 ![A failed T3 Code run opened on the Agents page, with Try again with Inspect](media/2026-12-17/try-again.png)
 
+### See what the next train will carry
+
+Click a repository's card on the Releases page while no train is running and it lists the changes that go out with the next one, in place of saying only how many are not live. Newer changes that have not passed staging are listed below, under On staging, with how their checks are going. While a train waits or deploys, the same list is folded under it as Next train. In every train, your own changes say You.
+
+![A repository with no train running, opened to show the next train's changes and two still on staging](media/2026-12-17/next-train.png)
+
+![A train waiting for approval, with the next train opened below it](media/2026-12-17/next-train-folded.png)
+
 ## 16 December 2026
 
 ### Approve, hold and rerun from the Releases page

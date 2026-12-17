@@ -3700,7 +3700,10 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .release-details .queue-label a { color: var(--text); }
 .release-steps { margin-bottom: 12px; }
 .release-toggle { margin-top: 10px; padding: 3px 10px; font-size: 14px; }
-.release-recent { margin-top: 8px; }
+.release-toggle + .release-toggle { margin-left: 8px; }
+.release-recent, .release-toggle + .release-next { margin-top: 8px; }
+.release-next > .queue-rows + .release-group { margin-top: 18px; }
+.queue-took.release-yours { color: var(--accent); }
 
 .release-shipping { display: flex; flex-direction: column; gap: 14px; }
 .release-shipping > .queue-label { margin: 0; }

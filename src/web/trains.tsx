@@ -1,5 +1,18 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
-import type { DeployStep, ShipRow, ShipStatus, TrainDay, TrainHold, TrainLine, TrainRun, TrainsSnapshot, TrainStage } from '../shared/trains.ts'
+import type {
+  DeployStep,
+  NextTrain,
+  ShipRow,
+  ShipStatus,
+  StagedPull,
+  TrainDay,
+  TrainHold,
+  TrainLine,
+  TrainPull,
+  TrainRun,
+  TrainsSnapshot,
+  TrainStage,
+} from '../shared/trains.ts'
 import { api } from './api.ts'
 import { formatAgo, formatClock, formatDuration, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
@@ -63,13 +76,15 @@ function useTicker(active: boolean): number {
 
 type ReleasesPageProps = {
   trains: TrainsSnapshot | null
+  /** Your GitHub login, to mark your changes in a train. */
+  viewer: string | null
   now: number
   onSettings: () => void
   /** Takes the trains as they stand after an action. */
   onTrains: (trains: TrainsSnapshot) => void
 }
 
-export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: ReleasesPageProps) {
+export function ReleasesPage({ trains, viewer, now: pageNow, onSettings, onTrains }: ReleasesPageProps) {
   const [open, setOpen] = useState<string | null>(null)
   // The line is kept as it was when the dialog opened, so a newer train never takes the place of the one being asked about.
   const [asking, setAsking] = useState<{ ask: DialogAsk; line: TrainLine } | null>(null)
@@ -130,7 +145,7 @@ export function ReleasesPage({ trains, now: pageNow, onSettings, onTrains }: Rel
           ))}
         </div>
       ) : null}
-      {opened ? <TrainDetails line={opened} now={now} onAsk={ask} /> : null}
+      {opened ? <TrainDetails line={opened} viewer={viewer} now={now} onAsk={ask} /> : null}
       <Shipping rows={trains.shipping} lines={trains.lines} now={now} />
       {asking ? (
         <ActionDialog
@@ -563,9 +578,11 @@ function RepoCard({ line, now, open, onToggle }: { line: TrainLine; now: number;
   )
 }
 
-function TrainDetails({ line, now, onAsk }: { line: TrainLine; now: number; onAsk: (ask: Ask) => void }) {
+function TrainDetails({ line, viewer, now, onAsk }: { line: TrainLine; viewer: string | null; now: number; onAsk: (ask: Ask) => void }) {
   const [history, setHistory] = useState(false)
+  const [upcoming, setUpcoming] = useState(false)
   const current = line.current
+  const next = line.next && line.next.ready.length + line.next.staging.length > 0 ? line.next : null
   return (
     <section className="release-details" aria-label={`${line.name} trains`}>
       {line.hold || isChanging(line) ? <HoldNotice line={line} now={now} onAsk={onAsk} /> : null}
@@ -577,6 +594,11 @@ function TrainDetails({ line, now, onAsk }: { line: TrainLine; now: number; onAs
             </a>
             <span>cut {formatAgo(current.startedAt, now)}</span>
           </h2>
+        ) : next ? (
+          <h2 className="queue-label">
+            Next train
+            <span>{nextLabel(line, next, viewer, now)}</span>
+          </h2>
         ) : (
           <p className="release-empty">No train is waiting or deploying.</p>
         )}
@@ -585,29 +607,26 @@ function TrainDetails({ line, now, onAsk }: { line: TrainLine; now: number; onAs
       {current ? (
         <>
           {current.steps.length > 0 ? <Steps steps={current.steps} now={now} /> : null}
-          {current.pulls.length > 0 ? (
-            <ol className="queue-rows">
-              {current.pulls.map((pull) => (
-                <li key={pull.sha}>
-                  <div className="queue-row">
-                    {pull.number != null ? (
-                      <PrLink className="queue-row-main" url={`https://github.com/${line.repo}/pull/${pull.number}`}>
-                        <span className="queue-num">#{pull.number}</span>
-                        <span className="queue-row-title">{pull.title}</span>
-                      </PrLink>
-                    ) : (
-                      <a className="queue-row-main" href={`https://github.com/${line.repo}/commit/${pull.sha}`} target="_blank" rel="noreferrer">
-                        <span className="queue-num">{pull.sha.slice(0, 7)}</span>
-                        <span className="queue-row-title">{pull.title}</span>
-                      </a>
-                    )}
-                    {pull.author ? <span className="queue-took">{pull.author}</span> : null}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : null}
+          <PullRows pulls={current.pulls} repo={line.repo} viewer={viewer} now={now} />
         </>
+      ) : null}
+      {next && current ? (
+        <button type="button" className="ghost release-toggle" aria-expanded={upcoming} onClick={() => setUpcoming((shown) => !shown)}>
+          {upcoming ? 'Hide next train' : `Next train (${next.ready.length})${next.staging.length > 0 ? ` · ${next.staging.length} on staging` : ''}`}
+        </button>
+      ) : null}
+      {next && (upcoming || !current) ? (
+        <div className="release-next">
+          <PullRows pulls={next.ready} repo={line.repo} viewer={viewer} now={now} />
+          {next.staging.length > 0 ? (
+            <div className="release-group">
+              <h3>
+                On staging <span>{next.staging.length}</span>
+              </h3>
+              <PullRows pulls={next.staging} repo={line.repo} viewer={viewer} now={now} />
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {line.recent.length > 0 ? (
         <>
@@ -618,6 +637,58 @@ function TrainDetails({ line, now, onAsk }: { line: TrainLine; now: number; onAs
         </>
       ) : null}
     </section>
+  )
+}
+
+/** When the next train is cut and what it would carry, such as "14:15, in 1h 41m · 5 changes, 2 yours". */
+function nextLabel(line: TrainLine, next: NextTrain, viewer: string | null, now: number): string {
+  const when = line.hold ? 'held' : line.nextCut ? cutLabel(line.nextCut, now) : null
+  const yours = next.ready.filter((pull) => isYours(pull, viewer)).length
+  const carries = next.ready.length === 0 ? 'nothing ready yet' : `${changes(next.ready.length)}${yours > 0 ? `, ${yours} yours` : ''}`
+  return when ? `${when} · ${carries}` : carries
+}
+
+function isYours(pull: TrainPull, viewer: string | null): boolean {
+  return viewer != null && pull.author === viewer
+}
+
+/** The changes in a train, each with its author and, for one still on staging, how its checks are going. */
+function PullRows({ pulls, repo, viewer, now }: { pulls: (TrainPull | StagedPull)[]; repo: string; viewer: string | null; now: number }) {
+  if (pulls.length === 0) return null
+  return (
+    <ol className="queue-rows">
+      {pulls.map((pull) => {
+        const check = 'check' in pull ? pull.check : null
+        return (
+          <li key={pull.sha}>
+            <div className="queue-row">
+              {pull.number != null ? (
+                <PrLink className="queue-row-main" url={`https://github.com/${repo}/pull/${pull.number}`}>
+                  <span className="queue-num">#{pull.number}</span>
+                  <span className="queue-row-title">{pull.title}</span>
+                </PrLink>
+              ) : (
+                <a className="queue-row-main" href={`https://github.com/${repo}/commit/${pull.sha}`} target="_blank" rel="noreferrer">
+                  <span className="queue-num">{pull.sha.slice(0, 7)}</span>
+                  <span className="queue-row-title">{pull.title}</span>
+                </a>
+              )}
+              {check ? (
+                <ShipWhen
+                  when={{ text: check.state === 'failed' ? failedText(check.job) : runningText(check.since, now), hint: check.reason, href: check.url }}
+                  status={check.state === 'failed' ? 'failed' : 'verifying'}
+                />
+              ) : null}
+              {isYours(pull, viewer) ? (
+                <span className="queue-took release-yours">You</span>
+              ) : pull.author ? (
+                <span className="queue-took">{pull.author}</span>
+              ) : null}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
@@ -741,14 +812,22 @@ const SHIP_DOTS: Record<ShipStatus, string> = {
 /** What a row says, a longer form for hovering over it, and where it leads. */
 export type When = { text: string; hint: string | null; href: string | null }
 
+function runningText(since: string | null, now: number): string {
+  return since ? `Checks running, ${formatDuration(now - Date.parse(since))}` : 'Checks running'
+}
+
+function failedText(job: string | null): string {
+  return `${job?.split(' / ').at(-1) ?? 'checks'} failed`
+}
+
 /** When a pull request will be live, or what it waits on, in a few words. The card above names the train. */
 export function shipWhen(row: ShipRow, line: TrainLine | null, now: number): When {
   const current = line?.current?.tag === row.train ? line?.current : null
   switch (row.status) {
     case 'verifying':
-      return { text: row.since ? `Checks running, ${formatDuration(now - Date.parse(row.since))}` : 'Checks running', hint: row.detail, href: row.detailUrl }
+      return { text: runningText(row.since, now), hint: row.detail, href: row.detailUrl }
     case 'failed':
-      return { text: `${row.job?.split(' / ').at(-1) ?? 'checks'} failed`, hint: row.detail, href: row.detailUrl }
+      return { text: failedText(row.job), hint: row.detail, href: row.detailUrl }
     case 'ready':
       if (line?.hold) return { text: 'Waits for the hold to lift', hint: null, href: null }
       return { text: line?.nextCut ? `Ships at ${cutLabel(line.nextCut, now)}` : 'Ships with the next train', hint: null, href: null }
