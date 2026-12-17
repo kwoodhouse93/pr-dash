@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   AGENT_PROVIDERS,
   type AgentChecks,
@@ -113,34 +113,28 @@ export function agentsNeedAttention(
   return pairingFlagged(pairingOf(checks, t3Origin), pairPrompt) || (startsRemotely(rows, chosen) && !checks.t3.connectedUntil)
 }
 
+/** What the agent settings are drawn from: the choices, the providers' last answer, and how to save a choice and ask again. */
+export type AgentSetup = ReturnType<typeof useAgentSetup>
+
 /**
- * Which provider starts agents, and where T3 Code works for each repository.
+ * The agent choices and what the providers said about them, for the Agents page and for each repository's own line.
  *
- * The choices come with the snapshot, as `routing`, so the card is drawn in full at once: a line for each
- * provider and each of `repos`. Whether a provider is ready, what T3 Code is linked to and which folder it
- * has are asked for separately and fill in when they arrive. `checks` is the last answer, kept by the
- * caller so a return to Settings shows it straight away; null until the first one.
+ * The choices come with the snapshot, as `routing`, so everything is drawn in full at once. Whether a provider is
+ * ready, what T3 Code is linked to and which folder it has are asked for separately and fill in when they arrive.
+ * `checks` is the last answer, kept by the caller so a return to Settings shows it straight away; null until the first one.
  */
-export function AgentSettingsPanel({
+export function useAgentSetup({
   repos,
   routing = DEFAULT_ROUTING,
   checks,
   onChecks,
   onSnapshot,
-  t3Origin = null,
-  onT3Origin = () => {},
-  pairPrompt = true,
 }: {
   repos: string[]
   routing?: AgentRouting
   checks: AgentChecks | null
   onChecks: (checks: AgentChecks) => void
   onSnapshot: (snapshot: Snapshot) => void
-  /** The T3 Code this browser is paired with, or null. */
-  t3Origin?: string | null
-  onT3Origin?: (origin: string | null) => void
-  /** False once the user chose not to be asked to pair, so being unpaired is not flagged. */
-  pairPrompt?: boolean
 }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -188,17 +182,8 @@ export function AgentSettingsPanel({
   }
 
   const rows = rowsOf(repos, routing, checks)
-  const usesT3 = (row: Row) => (row.provider ?? routing.defaultProvider) === 't3'
-  const usesOrca = (row: Row) => (row.provider ?? routing.defaultProvider) === 'orca'
-  const orcaAgents = checks?.orca.agents ?? []
-  const orcaDefault = routing.defaultOrcaAgent ?? null
-  const running = checks?.t3Origin ?? null
-  const pairing = pairingOf(checks, t3Origin)
-  const flagged = pairingFlagged(pairing, pairPrompt)
   const fallback = routing.defaultEnvironmentId ?? null
   const environments = checks?.t3.environments ?? []
-  const remote = startsRemotely(rows, routing)
-  const unconnected = checks !== null && remote && !checks.t3.connectedUntil
   // Why T3 Code could not say what it is linked to. What was chosen stays on show, since nothing says it is gone.
   const unlisted = checks?.t3.environmentsProblem ?? null
   // Before T3 Code has said what it is linked to, an environment already chosen somewhere shows there are some.
@@ -207,7 +192,54 @@ export function AgentSettingsPanel({
   const orcaMachine = routing.defaultOrcaEnvironment ?? null
   // Like T3 Code's environments: before Orca has answered, a server already chosen somewhere shows there are some.
   const orcaChoosing = orcaServers.length > 0 || (checks === null && (orcaMachine !== null || Object.keys(routing.orcaEnvironments ?? {}).length > 0))
-  const columns = choosing || orcaChoosing
+  return {
+    routing,
+    checks,
+    rows,
+    check,
+    save,
+    busy,
+    checking,
+    error,
+    fallback,
+    environments,
+    unlisted,
+    choosing,
+    orcaAgents: checks?.orca.agents ?? [],
+    orcaDefault: routing.defaultOrcaAgent ?? null,
+    orcaServers,
+    orcaMachine,
+    orcaChoosing,
+  }
+}
+
+/** Gives what is drawn inside it the agent setup, so the providers are only asked while that part of Settings is on show. */
+export function AgentSetupScope({ children, ...about }: Parameters<typeof useAgentSetup>[0] & { children: (setup: AgentSetup) => ReactNode }) {
+  return <>{children(useAgentSetup(about))}</>
+}
+
+/** Which provider starts agents, and what each provider needs. */
+export function AgentSettingsPanel({
+  setup,
+  t3Origin = null,
+  onT3Origin = () => {},
+  pairPrompt = true,
+}: {
+  setup: AgentSetup
+  /** The T3 Code this browser is paired with, or null. */
+  t3Origin?: string | null
+  onT3Origin?: (origin: string | null) => void
+  /** False once the user chose not to be asked to pair, so being unpaired is not flagged. */
+  pairPrompt?: boolean
+}) {
+  const { routing, checks, rows, check, save, busy, checking, error, fallback, environments, unlisted, choosing } = setup
+  const { orcaAgents, orcaDefault, orcaServers, orcaMachine, orcaChoosing } = setup
+  const usesT3 = (row: Row) => (row.provider ?? routing.defaultProvider) === 't3'
+  const running = checks?.t3Origin ?? null
+  const pairing = pairingOf(checks, t3Origin)
+  const flagged = pairingFlagged(pairing, pairPrompt)
+  const remote = startsRemotely(rows, routing)
+  const unconnected = checks !== null && remote && !checks.t3.connectedUntil
 
   return (
     <section className="panel agent-settings">
@@ -329,38 +361,6 @@ export function AgentSettingsPanel({
         )
       })}
       {error ? <p className="panel-row repo-error">{error}</p> : null}
-      {rows.length > 0 ? (
-        <>
-          <div className="panel-row agent-repos-head">
-            <h3>Repositories</h3>
-            <span className="panel-note">Override defaults per repo</span>
-          </div>
-          <div className="agent-cols" aria-hidden="true" data-environments={columns ? '' : undefined}>
-            <span>Repository</span>
-            <span>Agent</span>
-            {columns ? <span>Runs on</span> : null}
-            <span>Folder or agent</span>
-          </div>
-          <ul className="agent-repos" aria-label="Agent provider for each repository" data-environments={columns ? '' : undefined}>
-            {rows.map((row) => (
-              <RepoRow
-                key={row.repo}
-                row={row}
-                needsCheckout={usesT3(row)}
-                orca={usesOrca(row) ? { agents: orcaAgents, fallback: orcaDefault, servers: orcaChoosing ? orcaServers : null, machine: orcaMachine } : null}
-                environments={environments}
-                choosing={choosing}
-                columns={columns}
-                unknown={checks === null}
-                unlisted={unlisted !== null}
-                fallback={fallback}
-                busy={busy}
-                onSave={(agent) => save(() => api.setRepoAgent(row.repo, agent))}
-              />
-            ))}
-          </ul>
-        </>
-      ) : null}
     </section>
   )
 }
@@ -739,16 +739,49 @@ function T3Pairing({
   )
 }
 
+/** How one repository differs from the agent defaults, in a few words, or null when it follows them. */
+export function repoAgentSummary(routing: AgentRouting | undefined, repo: string): string | null {
+  const provider = (routing ?? DEFAULT_ROUTING).repos[repo]
+  return provider ? providerLabel(provider) : null
+}
+
+/** One repository's agent: which provider starts it, where it runs, and the folder or agent it uses there. */
+export function RepoAgentSetting({ setup, repo }: { setup: AgentSetup; repo: string }) {
+  const row = setup.rows.find((item) => item.repo === repo)
+  if (!row) return null
+  const { routing, checks } = setup
+  const provider = row.provider ?? routing.defaultProvider
+  return (
+    <RepoRow
+      row={row}
+      needsCheckout={provider === 't3'}
+      orca={
+        provider === 'orca'
+          ? { agents: setup.orcaAgents, fallback: setup.orcaDefault, servers: setup.orcaChoosing ? setup.orcaServers : null, machine: setup.orcaMachine }
+          : null
+      }
+      environments={setup.environments}
+      choosing={setup.choosing}
+      unknown={checks === null}
+      unlisted={setup.unlisted !== null}
+      fallback={setup.fallback}
+      defaultProvider={routing.defaultProvider}
+      busy={setup.busy}
+      onSave={(agent) => setup.save(() => api.setRepoAgent(repo, agent))}
+    />
+  )
+}
+
 function RepoRow({
   row,
   needsCheckout,
   orca,
   environments,
   choosing,
-  columns,
   unknown,
   unlisted,
   fallback,
+  defaultProvider,
   busy,
   onSave,
 }: {
@@ -764,14 +797,14 @@ function RepoRow({
   environments: T3Environment[]
   /** Whether each repository says where its threads start. */
   choosing: boolean
-  /** Whether the rows have a column for where they run, for T3 Code or for Orca. */
-  columns: boolean
   /** T3 Code has not said yet what it is linked to. */
   unknown: boolean
   /** T3 Code could not say what it is linked to, so an environment that is not listed may still be linked. */
   unlisted: boolean
   /** Where threads start when this repository does not say. Null is this machine. */
   fallback: string | null
+  /** The provider this repository follows when it names none. */
+  defaultProvider: AgentProviderId
   busy: boolean
   onSave: (agent: RepoAgentChange) => Promise<void>
 }) {
@@ -804,8 +837,7 @@ function RepoRow({
   }
 
   return (
-    <li className="panel-row agent-repo">
-      <span className="repo-name">{row.repo}</span>
+    <div className="agent-repo">
       <select
         className="select"
         aria-label={`Agent provider for ${row.repo}`}
@@ -813,14 +845,13 @@ function RepoRow({
         disabled={busy}
         onChange={(event) => void onSave({ provider: (event.target.value || null) as AgentProviderId | null, checkout: row.checkout })}
       >
-        <option value="">Default</option>
+        <option value="">Default ({providerLabel(defaultProvider)})</option>
         {AGENT_PROVIDERS.map((provider) => (
           <option key={provider.id} value={provider.id}>
             {provider.label}
           </option>
         ))}
       </select>
-      {needsCheckout && columns && !choosing ? <span /> : null}
       {needsCheckout && choosing ? (
         <select
           className="select"
@@ -854,8 +885,6 @@ function RepoRow({
               disabled={busy}
               onChange={(orcaEnvironment) => void onSave({ provider: row.provider, checkout: row.checkout, orcaEnvironment })}
             />
-          ) : columns ? (
-            <span />
           ) : null}
           <OrcaAgentSelect
             label={`Which agent Orca starts for ${row.repo}`}
@@ -953,7 +982,7 @@ function RepoRow({
         </>
       )}
       {needsCheckout && row.check?.checkoutProblem && !editing ? <p className="agent-problem">{row.check.checkoutProblem}</p> : null}
-    </li>
+    </div>
   )
 }
 
