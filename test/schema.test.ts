@@ -35,7 +35,7 @@ describe('database steps', () => {
     openDatabase(file)
     const db = new DatabaseSync(file)
     const after = version(db)
-    // The shape a database had before it kept which machine's Orca runs agents, what a running agent is doing, how a stack lands, where the release train config is kept, and which agent provider is the fallback.
+    // The shape a database had before it kept which machine's Orca runs agents, what a running agent is doing, how a stack lands, where the release train config is kept, and which agent provider is the fallback, and which review thread a session was sent.
     db.exec(`
       ALTER TABLE agent_settings DROP COLUMN orca_environment;
       ALTER TABLE agent_settings DROP COLUMN orca_cleanup;
@@ -44,7 +44,8 @@ describe('database steps', () => {
       ALTER TABLE merge_entries DROP COLUMN method;
       DROP TABLE train_source;
       ALTER TABLE agent_settings DROP COLUMN fallback_provider;
-      PRAGMA user_version = ${after - 5};
+      ALTER TABLE agent_sessions DROP COLUMN thread_id;
+      PRAGMA user_version = ${after - 6};
     `)
     db.close()
     expect(openDatabase(file).agentRouting()).toMatchObject({ defaultOrcaEnvironment: null, orcaCleanup: true })
@@ -52,7 +53,7 @@ describe('database steps', () => {
     expect(version(reopened)).toBe(after)
     expect(columns(reopened, 'repo_agents')).toContain('orca_environment')
     expect(columns(reopened, 'agent_settings')).toEqual(expect.arrayContaining(['orca_environment', 'orca_cleanup', 'fallback_provider']))
-    expect(columns(reopened, 'agent_sessions')).toContain('activity')
+    expect(columns(reopened, 'agent_sessions')).toEqual(expect.arrayContaining(['activity', 'thread_id']))
     expect(columns(reopened, 'merge_entries')).toContain('method')
     expect(columns(reopened, 'train_source')).toEqual(['id', 'repo', 'path'])
   })

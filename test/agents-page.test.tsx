@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentsSummary } from '../src/shared/agents.ts'
 import type { AgentSession, PullRequest } from '../src/shared/types.ts'
+import { AgentProvider, type StartAgent } from '../src/web/agent-launch.tsx'
 import { agentItems, AgentsPage } from '../src/web/agents.tsx'
 import { loadPreferences, locationSearch, withLocation } from '../src/web/prefs.ts'
 import { pullRequest } from './support/pull.ts'
@@ -92,6 +93,27 @@ describe('agents page', () => {
     act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
     expect(host.querySelector('.agent-prompt')?.textContent).toBe('Tidy the imports')
     expect(host.querySelector<HTMLAnchorElement>('.agent-detail a')?.textContent).toBe('#4 Pull 4')
+  })
+
+  it('tries a failed run again with the chosen fallback', async () => {
+    const start = vi.fn<StartAgent>().mockResolvedValue({ url: null })
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const failed = session({ provider: 't3', kind: 'prompt', prompt: 'Tidy the imports', status: 'failed' })
+    act(() =>
+      root!.render(
+        <AgentProvider start={start} routing={{ defaultProvider: 't3', fallbackProvider: 'inspect', repos: {} }}>
+          <AgentsPage items={agentItems([pull(4, [failed])])} />
+        </AgentProvider>,
+      ),
+    )
+    act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
+    const button = host.querySelector<HTMLButtonElement>('.agent-links button')!
+    expect(button.textContent).toBe('Try again with Inspect')
+    await act(async () => button.click())
+    expect(start).toHaveBeenCalledWith('acme/app#4', { kind: 'prompt', prompt: 'Tidy the imports' }, 'inspect')
+    vi.restoreAllMocks()
   })
 
   it('says how to start one when there are none', () => {

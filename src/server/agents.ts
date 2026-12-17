@@ -57,12 +57,13 @@ export async function launchAgent(db: DashboardDb, pr: PullRequest, request: Age
     // On this machine a folder set by hand wins. Without one, T3 Code's own project for the repository is used.
     // Another environment finds its own project for the repository.
     const checkout = environmentId ? null : (repo?.checkout ?? (id === 't3' ? ((await t3ProjectsByRepo()).get(pr.repo.toLowerCase())?.root ?? null) : null))
-    const session = await agentProviders[id].start({
+    const started = await agentProviders[id].start({
       pr,
       request,
       task: agentTask(pr, request, request.kind === 'conflict' ? upstackOf(db, pr) : []),
       target: { environmentId, checkout, ...(id === 'orca' ? orcaTarget(db, repo) : { orcaAgent: null, orcaEnvironment: null }) },
     })
+    const session = request.kind === 'thread' ? { ...started, threadId: request.thread.id } : started
     db.saveAgentSession(pr.key, session)
     return session
   } catch (error) {

@@ -203,12 +203,12 @@ export function openDatabase(file = databasePath()): DashboardDb {
   const readInitiatives = db.prepare('SELECT id, name, created_at, updated_at FROM initiatives ORDER BY created_at ASC')
   const readAssignments = db.prepare('SELECT initiative_id, pr_key FROM initiative_pull_requests')
   const readAgentSessions = db.prepare(
-    `SELECT agent_id, pr_key, provider, kind, prompt, run_id, status, result, branch, environment_id, url, unreachable_since, organized, activity, created_at, updated_at
+    `SELECT agent_id, pr_key, provider, kind, prompt, run_id, status, result, branch, environment_id, url, unreachable_since, organized, activity, thread_id, created_at, updated_at
      FROM agent_sessions ORDER BY created_at DESC, rowid DESC`,
   )
   const writeAgentSession = db.prepare(
-    `INSERT INTO agent_sessions (agent_id, pr_key, provider, kind, prompt, run_id, status, result, branch, environment_id, url, unreachable_since, organized, activity, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO agent_sessions (agent_id, pr_key, provider, kind, prompt, run_id, status, result, branch, environment_id, url, unreachable_since, organized, activity, thread_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(agent_id) DO UPDATE SET
        run_id = excluded.run_id,
        status = excluded.status,
@@ -269,6 +269,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
         unreachable_since: string | null
         organized: string | null
         activity: string | null
+        thread_id: string | null
         created_at: string
         updated_at: string
       }[]
@@ -288,6 +289,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
         unreachableSince: row.unreachable_since,
         organized: row.organized ? (JSON.parse(row.organized) as SessionOrganized) : null,
         activity: row.activity ? (JSON.parse(row.activity) as AgentActivity) : null,
+        threadId: row.thread_id,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       },
@@ -863,6 +865,7 @@ export function openDatabase(file = databasePath()): DashboardDb {
         session.unreachableSince,
         session.organized ? JSON.stringify(session.organized) : null,
         session.activity ? JSON.stringify(session.activity) : null,
+        session.threadId ?? null,
         session.createdAt,
         session.updatedAt,
       )

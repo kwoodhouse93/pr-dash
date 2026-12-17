@@ -1,4 +1,4 @@
-import { agentBlocker, isAgentProvider, LOCAL_ENVIRONMENT, parseAgentRequest, PROMPT_LIMIT, T3_CONNECTED_PATH } from '../../shared/agents.ts'
+import { agentBlocker, isAgentProvider, LOCAL_ENVIRONMENT, parseAgentRequest, PROMPT_LIMIT, T3_CONNECTED_PATH, type ThreadFix } from '../../shared/agents.ts'
 import { threadFix } from '../../shared/feedback.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { agentChecks, launchAgent, wholeStackOf } from '../agents.ts'
@@ -28,7 +28,9 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
         ? { ...parsed, threads: await unresolved(pr) }
         : parsed.kind === 'stack-threads' && stack
           ? { ...parsed, stack: await Promise.all(stack.map(async (item) => ({ pr: item, threads: await unresolved(item) }))) }
-          : parsed
+          : parsed.kind === 'thread' && parsed.thread.id && parsed.thread.comments.length === 0
+            ? { ...parsed, thread: openThread(await unresolved(pr), parsed.thread.id) }
+            : parsed
     const blocked = agentBlocker(pr, request)
     if (blocked) throw new Refused(blocked, 409)
     const session = await launchAgent(db, pr, request, body.provider ?? null)
@@ -170,4 +172,10 @@ async function pairedOrcaServer(id: unknown): Promise<string> {
     throw new Refused('Pick a server Orca is paired with.')
   }
   return id
+}
+
+function openThread(threads: ThreadFix[], id: string): ThreadFix {
+  const thread = threads.find((item) => item.id === id)
+  if (!thread) throw new Refused('That review thread is resolved, or GitHub no longer lists it.', 409)
+  return thread
 }

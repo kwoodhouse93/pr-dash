@@ -167,6 +167,7 @@ describe('cursor sessions', () => {
           provider: 'cursor',
           environmentId: null,
           url: null,
+          threadId: null,
           unreachableSince: null,
           organized: null,
           activity: null,

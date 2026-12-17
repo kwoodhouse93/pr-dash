@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import {
+  againProvider,
   agentKindLabel,
   agentWork,
   DEFAULT_ROUTING,
@@ -58,6 +59,11 @@ export function useSessionLinks(
 /** The name of whatever starts agents for a pull request's repository: Cursor, T3 Code. */
 export function useAgentName(repo: string | null): string {
   return providerLabel(providerFor(useContext(AgentContext).routing, repo))
+}
+
+/** The provider a failed run of this repository is tried again with. */
+export function useAgainProvider(repo: string, failed: AgentProviderId): AgentProviderId {
+  return againProvider(useContext(AgentContext).routing, repo, failed)
 }
 
 export function launchTag(key: string, request: AgentRequest): string {
@@ -124,8 +130,10 @@ export function useAgentLaunch(): AgentLaunch {
   const [error, setError] = useState<string | null>(null)
 
   async function launch(pr: { key: string; number?: number; fromFork?: boolean }, request: AgentRequest, options: LaunchOptions = {}): Promise<boolean> {
-    const { provider: override, stay = false } = options
-    const provider = override ?? providerFor(routing, pullKeyRepo(pr.key))
+    const { stay = false } = options
+    const usual = providerFor(routing, pullKeyRepo(pr.key))
+    const provider = options.provider ?? usual
+    const override = provider === usual ? undefined : provider
     const name = providerLabel(provider)
     if (pr.fromFork && pr.number != null) {
       const message = forkAgentNote(pr.number)

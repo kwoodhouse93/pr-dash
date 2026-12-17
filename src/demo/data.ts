@@ -410,7 +410,23 @@ function minePulls(): PullRequest[] {
       review: 'APPROVED',
       reviewers: [approval('linus', 30), approval('margaret', 27)],
       issues: [ISSUES.limits],
-      over: { behind: true, mergeStateStatus: 'BEHIND' },
+      over: {
+        behind: true,
+        mergeStateStatus: 'BEHIND',
+        agentSessions: [
+          session(
+            {
+              agentId: 'agent-prompt-1284',
+              kind: 'prompt',
+              status: 'failed',
+              prompt: 'Add a test for a key that goes over its limit twice in one window.',
+              result: 'You have reached your usage limit. It resets at 18:00.',
+              url: 'https://t3.example/threads/agent-prompt-1284',
+            },
+            0.8,
+          ),
+        ],
+      },
     }),
     pull({
       repo: 'billing',

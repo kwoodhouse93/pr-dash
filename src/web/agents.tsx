@@ -1,8 +1,18 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { agentKindLabel, agentWork, firstLine, isCloudProvider, isStartingSession, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
+import {
+  againRequest,
+  agentKindLabel,
+  agentWork,
+  firstLine,
+  isCloudProvider,
+  isStartingSession,
+  providerLabel,
+  sessionActive,
+  sessionStatusLabel,
+} from '../shared/agents.ts'
 import type { AgentSession, PullRequest } from '../shared/types.ts'
-import { useSessionLinks } from './agent-launch.tsx'
+import { useAgainProvider, useAgentLaunch, useSessionLinks } from './agent-launch.tsx'
 import { api } from './api.ts'
 import { ReplyForm } from './feedback.tsx'
 import { formatExact, formatWhen } from './format.ts'
@@ -378,6 +388,7 @@ function Section({
           {session.result ? <Markdown className="agent-reply" text={session.result} /> : null}
           {session.provider === 'orca' && session.status === 'waiting' && !isStartingSession(session) ? <OrcaReply agentId={session.agentId} /> : null}
           <div className="agent-links">
+            <TryAgain item={item} />
             <SessionLinks session={session} />
             {session.result ? (
               <button type="button" onClick={() => void copyReply(session.result ?? '')}>
@@ -388,6 +399,25 @@ function Section({
         </div>
       </Fold>
     </section>
+  )
+}
+
+/** Starts a failed run's work afresh, with the chosen fallback. */
+function TryAgain({ item: { pr, session } }: { item: AgentItem }) {
+  const { launch, pending } = useAgentLaunch()
+  const provider = useAgainProvider(pr.repo, session.provider)
+  const request = againRequest(pr, session)
+  if (!request) return null
+  return (
+    <button
+      type="button"
+      disabled={pending !== null}
+      aria-busy={pending !== null}
+      // A tour is read on the review page, so no tab is opened for it.
+      onClick={() => void launch(pr, request, { provider, stay: request.kind === 'tour' })}
+    >
+      Try again with {providerLabel(provider)}
+    </button>
   )
 }
 
