@@ -967,6 +967,21 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 }
 .settings-rail button:hover { background: var(--bg-hover); color: var(--text); }
 .settings-rail button[aria-pressed="true"] { background: var(--bg-raised); color: var(--text); }
+/* Search stands above the rail. While something is typed, what it finds takes the page's place. */
+.settings-search { width: 100%; min-width: 0; }
+.settings-main[hidden] { display: none; }
+.settings-results { margin: 0; padding: 0; list-style: none; }
+.settings-results li + li { border-top: 1px solid var(--line); }
+.settings-results button { display: flex; align-items: baseline; gap: 12px; width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
+.settings-results button:hover, .settings-results button[data-picked] { background: var(--bg-hover); }
+.result-name { flex: 1; min-width: 0; }
+.result-path { flex: none; color: var(--faint); font-size: 13px; }
+/* The setting a result led to, marked for a moment so the eye lands on it. */
+[data-found] { animation: setting-found 1.8s ease-out; }
+@keyframes setting-found {
+  0%, 40% { background-color: color-mix(in oklab, var(--yellow) 16%, transparent); }
+  100% { background-color: transparent; }
+}
 /* Where the page on show sits, above it. */
 .settings-crumbs { margin: 0; color: var(--faint); font-size: 13px; }
 .settings-crumbs span { margin: 0 3px; }
@@ -986,6 +1001,7 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
     background: var(--bg);
   }
   .settings-rail button { flex: none; padding: 6px 10px; }
+  .settings-search { flex: none; width: 170px; }
   .rail-group { display: contents; }
   .rail-group-name { display: none; }
 }

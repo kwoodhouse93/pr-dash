@@ -36,6 +36,9 @@ const GROUPS: { name: string; events: Event[] }[] = [
   },
 ]
 
+/** What each row is called, for finding one by name. */
+export const NOTIFICATION_EVENT_NAMES = GROUPS.flatMap((group) => group.events.map((event) => event.name))
+
 export function NotificationSettingsPanel({
   notifications,
   onChange,

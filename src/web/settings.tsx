@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentChecks, strandedRepos } from '../shared/agents.ts'
 import { STACK_METHOD_NOTES, STACK_METHODS, stackMethodLabel, type StackMethod } from '../shared/queue.ts'
 import { parseRepoName, removalWarning, type RepoCatalog, type RepoChoice } from '../shared/repos.ts'
@@ -15,6 +15,7 @@ import { NotificationSettingsPanel } from './notification-settings.tsx'
 import type { NotificationKind, Notifications } from './notifications.ts'
 import type { PrLinkHost } from './pr-links.tsx'
 import { RepoSettingsList } from './repo-settings.tsx'
+import { revealSetting, type SettingEntry, searchSettings } from './settings-search.ts'
 import { Switch } from './switch.tsx'
 import { dismiss } from './sounds.ts'
 import type { AgentRouting, BotSettings, RepoBots, RepoMark, Snapshot } from '../shared/types.ts'
@@ -203,6 +204,32 @@ export function SettingsPage({
   const shown = groups.some((group) => group.tabs.includes(tab)) ? tab : 'repositories'
   const shownGroup = groups.find((group) => group.tabs.includes(shown))
   const wants = settingsAttention({ repos, agentRouting, agentChecks, t3Origin, t3PairPrompt, status })
+  const [seeking, setSeeking] = useState('')
+  const [picked, setPicked] = useState(0)
+  // The setting a search result led to, brought into view once its page is on show.
+  const [sought, setSought] = useState<SettingEntry | null>(null)
+  const main = useRef<HTMLDivElement>(null)
+  const found = searchSettings(seeking, {
+    offered: (id) => offered[id] !== false,
+    pageName: (id) => TAB_NAMES[id],
+    repos,
+    christmas: christmas != null,
+  })
+  const searching = seeking.trim() !== ''
+  const pathOf = (id: SettingsTab) => `${groups.find((group) => group.tabs.includes(id))?.name} / ${TAB_NAMES[id]}`
+
+  function go(entry: SettingEntry) {
+    setSeeking('')
+    setPicked(0)
+    setSought(entry)
+    onTab(entry.tab)
+  }
+
+  useEffect(() => {
+    if (!sought || sought.tab !== shown) return
+    if (sought.find && main.current) revealSetting(main.current, sought.find)
+    setSought(null)
+  }, [sought, shown])
 
   useEffect(() => {
     let cancel = false
@@ -315,6 +342,27 @@ export function SettingsPage({
   return (
     <div className="settings">
       <nav className="settings-rail" aria-label="Settings">
+        <input
+          type="search"
+          className="search settings-search"
+          aria-label="Search settings"
+          placeholder="Search settings"
+          value={seeking}
+          onChange={(event) => {
+            setSeeking(event.target.value)
+            setPicked(0)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              if (found.length > 0) setPicked((picked + (event.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length)
+            } else if (event.key === 'Enter' && found[picked]) go(found[picked])
+            else if (event.key === 'Escape' && searching) {
+              event.stopPropagation()
+              setSeeking('')
+            }
+          }}
+        />
         {groups.map((group) => (
           <div key={group.name} className="rail-group" role="group" aria-label={group.name}>
             <span className="rail-group-name" aria-hidden="true">
@@ -329,7 +377,30 @@ export function SettingsPage({
           </div>
         ))}
       </nav>
-      <div className="settings-main">
+      {searching ? (
+        <div className="settings-main">
+          <p className="settings-crumbs">
+            Settings <span aria-hidden="true">/</span> <b>Search</b>
+          </p>
+          <section className="panel" aria-label="Search results">
+            {found.length === 0 ? (
+              <p className="panel-row panel-note">No setting matches “{seeking.trim()}”.</p>
+            ) : (
+              <ul className="settings-results">
+                {found.map((entry, at) => (
+                  <li key={`${entry.tab} ${entry.title}`}>
+                    <button type="button" className="panel-row" data-picked={at === picked ? '' : undefined} onClick={() => go(entry)}>
+                      <span className="result-name">{entry.title}</span>
+                      <span className="result-path">{pathOf(entry.tab)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      ) : null}
+      <div className="settings-main" ref={main} hidden={searching}>
         <p className="settings-crumbs">
           Settings <span aria-hidden="true">/</span> {shownGroup?.name} <span aria-hidden="true">/</span> <b>{TAB_NAMES[shown]}</b>
         </p>
