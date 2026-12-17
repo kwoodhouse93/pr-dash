@@ -754,6 +754,7 @@ export function App() {
                         trains={trains}
                         now={now}
                         onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'workspace' }))}
+                        onTrains={setTrains}
                       />
                     ) : null}
                     {page === 'queue' ? (

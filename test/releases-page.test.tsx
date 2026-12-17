@@ -3,8 +3,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ShipRow, TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
-import { cardState, cutLabel, dayStops, needsYou, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
-import { wentLive } from '../src/web/use-trains.ts'
+import { cardState, cutLabel, dayStops, needsYou, passedBy, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
+import { api } from '../src/web/api.ts'
+import { readEvery, wentLive } from '../src/web/use-trains.ts'
+
+vi.mock('../src/web/api.ts', () => ({ api: { approveTrain: vi.fn(), holdTrains: vi.fn(), rerunChecks: vi.fn() } }))
+vi.mock('../src/web/toasts.tsx', () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }))
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -31,6 +35,7 @@ const line: TrainLine = {
       { number: null, title: 'Bump a version', sha: 'c'.repeat(40), author: 'bot' },
     ],
     steps: [],
+    canApprove: true,
   },
   recent: [
     {
@@ -47,6 +52,9 @@ const line: TrainLine = {
   nextCut: '2026-12-15T14:00:00Z',
   unshipped: 3,
   day: null,
+  holdUrl: 'https://github.com/acme/api/actions/workflows/release-hold.yml',
+  holdChange: null,
+  rerunId: 11,
   error: null,
 }
 
@@ -105,10 +113,10 @@ describe('the Releases page', () => {
   })
 
   it('leads with one state for each repository and groups your pull requests by where they are', () => {
-    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
     const card = host.querySelector('.release-card')!
     expect(card.querySelector('.release-card-state')?.textContent).toBe('Held')
-    expect(card.textContent).toContain('by grace: staging is down')
+    expect(card.textContent).toContain('by grace, 30m ago')
     expect(card.textContent).toContain('Next train held')
     const groups = [...host.querySelectorAll('.release-group h3')].map((heading) => heading.textContent)
     expect(groups).toEqual(['In a train 1', 'On staging 1'])
@@ -120,13 +128,13 @@ describe('the Releases page', () => {
 
   it('draws today on a card when the repository has slots today', () => {
     const day = { slots: ['2026-12-15T10:00:00Z', '2026-12-15T14:00:00Z'], runs: [{ tag: 'v1.2.0', stage: 'shipped' as const, at: '2026-12-15T10:00:30Z' }] }
-    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, day }] }} now={now} onSettings={() => {}} />)
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, day }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
     expect(host.querySelector('.release-day')?.getAttribute('aria-label')).toBe('Today: 2 trains scheduled or run, 1 shipped')
     expect(host.querySelectorAll('.release-day-stop')).toHaveLength(2)
   })
 
   it('opens the train of a repository from its card, with history behind a toggle', () => {
-    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} />)
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
     act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
     const details = host.querySelector('.release-details')!
     expect(details.textContent).toContain('Speed up search')
@@ -141,10 +149,117 @@ describe('the Releases page', () => {
 
   it('points to Settings when no train config is set', () => {
     const onSettings = vi.fn()
-    render(<ReleasesPage trains={{ ...trains, source: null, lines: [], shipping: [] }} now={now} onSettings={onSettings} />)
+    render(<ReleasesPage trains={{ ...trains, source: null, lines: [], shipping: [] }} now={now} onSettings={onSettings} onTrains={() => {}} />)
     expect(host.textContent).toContain('No release trains set up')
     act(() => host.querySelector<HTMLButtonElement>('button.primary')!.click())
     expect(onSettings).toHaveBeenCalledOnce()
+  })
+
+  function typeReason(text: string) {
+    const field = host.querySelector('textarea')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  async function submit() {
+    await act(async () => {
+      host.querySelector('form.release-dialog')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+  }
+
+  it('offers approve, reject and lifting the hold for a waiting, held train you may approve', () => {
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    const hold = host.querySelector('.release-hold')!
+    expect(hold.textContent).toContain('Held by grace 30m ago')
+    expect(hold.textContent).toContain('staging is down')
+    expect(hold.querySelector('button')?.textContent).toBe('Lift hold')
+    expect([...host.querySelectorAll('.release-actions button')].map((button) => button.textContent)).toEqual(['Approve', 'Reject'])
+  })
+
+  it('approves a train only after showing its changes, and takes the trains GitHub returns', async () => {
+    const after = { ...trains, readAt: '2026-12-15T12:01:00Z' }
+    vi.mocked(api.approveTrain).mockResolvedValue(after)
+    const onTrains = vi.fn()
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={onTrains} />)
+    const approve = [...host.querySelectorAll<HTMLButtonElement>('.release-need button')].find((button) => button.textContent === 'Approve')!
+    act(() => approve.click())
+    const dialog = host.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Approve v1.3.0?')
+    expect(dialog.textContent).toContain('Deploys 2 api changes to production.')
+    expect(dialog.textContent).toContain('#12 Speed up search')
+    expect(api.approveTrain).not.toHaveBeenCalled()
+    typeReason('Looks good')
+    await submit()
+    expect(api.approveTrain).toHaveBeenCalledWith('acme/api', 7, 'approved', 'Looks good')
+    expect(onTrains).toHaveBeenCalledWith(after)
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('keeps the dialog open with GitHub\u2019s reason when it refuses', async () => {
+    vi.mocked(api.holdTrains).mockRejectedValue(new Error('Resource not accessible by integration'))
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    act(() => host.querySelector<HTMLButtonElement>('.release-hold button')!.click())
+    const dialog = host.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('staging is downHeld by grace, 30m ago')
+    expect(dialog.querySelector('a')?.getAttribute('href')).toBe(line.holdUrl)
+    await submit()
+    expect(api.holdTrains).toHaveBeenCalledWith('acme/api', 'release', '')
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain('Resource not accessible by integration')
+  })
+
+  it('needs a reason before it holds trains', async () => {
+    vi.mocked(api.holdTrains).mockResolvedValue(trains)
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, hold: null, current: null }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    act(() => host.querySelector<HTMLButtonElement>('.release-actions button')!.click())
+    const confirm = () => host.querySelector<HTMLButtonElement>('.release-dialog button[type="submit"]')!
+    expect(confirm().disabled).toBe(true)
+    typeReason('Database upgrade')
+    expect(confirm().disabled).toBe(false)
+    await submit()
+    expect(api.holdTrains).toHaveBeenCalledWith('acme/api', 'set', 'Database upgrade')
+  })
+
+  it('keeps asking about the train a dialog opened with, and says when that one no longer waits', () => {
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-need button')!.click())
+    const newer = { ...line.current!, id: 8, tag: 'v1.4.0', pulls: [] }
+    act(() => root!.render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current: newer }] }} now={now} onSettings={() => {}} onTrains={() => {}} />))
+    const dialog = host.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Approve v1.3.0?')
+    expect(dialog.textContent).toContain('#12 Speed up search')
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe('v1.3.0 is no longer waiting for approval.')
+    expect(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
+  })
+
+  it('runs the newest commit’s failed checks again from a failing job’s line, with no dialog', async () => {
+    vi.mocked(api.rerunChecks).mockResolvedValue(trains)
+    render(<ReleasesPage trains={trains} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    const rerun = [...host.querySelectorAll<HTMLButtonElement>('.release-need button')].find((button) => button.textContent === 'Run again')!
+    await act(async () => rerun.click())
+    expect(api.rerunChecks).toHaveBeenCalledWith('acme/api', 11)
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('offers no approval when GitHub says you may not approve', () => {
+    const current = { ...line.current!, canApprove: false }
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current, holdUrl: null }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    expect(host.querySelector('.release-actions')).toBeNull()
+    expect([...host.querySelectorAll('.release-need button')].map((button) => button.textContent)).toEqual(['Run again'])
+  })
+
+  it('offers no second hold or lift while GitHub is at the first', () => {
+    const holdChange = { action: 'release' as const, at: '2026-12-15T11:59:50Z', late: false }
+    render(<ReleasesPage trains={{ ...trains, lines: [{ ...line, current: null, holdChange }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
+    act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
+    expect(host.querySelector('.release-card-state')?.textContent).toBe('Lifting hold')
+    expect(host.querySelector('.release-hold')?.textContent).toContain('Lifting hold Waiting for GitHub')
+    expect(host.querySelector('.release-details button.release-need-action')).toBeNull()
   })
 
   it('marks the top bar button when one of your pull requests waits for approval', () => {
@@ -167,10 +282,15 @@ describe('cutLabel', () => {
   })
 })
 
+const change = (action: 'set' | 'release', late: boolean) => ({ action, at: '2026-12-15T11:58:00Z', late })
+
 describe('cardState', () => {
   const quiet: TrainLine = { ...line, hold: null, current: null }
   const cases: { name: string; line: TrainLine; want: string; dot: string }[] = [
     { name: 'an error comes first', line: { ...line, error: 'boom' }, want: 'Could not read', dot: 'failed' },
+    { name: 'then a hold being set', line: { ...quiet, holdChange: change('set', false) }, want: 'Holding', dot: 'live' },
+    { name: 'or lifted', line: { ...line, holdChange: change('release', false) }, want: 'Lifting hold', dot: 'live' },
+    { name: 'but not once that is late', line: { ...line, holdChange: change('release', true) }, want: 'Held', dot: 'failed' },
     { name: 'then a hold', line, want: 'Held', dot: 'failed' },
     { name: 'then a train waiting', line: { ...line, hold: null }, want: 'Waiting for approval', dot: 'live' },
     { name: 'then one deploying', line: { ...line, hold: null, current: { ...line.current!, stage: 'deploying' } }, want: 'Deploying', dot: 'live' },
@@ -179,7 +299,7 @@ describe('cardState', () => {
   ]
   for (const tt of cases) {
     it(tt.name, () => {
-      expect(cardState(tt.line)).toMatchObject({ title: tt.want, dot: tt.dot })
+      expect(cardState(tt.line, now)).toMatchObject({ title: tt.want, dot: tt.dot })
     })
   }
 })
@@ -207,6 +327,18 @@ describe('needsYou', () => {
     const needs = needsYou({ ...trains, lines: [{ ...line, current: null }], shipping: [ready] }, now)
     expect(needs.map((need) => need.text)).toEqual(['api trains are held'])
     expect(needs[0]?.detail).toBe('#12 of yours waits · staging is down')
+  })
+
+  it('says when a hold asked for has not been set in time, with the workflow to look at', () => {
+    const needs = needsYou({ ...trains, lines: [{ ...line, hold: null, current: null, holdChange: change('set', true) }], shipping: [] }, now)
+    expect(needs.map((need) => [need.text, need.detail, need.href])).toEqual([
+      ['api trains are not held yet', 'Asked 2m ago. The hold workflow may have failed.', line.holdUrl],
+    ])
+  })
+
+  it('offers no rerun when the newest commit has not failed', () => {
+    const needs = needsYou({ ...trains, lines: [{ ...line, hold: null, current: null, rerunId: null }], shipping: [trains.shipping[1]!] }, now)
+    expect(needs.map((need) => need.ask)).toEqual([null])
   })
 
   it('has nothing to say when nothing waits on you', () => {
@@ -278,6 +410,46 @@ describe('dayStops', () => {
   it('marks no stop next while trains are held', () => {
     expect(dayStops(day, null, Date.parse(at('15:00'))).some((stop) => stop.next)).toBe(false)
   })
+})
+
+describe('passedBy', () => {
+  const hold = { kind: 'hold' as const, repo: line.repo }
+  const approve = { kind: 'approve' as const, repo: line.repo }
+  const lift = { kind: 'lift' as const, repo: line.repo }
+  const cases: { name: string; ask: Parameters<typeof passedBy>[0]; latest: TrainLine[]; want: string | null }[] = [
+    { name: 'the train still waits', ask: approve, latest: [line], want: null },
+    {
+      name: 'the train went ahead',
+      ask: approve,
+      latest: [{ ...line, current: { ...line.current!, stage: 'deploying' } }],
+      want: 'v1.3.0 is no longer waiting for approval.',
+    },
+    { name: 'the train is gone', ask: approve, latest: [{ ...line, current: null }], want: 'v1.3.0 is no longer waiting for approval.' },
+    { name: 'the repository could not be read', ask: approve, latest: [{ ...line, current: null, error: 'boom' }], want: null },
+    { name: 'someone else held trains first', ask: hold, latest: [line], want: 'api trains are already held.' },
+    { name: 'someone else lifted the hold first', ask: lift, latest: [{ ...line, hold: null }], want: 'The hold has already been lifted.' },
+  ]
+  for (const tt of cases) {
+    it(tt.name, () => {
+      expect(passedBy(tt.ask, line, { ...trains, lines: tt.latest })).toBe(tt.want)
+    })
+  }
+})
+
+describe('readEvery', () => {
+  const quiet: TrainLine = { ...line, current: null }
+  const cases: { name: string; line: TrainLine; shown: boolean; want: number }[] = [
+    { name: 'a hold is changing', line: { ...quiet, holdChange: change('set', false) }, shown: true, want: 3_000 },
+    { name: 'a hold is late', line: { ...quiet, holdChange: change('set', true) }, shown: true, want: 30_000 },
+    { name: 'a train deploys', line: { ...line, current: { ...line.current!, stage: 'deploying' } }, shown: false, want: 10_000 },
+    { name: 'the page is open', line: quiet, shown: true, want: 30_000 },
+    { name: 'the page is closed', line: quiet, shown: false, want: 120_000 },
+  ]
+  for (const tt of cases) {
+    it(`is ${tt.want / 1000}s when ${tt.name}`, () => {
+      expect(readEvery({ ...trains, lines: [tt.line] }, tt.shown)).toBe(tt.want)
+    })
+  }
 })
 
 describe('wentLive', () => {

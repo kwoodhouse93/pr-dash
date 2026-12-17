@@ -15,6 +15,7 @@ const config = {
       slots: ['16:00'],
       verify: { workflow: 'verify.yml', jobs: ['test'] },
       releaseWorkflow: 'release.yml',
+      holdWorkflow: 'release-hold.yml',
     },
   },
 }
@@ -40,16 +41,35 @@ function merged(number: number): DepartedPull {
 type Pull = { number: number; merged_at: string | null; merge_commit_sha: string | null; base: { ref: string }; head: { ref: string } }
 
 /** A GitHub that answers the reads the trains make, from what each test sets. Prod is at p0; main has `commits` on top, oldest first. */
-function github(state: { commits: { sha: string; message: string }[]; pulls: Pull[]; verify: Record<string, 'success' | 'failure'> }) {
+type Pending = { environment: { id: number; name: string }; current_user_can_approve: boolean }
+
+type State = {
+  commits: { sha: string; message: string }[]
+  pulls: Pull[]
+  verify: Record<string, 'success' | 'failure'>
+  /** Commits whose staging run has not finished. */
+  running?: string[]
+  pending?: Pending[]
+  hold?: { by: string; reason: string } | null
+}
+
+function github(state: State) {
   const reads: string[] = []
+  const sent: { path: string; body: unknown }[] = []
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
-  const fetcher = async (input: string | URL | Request) => {
+  const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input))
     const path = url.pathname
+    if (init?.method === 'POST') {
+      sent.push({ path, body: JSON.parse(String(init.body)) })
+      return new Response(null, { status: 204 })
+    }
+    if (path.endsWith('/pending_deployments')) return json(state.pending ?? [])
     reads.push(`${path}${url.search}`)
     if (path === '/repos/acme/config/contents/trains.json') return json({ content: Buffer.from(JSON.stringify(config)).toString('base64') })
     if (path === `/repos/${REPO}/git/ref/heads/prod`) return json({ object: { sha: 'p0' } })
     if (path === `/repos/${REPO}/actions/workflows/release.yml/runs`) return json({ workflow_runs: [] })
+    if (path === `/repos/${REPO}/actions/variables/RELEASE_HOLD` && state.hold) return json({ value: JSON.stringify(state.hold) })
     if (path === `/repos/${REPO}/compare/prod...main`) {
       return json({
         total_commits: state.commits.length,
@@ -63,7 +83,7 @@ function github(state: { commits: { sha: string; message: string }[]; pulls: Pul
           {
             id: Number.parseInt(sha.replace(/\D/g, ''), 10) || 1,
             head_sha: sha,
-            status: 'completed',
+            status: state.running?.includes(sha) ? 'in_progress' : 'completed',
             conclusion: state.verify[sha],
             html_url: `https://github.com/${REPO}/actions/runs/${sha}`,
             created_at: '2026-12-15T11:00:00Z',
@@ -88,7 +108,7 @@ function github(state: { commits: { sha: string; message: string }[]; pulls: Pul
     }
     return new Response('', { status: 404 })
   }
-  return { fetcher, reads }
+  return { fetcher, reads, sent }
 }
 
 function trains(gh: ReturnType<typeof github>, departed: DepartedPull[], clock = { now: NOW }) {
@@ -160,5 +180,109 @@ describe('the trains read', () => {
     })
     const snapshot = await trains(gh, [merged(7)]).read()
     expect(snapshot.shipping[0]).toMatchObject({ status: 'unknown', detail: 'It merged into #5, which is not merged yet.' })
+  })
+})
+
+describe('asking things of the trains', () => {
+  const quiet = () => github({ commits: [], pulls: [], verify: {}, pending: [] })
+
+  it('approves only the environments GitHub says you may review', async () => {
+    const gh = github({
+      commits: [],
+      pulls: [],
+      verify: {},
+      pending: [
+        { environment: { id: 11, name: 'production' }, current_user_can_approve: true },
+        { environment: { id: 12, name: 'audit' }, current_user_can_approve: false },
+      ],
+    })
+    await trains(gh, []).approve(REPO, 42, 'approved', '')
+    expect(gh.sent).toEqual([
+      { path: `/repos/${REPO}/actions/runs/42/pending_deployments`, body: { environment_ids: [11], state: 'approved', comment: 'Approved from pr-dash.' } },
+    ])
+  })
+
+  it('refuses a train that no longer waits, or one you may not approve, before asking GitHub', async () => {
+    const gone = quiet()
+    await expect(trains(gone, []).approve(REPO, 42, 'approved', '')).rejects.toThrow('no longer waiting for approval')
+    const theirs = github({ commits: [], pulls: [], verify: {}, pending: [{ environment: { id: 11, name: 'production' }, current_user_can_approve: false }] })
+    await expect(trains(theirs, []).approve(REPO, 42, 'rejected', 'no')).rejects.toThrow('cannot approve')
+    expect([...gone.sent, ...theirs.sent]).toEqual([])
+  })
+
+  it('runs the hold workflow on the default branch, with a reason to set a hold and none to lift one', async () => {
+    const gh = quiet()
+    const read = trains(gh, [])
+    await read.hold(REPO, 'set', ' Database upgrade ')
+    await read.hold(REPO, 'release', 'ignored')
+    expect(gh.sent).toEqual([
+      { path: `/repos/${REPO}/actions/workflows/release-hold.yml/dispatches`, body: { ref: 'main', inputs: { action: 'set', reason: 'Database upgrade' } } },
+      { path: `/repos/${REPO}/actions/workflows/release-hold.yml/dispatches`, body: { ref: 'main', inputs: { action: 'release' } } },
+    ])
+    await expect(read.hold(REPO, 'set', '  ')).rejects.toThrow('Say why')
+  })
+
+  it('says a hold is being set until GitHub shows it, reading only the hold while it waits', async () => {
+    const state: State = { commits: [], pulls: [], verify: {} }
+    const gh = github(state)
+    const clock = { now: NOW }
+    const read = trains(gh, [], clock)
+    const asked = await read.hold(REPO, 'set', 'Database upgrade')
+    expect(asked.lines[0]).toMatchObject({ hold: null, holdChange: { action: 'set', late: false } })
+    gh.reads.length = 0
+    clock.now += 3_000
+    expect((await read.read()).lines[0]?.holdChange).toMatchObject({ action: 'set', late: false })
+    expect(gh.reads).toEqual([`/repos/${REPO}/actions/variables/RELEASE_HOLD`])
+    state.hold = { by: 'ada', reason: 'Database upgrade' }
+    clock.now += 3_000
+    expect((await read.read()).lines[0]).toMatchObject({ hold: { by: 'ada' }, holdChange: null })
+  })
+
+  it('says a lift is late after a minute and a half, and stops speaking of it after ten', async () => {
+    const gh = github({ commits: [], pulls: [], verify: {}, hold: { by: 'ada', reason: 'Database upgrade' } })
+    const clock = { now: NOW }
+    const read = trains(gh, [], clock)
+    await read.hold(REPO, 'release', '')
+    clock.now += 89_000
+    expect((await read.read()).lines[0]?.holdChange).toMatchObject({ action: 'release', late: false })
+    clock.now += 1_000
+    expect((await read.read()).lines[0]?.holdChange).toMatchObject({ action: 'release', late: true })
+    clock.now += 10 * 60_000
+    expect((await read.read()).lines[0]).toMatchObject({ hold: { by: 'ada' }, holdChange: null })
+  })
+
+  describe('running staging checks again', () => {
+    const commits = [
+      { sha: 'c1', message: 'Older (#1)' },
+      { sha: 'c2', message: 'Newest (#2)' },
+    ]
+    const cases: { name: string; state: Pick<State, 'verify' | 'running'>; want: number | null }[] = [
+      { name: 'the newest commit failed', state: { verify: { c1: 'failure', c2: 'failure' } }, want: 2 },
+      { name: 'only an older commit failed', state: { verify: { c1: 'failure', c2: 'success' } }, want: null },
+      { name: 'a job of the newest commit failed while its run goes on', state: { verify: { c1: 'failure', c2: 'failure' }, running: ['c2'] }, want: null },
+    ]
+    for (const tt of cases) {
+      it(`offers ${tt.want ? 'its run' : 'nothing'} when ${tt.name}`, async () => {
+        const snapshot = await trains(github({ commits, pulls: [], ...tt.state }), []).read()
+        expect(snapshot.lines[0]?.rerunId).toBe(tt.want)
+      })
+    }
+
+    it('runs the failed jobs of the newest commit and refuses an older one', async () => {
+      const gh = github({ commits, pulls: [], verify: { c1: 'failure', c2: 'failure' } })
+      const read = trains(gh, [])
+      await expect(read.rerun(REPO, 1)).rejects.toThrow('Only the newest commit on main')
+      expect(gh.sent).toEqual([])
+      await read.rerun(REPO, 2)
+      expect(gh.sent).toEqual([{ path: `/repos/${REPO}/actions/runs/2/rerun-failed-jobs`, body: {} }])
+    })
+  })
+
+  it('touches no repository the config does not name', async () => {
+    const gh = quiet()
+    const read = trains(gh, [])
+    await expect(read.rerun('acme/other', 77)).rejects.toThrow('acme/other is not in the train config.')
+    await expect(read.hold('acme/other', 'release', '')).rejects.toThrow('not in the train config')
+    expect(gh.sent).toEqual([])
   })
 })

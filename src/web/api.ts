@@ -123,6 +123,10 @@ export const api = {
   mergeQueue: () => readTagged<QueueSnapshot>('mergeQueue', '/api/merge-queue'),
   trains: () => readTagged<TrainsSnapshot>('trains', '/api/trains'),
   setTrainSource: (source: string | null) => post<TrainsSnapshot>('/api/trains/source', { source }),
+  approveTrain: (repo: string, runId: number, decision: 'approved' | 'rejected', comment: string) =>
+    post<TrainsSnapshot>('/api/trains/approve', { repo, runId, decision, comment }),
+  holdTrains: (repo: string, action: 'set' | 'release', reason: string) => post<TrainsSnapshot>('/api/trains/hold', { repo, action, reason }),
+  rerunChecks: (repo: string, runId: number) => post<TrainsSnapshot>('/api/trains/rerun', { repo, runId }),
   enqueue: (key: string, scope: 'pr' | 'downstack' | 'unapproved', method?: StackMethod) =>
     post<QueueSnapshot>('/api/merge-queue', method ? { key, scope, method } : { key, scope }),
   cancelMerge: (id: string) => post<QueueSnapshot>(`/api/merge-queue/${id}/cancel`, {}),

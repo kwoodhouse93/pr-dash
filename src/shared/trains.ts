@@ -1,6 +1,6 @@
 // Release trains: production moves only when a scheduled train is cut from verified commits on the default
-// branch, approved and deployed. The dashboard reads the trains a team already runs in GitHub Actions; it
-// starts nothing and approves nothing. The train config is a JSON file in a repository the team keeps.
+// branch, approved and deployed. The dashboard reads the trains a team already runs in GitHub Actions, and can
+// approve one, hold them or run failed checks again. The train config is a JSON file in a repository the team keeps.
 
 /** Where the train config is kept: a repository and the path of a JSON file in it. */
 export type TrainSource = { repo: string; path: string }
@@ -24,6 +24,8 @@ export type TrainRepoConfig = {
   releaseWorkflow: string
   /** The Actions variable that holds a hold. */
   holdVariable: string
+  /** The workflow that sets or lifts a hold, run with inputs `action` (set or release) and `reason`. No hold buttons without it. */
+  holdWorkflow: string | null
   /** The jobs, or steps of a job, that a deploy is shown as. Every job of the run when empty. */
   progress: TrainStepConfig[]
 }
@@ -56,8 +58,7 @@ export type TrainLine = {
   name: string
   /** What production is on. The tag is missing when it was deployed by hand rather than by a train. */
   live: { sha: string; tag: string | null; at: string | null } | null
-  /** The train waiting for approval or deploying, if there is one. */
-  current: (TrainRun & { pulls: TrainPull[]; steps: DeployStep[] }) | null
+  current: CurrentTrain | null
   /** Trains that have finished, newest first. */
   recent: TrainRun[]
   hold: TrainHold | null
@@ -67,8 +68,20 @@ export type TrainLine = {
   unshipped: number | null
   /** Today's scheduled cuts and the trains that started today, or null on a day with no slots. */
   day: TrainDay | null
+  /** The page of the workflow that sets and lifts a hold, or null when the config names none and neither can be done here. */
+  holdUrl: string | null
+  /** A hold asked for here that GitHub has not yet set or lifted. */
+  holdChange: HoldChange | null
+  /** The staging run of the newest commit on the default branch, when it has finished and failed. It is the only one that can be run again. */
+  rerunId: number | null
   error: string | null
 }
+
+/** The train waiting for approval or deploying. `canApprove` is whether GitHub says you may let it through. */
+export type CurrentTrain = TrainRun & { pulls: TrainPull[]; steps: DeployStep[]; canApprove: boolean }
+
+/** `late` once GitHub has had long enough that the hold workflow has probably failed. */
+export type HoldChange = { action: 'set' | 'release'; at: string; late: boolean }
 
 export type TrainDay = {
   slots: string[]
@@ -139,6 +152,7 @@ type RawRepo = {
   verify?: { workflow?: unknown; jobs?: unknown }
   releaseWorkflow?: unknown
   holdVariable?: unknown
+  holdWorkflow?: unknown
   progress?: unknown
 }
 
@@ -186,6 +200,7 @@ export function parseTrainConfig(raw: string): TrainConfig {
       verify: typeof workflow === 'string' && workflow ? { workflow, jobs: texts(entry.verify?.jobs) } : null,
       releaseWorkflow: text(entry.releaseWorkflow, 'releaseWorkflow', repo),
       holdVariable: typeof entry.holdVariable === 'string' && entry.holdVariable ? entry.holdVariable : 'RELEASE_HOLD',
+      holdWorkflow: typeof entry.holdWorkflow === 'string' && entry.holdWorkflow ? entry.holdWorkflow : null,
       progress: (Array.isArray(entry.progress) ? (entry.progress as RawStep[]) : []).flatMap((step) =>
         typeof step?.title === 'string' && typeof step.job === 'string'
           ? [{ title: step.title, job: step.job, ...(typeof step.step === 'string' ? { step: step.step } : {}) }]

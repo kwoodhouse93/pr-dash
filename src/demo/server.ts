@@ -27,6 +27,7 @@ import {
   withApprovals,
   botLists,
   trains,
+  VIEWER,
 } from './data.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
@@ -67,6 +68,22 @@ app.get('/api/agents/checks', (c) => c.json(agentChecks(snap)))
 app.get('/api/merge-queue', (c) => c.json(merges))
 app.get('/api/trains', (c) => c.json(releases))
 app.post('/api/trains/source', (c) => c.json(releases))
+// A hold is set or lifted a few seconds later, as the workflow would. Nothing else changes the trains.
+app.post('/api/trains/hold', async (c) => {
+  const { repo, action, reason } = await body<{ repo: string; action: string; reason: string }>(c)
+  const line = releases.lines.find((item) => item.repo === repo)
+  if (line && (action === 'set' || action === 'release')) {
+    const at = new Date().toISOString()
+    line.holdChange = { action, at, late: false }
+    setTimeout(() => {
+      line.hold = action === 'set' ? { by: VIEWER, reason: reason ?? '', at } : null
+      line.holdChange = null
+    }, 6000)
+  }
+  return c.json(releases)
+})
+app.post('/api/trains/approve', (c) => c.json(releases))
+app.post('/api/trains/rerun', (c) => c.json(releases))
 
 // Nothing is read from anywhere, so a refresh has nothing new to say.
 app.post('/api/refresh', sameSnapshot)

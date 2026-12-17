@@ -54,10 +54,16 @@ describe('parseTrainConfig', () => {
           verify: { workflow: 'ci.yml', jobs: ['build'] },
           releaseWorkflow: 'release.yml',
           holdVariable: 'RELEASE_HOLD',
+          holdWorkflow: null,
           progress: [{ title: 'Deploy', job: 'deploy' }],
         },
       ],
     })
+  })
+
+  it('reads the hold workflow when one is named', () => {
+    const config = parseTrainConfig(JSON.stringify({ repos: { 'acme/api': { ...repo, holdWorkflow: 'release-hold.yml' } } }))
+    expect(config.repos[0]?.holdWorkflow).toBe('release-hold.yml')
   })
 
   const bad: { name: string; body: string; error: RegExp }[] = [
