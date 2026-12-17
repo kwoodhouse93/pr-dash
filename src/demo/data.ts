@@ -654,6 +654,7 @@ export function snapshot(): Snapshot {
     approvalChecks,
     agents: {
       defaultProvider: 't3',
+      fallbackProvider: 'inspect',
       repos: { [`${ORG}/infra`]: 'inspect', [`${ORG}/billing`]: 'orca' },
       orcaAgents: { [`${ORG}/billing`]: 'codex' },
       defaultOrcaAgent: null,

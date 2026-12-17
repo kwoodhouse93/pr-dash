@@ -1,7 +1,7 @@
 import { sessionNote } from '../shared/agents.ts'
 import type { AgentSession, AgentSessionStatus } from '../shared/types.ts'
 import { activityNote, toolDoing, withActivity } from './agent-activity.ts'
-import { AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
+import { AgentRefused, AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
 import { requestSignal } from './request-signal.ts'
 
 const INSPECT = 'https://app.inspect.com'
@@ -77,7 +77,7 @@ async function readInspectSession(session: AgentSession): Promise<AgentSession> 
     const { data: turn } = await inspect<{ data: InspectMessage[] }>(`${path}/messages?limit=1`)
     return inspectSession(session, data, turn)
   } catch (error) {
-    if (error instanceof InspectRefused && error.code === 'session_not_found') {
+    if (error instanceof AgentRefused && error.code === 'session_not_found') {
       return withActivity({ ...session, status: 'expired', updatedAt: new Date().toISOString() }, null)
     }
     throw error
@@ -148,16 +148,6 @@ async function inspectRepositories(): Promise<InspectRepository[]> {
   return (await inspect<{ data: InspectRepository[] }>('/repositories')).data
 }
 
-/** Inspect answered, and said no. */
-class InspectRefused extends Error {
-  readonly code: string | null
-
-  constructor(message: string, code: string | null) {
-    super(message)
-    this.code = code
-  }
-}
-
 /** Asks Inspect's API, with a POST when there is something to send. Throws `AgentUnavailable` when the key is no good or nothing answers. */
 async function inspect<T>(path: string, payload?: unknown): Promise<T> {
   const apiKey = process.env.INSPECT_API_KEY
@@ -183,7 +173,7 @@ async function inspect<T>(path: string, payload?: unknown): Promise<T> {
   const { message, code } = (body ?? {}) as InspectErrorBody
   const said = message ? `Inspect ${response.status}: ${message.slice(0, 300)}` : `Inspect request failed (${response.status}).`
   if (response.ok || response.status >= 500) throw new AgentUnavailable('unreachable', said)
-  throw new InspectRefused(said, code ?? null)
+  throw new AgentRefused(said, code ?? null)
 }
 
 function parsed(text: string): unknown {

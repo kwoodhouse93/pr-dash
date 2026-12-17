@@ -39,8 +39,9 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
   app.get('/api/agents/checks', async (c) => c.json(await agentChecks(db)))
 
   app.post('/api/agents', async (c) => {
-    const { defaultProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await read<{
+    const { defaultProvider, fallbackProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup } = await read<{
       defaultProvider: unknown
+      fallbackProvider: unknown
       defaultEnvironmentId: unknown
       defaultOrcaAgent: unknown
       defaultOrcaEnvironment: unknown
@@ -49,6 +50,9 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
     if (orcaCleanup !== undefined) {
       if (typeof orcaCleanup !== 'boolean') throw new Refused('Say whether to remove the worktrees.')
       db.setOrcaCleanup(orcaCleanup)
+    } else if (fallbackProvider !== undefined) {
+      if (fallbackProvider !== null && !isAgentProvider(fallbackProvider)) throw new Refused('Pick an agent provider from the list.')
+      db.setFallbackProvider(fallbackProvider)
     } else if (defaultOrcaEnvironment !== undefined) {
       db.setDefaultOrcaEnvironment(defaultOrcaEnvironment === null ? null : await pairedOrcaServer(defaultOrcaEnvironment))
     } else if (defaultOrcaAgent !== undefined) {
