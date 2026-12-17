@@ -478,48 +478,65 @@ export function SettingsPage({
           />
         ) : null}
         {shown === 'appearance' ? (
-          <section className="panel">
-            <header className="panel-head">
-              <h2>Appearance</h2>
-            </header>
-            <div className="themes" role="group" aria-label="Theme">
-              {THEMES.map((option) => (
-                <button key={option.id} type="button" className="theme-card" aria-pressed={option.id === theme} onClick={() => onTheme(option.id)}>
-                  {/* Naming the theme here draws the sample in that theme's own colours. */}
-                  <span className="theme-sample" data-theme={option.id} aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            <div className="panel-row setting">
-              <h3>
-                Animations
-                <InfoTip about="animations">
-                  System follows your computer's reduce motion setting. Off stops flights, confetti, sliding rows, folding sections and spinners.
-                </InfoTip>
-              </h3>
-              <div className="segmented" role="group" aria-label="Animations">
-                {(['system', 'on', 'off'] as const).map((choice) => (
-                  <button key={choice} type="button" aria-pressed={animations === choice} onClick={() => onAnimations(choice)}>
-                    {choice === 'system' ? 'System' : choice === 'on' ? 'On' : 'Off'}
+          <>
+            <section className="panel">
+              <header className="panel-head">
+                <h2>Theme</h2>
+              </header>
+              <div className="themes" role="group" aria-label="Theme">
+                {THEMES.map((option) => (
+                  <button key={option.id} type="button" className="theme-card" aria-pressed={option.id === theme} onClick={() => onTheme(option.id)}>
+                    {/* Naming the theme here draws the sample in that theme's own colours. */}
+                    <span className="theme-sample" data-theme={option.id} aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    {option.label}
                   </button>
                 ))}
               </div>
-            </div>
-            <div className="panel-row setting">
-              <h3>Button sounds</h3>
-              <Switch label="Button sounds" on={sounds} onChange={onSounds} />
-            </div>
-            <div className="panel-row setting">
-              <h3>Seasonal themes</h3>
-              <Switch label="Seasonal themes" on={seasonal} onChange={onSeasonal} />
-            </div>
-            {christmas}
-          </section>
+            </section>
+            <section className="panel">
+              <header className="panel-head">
+                <h2>Motion and sound</h2>
+              </header>
+              <div className="panel-row setting">
+                <h3>
+                  Animations
+                  <InfoTip about="animations">
+                    System follows your computer's reduce motion setting. Off stops flights, confetti, sliding rows, folding sections and spinners.
+                  </InfoTip>
+                </h3>
+                <div className="segmented" role="group" aria-label="Animations">
+                  {(['system', 'on', 'off'] as const).map((choice) => (
+                    <button key={choice} type="button" aria-pressed={animations === choice} onClick={() => onAnimations(choice)}>
+                      {choice === 'system' ? 'System' : choice === 'on' ? 'On' : 'Off'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="panel-row setting">
+                <h3>Button sounds</h3>
+                <Switch label="Button sounds" on={sounds} onChange={onSounds} />
+              </div>
+            </section>
+            {/* Christmas brings the head of the card and its rows. Out of season the card is the one switch. */}
+            <section className={christmas ? 'panel xmas-panel' : 'panel'}>
+              {christmas ?? (
+                <header className="panel-head">
+                  <h2>Seasonal</h2>
+                </header>
+              )}
+              <div className="panel-row setting">
+                <h3>
+                  Seasonal themes
+                  <InfoTip about="seasonal themes">Offers decorations for the time of year, such as Christmas through December.</InfoTip>
+                </h3>
+                <Switch label="Seasonal themes" on={seasonal} onChange={onSeasonal} />
+              </div>
+            </section>
+          </>
         ) : null}
         {shown === 'notifications' && notifications ? <NotificationSettingsPanel notifications={notifications} onChange={onNotification} /> : null}
         {shown === 'sync' ? (

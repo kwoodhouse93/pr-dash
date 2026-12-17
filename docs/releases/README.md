@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### Appearance in three cards, with Christmas in its own
+
+Appearance in Settings is now Theme, Motion and sound, and a Christmas card with its switch in the heading and a string of lights along the top. Fairy lights picks its pattern from a menu with the colours beside it. In the desktop app, Dress it opens the sidebar scene's choices. Seasonal themes is the card's last row, and is the whole card when no decorations are up.
+
+![Appearance in Settings: Theme, Motion and sound, and the Christmas card](media/2026-12-17/appearance-cards.png)
+
 ### Explanations in Settings moved behind an (i)
 
 Settings is shorter. The paragraphs under Approval checks, Bot reviewers, Train config, Animations and the pull request switches now sit behind an (i) beside each name, shown when you hover, focus or tap it. How syncing works is behind one beside Sync. Merge method lists its three choices with a line on what each does.
