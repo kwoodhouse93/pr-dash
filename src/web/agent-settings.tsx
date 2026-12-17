@@ -251,6 +251,12 @@ export function AgentSettingsPanel({
   const differing = rows.filter((row) => row.provider !== null).length
   const used = new Set<AgentProviderId>([routing.defaultProvider, ...rows.map((row) => providerFor(routing, row.repo))])
   const stranded = strandedRepos(routing).filter((repo) => rows.some((row) => row.repo === repo))
+  /** Why a provider cannot be chosen to start agents: it is switched off, or it is not ready. Null when it can be, or is not yet known. */
+  const unusable = (id: AgentProviderId): string | null => {
+    if (!providerEnabled(routing, id)) return 'switched off'
+    const health = checks?.providers.find((provider) => provider.id === id)?.health
+    return health && health.state !== 'ready' ? healthLabel(health).toLowerCase() : null
+  }
   // A provider in use, or one that needs something, is open. One that nothing starts with keeps to its line
   // until it is asked for. Opening or shutting one by hand holds from then on.
   const [chosen, setChosen] = useState<Partial<Record<AgentProviderId, boolean>>>({})
@@ -293,9 +299,9 @@ export function AgentSettingsPanel({
                 key={provider.id}
                 type="button"
                 aria-pressed={routing.defaultProvider === provider.id}
-                data-off={providerEnabled(routing, provider.id) ? undefined : ''}
-                title={providerEnabled(routing, provider.id) ? undefined : `${provider.label} is switched off`}
-                disabled={busy || !providerEnabled(routing, provider.id)}
+                data-off={unusable(provider.id) ? '' : undefined}
+                title={unusable(provider.id) ? `${provider.label} is ${unusable(provider.id)}` : undefined}
+                disabled={busy || (unusable(provider.id) !== null && routing.defaultProvider !== provider.id)}
                 onClick={() => void save(() => api.setDefaultAgent(provider.id))}
               >
                 {provider.label}
@@ -314,9 +320,9 @@ export function AgentSettingsPanel({
           >
             <option value="">Whichever is ready</option>
             {AGENT_PROVIDERS.map((provider) => (
-              <option key={provider.id} value={provider.id} disabled={!providerEnabled(routing, provider.id)}>
+              <option key={provider.id} value={provider.id} disabled={unusable(provider.id) !== null}>
                 {provider.label}
-                {providerEnabled(routing, provider.id) ? '' : ' (switched off)'}
+                {unusable(provider.id) ? ` (${unusable(provider.id)})` : ''}
               </option>
             ))}
           </select>
@@ -848,6 +854,7 @@ export function RepoAgentSetting({ setup, repo }: { setup: AgentSetup; repo: str
   return (
     <RepoRow
       off={routing.disabledProviders ?? []}
+      unready={checks?.providers.flatMap(({ id, health }) => (health.state === 'ready' ? [] : [{ id, why: healthLabel(health).toLowerCase() }])) ?? []}
       row={row}
       needsCheckout={provider === 't3'}
       orca={
@@ -878,10 +885,13 @@ function RepoRow({
   fallback,
   defaultProvider,
   off,
+  unready,
   busy,
   onSave,
 }: {
   row: Row
+  /** The providers that are not ready, and why in a word. A repository cannot be newly set to one. */
+  unready: { id: AgentProviderId; why: string }[]
   /** The providers switched off, which a repository cannot be set to. One already set to one follows the default. */
   off: AgentProviderId[]
   /** This repository's agents start in T3 Code, which needs a folder to work in. */
@@ -945,9 +955,14 @@ function RepoRow({
       >
         <option value="">Default ({providerLabel(defaultProvider)})</option>
         {AGENT_PROVIDERS.map((provider) => (
-          <option key={provider.id} value={provider.id} disabled={off.includes(provider.id)}>
+          <option key={provider.id} value={provider.id} disabled={off.includes(provider.id) || unready.some((item) => item.id === provider.id)}>
             {provider.label}
-            {off.includes(provider.id) ? ' (switched off)' : ''}
+            {off.includes(provider.id)
+              ? ' (switched off)'
+              : (unready
+                  .find((item) => item.id === provider.id)
+                  ?.why.replace(/^/, ' (')
+                  .concat(')') ?? '')}
           </option>
         ))}
       </select>

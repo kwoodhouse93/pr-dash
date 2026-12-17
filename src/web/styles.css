@@ -1106,6 +1106,7 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 }
 .info-tip:hover [role="tooltip"], .info-tip:focus-within [role="tooltip"] { display: block; }
 .info-tip [role="tooltip"] p + p { margin-top: 6px; }
+.info-tip [role="tooltip"] ul { display: grid; gap: 5px; margin: 6px 0 0; padding-left: 16px; list-style: disc; }
 /* At the right edge the explanation opens leftwards, to stay on the page. */
 .notify-table thead .info-tip [role="tooltip"] { left: auto; right: -12px; }
 .notify-table { width: 100%; border-collapse: collapse; }
@@ -2870,12 +2871,15 @@ tr.draft .cobweb { opacity: 0.5; }
   right: 14px;
   height: 11px;
   pointer-events: none;
+  /* Five bulbs to a tile, each in the middle of its own fifth, and the tiles stretched to fit the card a whole number of times, so no bulb is cut at either end. */
   background:
-    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-red) 96%, transparent) 0 0 / 150px 11px repeat-x,
-    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-gold) 96%, transparent) 30px 0 / 150px 11px repeat-x,
-    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-green) 96%, transparent) 60px 0 / 150px 11px repeat-x,
-    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-blue) 96%, transparent) 90px 0 / 150px 11px repeat-x,
-    radial-gradient(ellipse 3.5px 5px at center, var(--xmas-purple) 96%, transparent) 120px 0 / 150px 11px repeat-x;
+    radial-gradient(ellipse 3.5px 5px at 10% 50%, var(--xmas-red) 96%, transparent),
+    radial-gradient(ellipse 3.5px 5px at 30% 50%, var(--xmas-gold) 96%, transparent),
+    radial-gradient(ellipse 3.5px 5px at 50% 50%, var(--xmas-green) 96%, transparent),
+    radial-gradient(ellipse 3.5px 5px at 70% 50%, var(--xmas-blue) 96%, transparent),
+    radial-gradient(ellipse 3.5px 5px at 90% 50%, var(--xmas-purple) 96%, transparent);
+  background-size: 150px 11px;
+  background-repeat: round no-repeat;
   filter: drop-shadow(0 1px 3px color-mix(in oklab, var(--xmas-gold) 60%, transparent));
 }
 .xmas-head { align-items: center; padding-top: 16px; }
@@ -3729,19 +3733,27 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .approval-checks .chip { height: 28px; }
 
 /* Settings: bot reviewers. */
+.bot-chip .chip-count { font-family: inherit; font-weight: 400; }
 .bot-chip.warn .chip-count { color: var(--amber); }
 .bot-chip.unknown, .bot-chip.add { border-style: dashed; }
 .bot-add { display: grid; gap: 2px; width: min(320px, 100%); padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); }
 .bot-add button { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
 .bot-add button:hover:not(:disabled) { background: var(--chip); }
-.panel-row.bot-catalog { display: block; }
-.bot-catalog summary { cursor: pointer; color: var(--muted); }
-.bot-catalog h3 { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.bot-catalog ul { display: grid; gap: 2px; }
-.bot-catalog li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
-.bot-catalog li > span { display: grid; gap: 2px; min-width: 0; }
-.bot-catalog .text-btn { flex: none; white-space: nowrap; }
-.bot-catalog code, .bot-support code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; color: var(--muted); }
+/* Every bot seen: a card that opens to three groups, each under a small heading like the groups of Notifications, with a line for each bot. */
+.bot-catalog-heading { margin: 0; }
+.bot-catalog-head { width: 100%; align-items: center; flex-wrap: nowrap; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
+.bot-catalog-head .panel-note { flex: 1; min-width: 0; font-family: "Source Sans 3", sans-serif; font-weight: 400; }
+.bot-catalog-head .repo-flag { font-family: "Source Sans 3", sans-serif; font-weight: 400; }
+.bot-catalog:not([data-open]) .bot-catalog-head { border-bottom: 0; }
+.bot-catalog[data-open] .repo-caret { transform: rotate(180deg); }
+.panel.bot-catalog h3.bot-group { margin: 0; padding: 12px 16px 5px; border-top: 1px solid var(--line); background: var(--bg); color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.bot-catalog ul { margin: 0; padding: 0; list-style: none; }
+.bot-catalog li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 16px; border-top: 1px solid var(--line); }
+.bot-name { color: var(--text); }
+.bot-login { min-width: 0; overflow: hidden; color: var(--faint); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.bot-catalog li .info-tip { margin-left: 0; }
+.bot-catalog li .text-btn { flex: none; margin-left: auto; white-space: nowrap; }
+.bot-support code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; color: var(--muted); }
 .modal.bot-support { width: min(520px, calc(100vw - 32px)); display: grid; gap: 12px; }
 .bot-field { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; color: var(--muted); font-size: 13px; }
 .bot-field legend { padding: 0; margin-bottom: 6px; }
@@ -3846,6 +3858,19 @@ body:has(.xmas-plough-btn) .dv-stack { padding-left: 56px; }
 .ship-status.failed { color: var(--red); }
 .ship-rows .queue-row .queue-row-main .queue-row-title { color: var(--text); font-size: inherit; }
 .train-source-field { display: flex; align-items: center; gap: 8px; flex: none; }
+.season-note { margin: 2px 0 0; }
+/* The train config's format is spelled out, since the file decides everything Releases shows. */
+.train-source p { margin: 2px 0 0; }
+.train-source code, .train-format code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12.5px; }
+.panel-row.train-format { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 350px); gap: 20px; align-items: start; }
+.train-format h3 { margin: 0; }
+.train-format p { margin: 2px 0 10px; }
+.train-format dl { display: grid; gap: 5px; margin: 0; font-size: 14px; }
+.train-format dl > div { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.train-format dt { color: var(--text); }
+.train-format dd { margin: 0; color: var(--muted); }
+.train-format pre { margin: 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--muted); font: 12px/1.5 "Source Code Pro", ui-monospace, monospace; }
+@media (max-width: 760px) { .panel-row.train-format { grid-template-columns: minmax(0, 1fr); } }
 .train-source-field input { width: 280px; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 7px; }
 
 .release-needs { display: flex; flex-direction: column; gap: 8px; }

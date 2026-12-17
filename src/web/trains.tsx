@@ -16,7 +16,6 @@ import type {
 import { api } from './api.ts'
 import { formatAgo, formatClock, formatDuration, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
-import { InfoTip } from './info-tip.tsx'
 import { CloseButton } from './menus.tsx'
 import { PrLink } from './pr-links.tsx'
 import { RepoIcon } from './repo-mark.tsx'
@@ -944,13 +943,10 @@ export function TrainSourceSetting({ trains, onTrains }: { trains: TrainsSnapsho
       </header>
       <form className="panel-row setting train-source" onSubmit={submit}>
         <div>
-          <h3>
-            Train config
-            <InfoTip about="the train config">
-              A JSON file in a repository, as <code>owner/repo/path/to/trains.json</code>. Releases then shows each train and where your merged pull requests
-              are. Read with this dashboard's GitHub token.
-            </InfoTip>
-          </h3>
+          <h3>Train config</h3>
+          <p className="panel-note">
+            A JSON file in one of your repositories, as <code>owner/repo/path/to/trains.json</code>.
+          </p>
           {error ? <p className="queue-error">{error}</p> : null}
         </div>
         <div className="train-source-field">
@@ -972,6 +968,53 @@ export function TrainSourceSetting({ trains, onTrains }: { trains: TrainsSnapsho
           ) : null}
         </div>
       </form>
+      <div className="panel-row train-format">
+        <div>
+          <h3>What the file holds</h3>
+          <p className="panel-note">One entry for each repository that ships on trains.</p>
+          <dl>
+            {TRAIN_FIELDS.map(([name, about]) => (
+              <div key={name}>
+                <dt>
+                  <code>{name}</code>
+                </dt>
+                <dd>{about}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <pre aria-label="Example train config">{TRAIN_EXAMPLE}</pre>
+      </div>
     </section>
   )
 }
+
+/** The train config's fields, as Settings explains them, needed ones first. */
+const TRAIN_FIELDS: [string, string][] = [
+  ['defaultBranch', 'Needed. Where pull requests merge.'],
+  ['prodBranch', 'Needed. What is in production.'],
+  ['releaseWorkflow', 'Needed. The workflow a train runs as.'],
+  ['slots', 'Weekday train times, as HH:MM.'],
+  ['skip', 'Slots to miss, like "Fri 16:00".'],
+  ['verify', 'The workflow, and jobs, a commit must pass.'],
+  ['holdWorkflow', 'Sets and lifts holds. No hold buttons without it.'],
+  ['holdVariable', 'Where a hold is kept. RELEASE_HOLD if left out.'],
+  ['progress', 'The jobs or steps to show a deploy as.'],
+  ['name', "What to call it. The repository's name if left out."],
+  ['timezone', 'Top of the file, for the slots. UTC if left out.'],
+]
+
+const TRAIN_EXAMPLE = `{
+  "timezone": "Europe/London",
+  "repos": {
+    "acme/web": {
+      "defaultBranch": "main",
+      "prodBranch": "production",
+      "releaseWorkflow": "release.yml",
+      "slots": ["10:00", "14:00", "16:00"],
+      "skip": ["Fri 16:00"],
+      "verify": { "workflow": "staging.yml" },
+      "holdWorkflow": "hold.yml"
+    }
+  }
+}`

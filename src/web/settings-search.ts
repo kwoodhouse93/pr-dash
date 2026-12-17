@@ -1,5 +1,6 @@
 import { AGENT_PROVIDERS } from '../shared/agents.ts'
 import { NOTIFICATION_EVENT_NAMES } from './notification-settings.tsx'
+import type { AgentProviderId } from '../shared/types.ts'
 import type { SettingsTab } from './settings.tsx'
 
 /** One thing search can find: a setting, by the name it has on its page, and the other words someone might look for it by. */
@@ -13,34 +14,45 @@ export type SettingEntry = {
   christmas?: boolean
 }
 
+/** Other things each provider is looked for by: a name it used to have, and what there is to set on it. */
+const PROVIDER_WORDS: Record<AgentProviderId, string> = {
+  cursor: 'cursor xai cloud',
+  inspect: 'cloud',
+  t3: 't3code pair pairing threads machine environment',
+  orca: 'worktrees machine cleanup',
+}
+
 const here = (tab: SettingsTab, title: string, words?: string): SettingEntry => ({ title, tab, words, find: title })
 
 const ENTRIES: SettingEntry[] = [
-  here('repositories', 'Repositories', 'add remove repository sync repo icon'),
-  { title: 'Approval checks', tab: 'repositories', words: 'counts as approval ci required checks' },
-  { title: 'Bot reviewers', tab: 'repositories', words: 'bots review coderabbit graphite' },
+  here('repositories', 'Repositories', 'add remove repository sync repo repos projects icon'),
+  { title: 'Approval checks', tab: 'repositories', words: 'counts as approval ci required checks status' },
+  { title: 'Bot reviewers', tab: 'repositories', words: 'bots ai review coderabbit graphite copilot' },
+  here('repositories', 'Every bot seen', 'bots unknown reviewers report'),
   { title: 'Agent for a repository', tab: 'repositories', words: 'provider override folder checkout' },
-  here('pulls', 'Open pull requests in', 'links github host graphite'),
-  here('pulls', 'Merge method', 'stack squash rebase queue one at a time'),
+  here('pulls', 'Pull requests', 'merge requests prs mrs'),
+  here('pulls', 'Open pull requests in', 'links github host graphite merge requests prs'),
+  here('pulls', 'Merge method', 'stack squash rebase queue land strategy one at a time'),
   here('pulls', 'Allow merge without approval', 'unapproved review'),
-  here('pulls', 'Show hidden comments', 'markdown html'),
-  here('agents', 'Start agents with', 'default provider'),
+  here('pulls', 'Show hidden comments', 'markdown html invisible'),
+  { title: 'Agents', tab: 'agents', words: 'ai assistant coding providers claude codex' },
+  here('agents', 'Start agents with', 'default provider ai'),
   here('agents', "If it can't start, offer", 'fallback retry'),
-  ...AGENT_PROVIDERS.map(({ label }) => here('agents', label, 'provider switch off disable pair pairing machine environment worktrees')),
-  here('initiatives', 'Initiatives', 'linear projects'),
-  here('releases', 'Release trains', 'staging production'),
-  here('releases', 'Train config', 'release trains file'),
-  here('appearance', 'Theme', 'dark light colour color'),
-  here('appearance', 'Animations', 'motion reduce'),
-  here('appearance', 'Button sounds', 'audio mute'),
-  here('appearance', 'Seasonal themes', 'holiday'),
+  ...AGENT_PROVIDERS.map(({ id, label }) => here('agents', label, `provider switch off disable ${PROVIDER_WORDS[id]}`)),
+  here('initiatives', 'Initiatives', 'linear projects epics goals'),
+  here('releases', 'Release trains', 'staging production deploy deployment ship'),
+  here('releases', 'Train config', 'release trains file json deploy'),
+  here('appearance', 'Theme', 'dark mode light mode colour color scheme skin'),
+  here('appearance', 'Animations', 'reduce motion confetti effects'),
+  here('appearance', 'Button sounds', 'audio mute volume noise'),
+  here('appearance', 'Seasonal themes', 'holiday christmas xmas festive decorations'),
   ...['Christmas', 'Fairy lights', 'Snow', 'Trimmings', 'Sidebar scene'].map((title) => ({
-    ...here('appearance', title, 'christmas xmas festive seasonal'),
+    ...here('appearance', title, 'christmas xmas festive seasonal holiday decorations'),
     christmas: true,
   })),
-  here('notifications', 'Notifications', 'toasts desktop alerts'),
+  here('notifications', 'Notifications', 'toasts desktop alerts popups banners'),
   ...NOTIFICATION_EVENT_NAMES.map((name) => here('notifications', name, 'notification toast desktop')),
-  here('sync', 'Sync', 'refresh github budget rate limit queue'),
+  here('sync', 'Sync', 'status refresh reload polling github api budget rate limit queue'),
 ]
 
 /**
@@ -72,7 +84,7 @@ export function searchSettings(
 
 /** Brings the setting with this name into view on the page on show, and marks it for a moment. False when the page has none. */
 export function revealSetting(root: ParentNode, name: string): boolean {
-  const named = [...root.querySelectorAll<HTMLElement>('h2, h3, th[scope="row"], .repo-name, .agent-health-name')].find(
+  const named = [...root.querySelectorAll<HTMLElement>('h2, h3, th[scope="row"], .repo-name, .agent-health-name, .bot-catalog-title')].find(
     (element) => (element.firstChild?.textContent ?? '').trim() === name,
   )
   const target = named?.closest<HTMLElement>('.panel-row, tr, .repo-item, .agent-provider, .panel-head') ?? named

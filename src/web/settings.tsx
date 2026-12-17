@@ -2,12 +2,14 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentChecks, strandedRepos } from '../shared/agents.ts'
 import { STACK_METHOD_NOTES, STACK_METHODS, stackMethodLabel, type StackMethod } from '../shared/queue.ts'
 import { parseRepoName, removalWarning, type RepoCatalog, type RepoChoice } from '../shared/repos.ts'
+import { nextSeason } from '../shared/christmas.ts'
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/themes.ts'
 import { type AgentSetup, AgentSetupScope, AgentSettingsPanel, agentsNeedAttention } from './agent-settings.tsx'
 import { api, type SyncKind, type SyncStatus } from './api.ts'
 import { formatAgo, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
 import { InfoTip } from './info-tip.tsx'
+import { BotCatalog } from './bot-settings.tsx'
 import { CloseButton } from './menus.tsx'
 import type { Animations } from './animations.ts'
 import { Fold } from './motion.tsx'
@@ -31,7 +33,8 @@ export type SettingsTab = 'repositories' | 'pulls' | 'agents' | 'initiatives' | 
 /** The rail, in order: how you work first, then how the dashboard itself behaves. */
 const SETTINGS_GROUPS: readonly { name: string; tabs: readonly SettingsTab[] }[] = [
   { name: 'Workspace', tabs: ['repositories', 'pulls', 'agents', 'initiatives', 'releases'] },
-  { name: 'PR Dash', tabs: ['appearance', 'notifications', 'sync'] },
+  { name: 'PR Dash', tabs: ['appearance', 'notifications'] },
+  { name: 'Status', tabs: ['sync'] },
 ]
 export const SETTINGS_TABS: readonly SettingsTab[] = SETTINGS_GROUPS.flatMap((group) => group.tabs)
 
@@ -203,6 +206,7 @@ export function SettingsPage({
   const groups = SETTINGS_GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((id) => offered[id] !== false) }))
   const shown = groups.some((group) => group.tabs.includes(tab)) ? tab : 'repositories'
   const shownGroup = groups.find((group) => group.tabs.includes(shown))
+  const season = nextSeason(new Date())
   const wants = settingsAttention({ repos, agentRouting, agentChecks, t3Origin, t3PairPrompt, status })
   const [seeking, setSeeking] = useState('')
   const [picked, setPicked] = useState(0)
@@ -493,6 +497,7 @@ export function SettingsPage({
             </Fold>
           </section>
         ) : null}
+        {shown === 'repositories' && onBotReviewer && botsSeen.length > 0 ? <BotCatalog botsSeen={botsSeen} /> : null}
         {shown === 'initiatives' && initiatives ? <section className="panel initiatives">{initiatives}</section> : null}
         {shown === 'releases' ? releases : null}
         {shown === 'pulls' ? (
@@ -516,13 +521,7 @@ export function SettingsPage({
             </div>
             {onStackMethod ? (
               <div className="panel-row setting choices">
-                <h3>
-                  Merge method
-                  <InfoTip about="the merge method">
-                    How Merge lands a stack. A single pull request is brought up to date first with One at a time, and merges as it stands with the others. The
-                    arrow beside a Merge button picks another way for one merge.
-                  </InfoTip>
-                </h3>
+                <h3>Merge method</h3>
                 <div className="choice-list" role="radiogroup" aria-label="Merge method">
                   {STACK_METHODS.map((method) => (
                     <button key={method} type="button" role="radio" aria-checked={stackMethod === method} onClick={() => onStackMethod(method)}>
@@ -586,18 +585,25 @@ export function SettingsPage({
                   </button>
                 ))}
               </div>
+              <div className="panel-row setting">
+                <div>
+                  <h3>Seasonal themes</h3>
+                  {seasonal && season ? (
+                    <p className="panel-note season-note">
+                      No seasonal theme is available right now. {season.name} starts on{' '}
+                      {season.starts.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.
+                    </p>
+                  ) : null}
+                </div>
+                <Switch label="Seasonal themes" on={seasonal} onChange={onSeasonal} />
+              </div>
             </section>
             <section className="panel">
               <header className="panel-head">
                 <h2>Motion and sound</h2>
               </header>
               <div className="panel-row setting">
-                <h3>
-                  Animations
-                  <InfoTip about="animations">
-                    System follows your computer's reduce motion setting. Off stops flights, confetti, sliding rows, folding sections and spinners.
-                  </InfoTip>
-                </h3>
+                <h3>Animations</h3>
                 <div className="segmented" role="group" aria-label="Animations">
                   {(['system', 'on', 'off'] as const).map((choice) => (
                     <button key={choice} type="button" aria-pressed={animations === choice} onClick={() => onAnimations(choice)}>
@@ -611,21 +617,8 @@ export function SettingsPage({
                 <Switch label="Button sounds" on={sounds} onChange={onSounds} />
               </div>
             </section>
-            {/* Christmas brings the head of the card and its rows. Out of season the card is the one switch. */}
-            <section className={christmas ? 'panel xmas-panel' : 'panel'}>
-              {christmas ?? (
-                <header className="panel-head">
-                  <h2>Seasonal</h2>
-                </header>
-              )}
-              <div className="panel-row setting">
-                <h3>
-                  Seasonal themes
-                  <InfoTip about="seasonal themes">Offers decorations for the time of year, such as Christmas through December.</InfoTip>
-                </h3>
-                <Switch label="Seasonal themes" on={seasonal} onChange={onSeasonal} />
-              </div>
-            </section>
+            {/* A season's own card, with its lights, only while that season's theme is up or was this year. */}
+            {christmas ? <section className="panel xmas-panel">{christmas}</section> : null}
           </>
         ) : null}
         {shown === 'notifications' && notifications ? <NotificationSettingsPanel notifications={notifications} onChange={onNotification} /> : null}
@@ -635,12 +628,15 @@ export function SettingsPage({
               <h2>
                 Sync
                 <InfoTip about="how syncing works">
-                  <p>
-                    Refreshes carry on while this tab is in the background. Finished checks stay put when that pull request and its check rollup have not
-                    changed. Running checks are read again, and each refresh also rereads the checks that were fetched least recently. Thread replies load after
-                    that, and again only when that pull request changes.
-                  </p>
-                  <p>Refreshes pause while the lowest window has fewer than {BUDGET_FLOOR} points left. Refresh on a row reloads just that pull request.</p>
+                  <p>The lists refresh by themselves, even when this tab is in the background.</p>
+                  <ul>
+                    <li>
+                      A refresh rereads checks that are still running, and a few of the oldest. Finished checks are left until their pull request changes.
+                    </li>
+                    <li>Review replies load after the checks, and again only when the pull request changes.</li>
+                    <li>If GitHub's allowance drops below {BUDGET_FLOOR} points, refreshes pause until it tops up.</li>
+                    <li>Refresh on a row reloads just that pull request.</li>
+                  </ul>
                 </InfoTip>
               </h2>
               <SyncButton

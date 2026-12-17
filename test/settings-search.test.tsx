@@ -32,7 +32,20 @@ describe('settings search', () => {
   })
 
   it('finds a setting by its name, by another word for it, or by its page, names first', () => {
-    expect(titles('merge')).toEqual(['Merge method', 'Merged', 'Allow merge without approval', 'Held by the merge queue'])
+    // A match in the name comes before one on another word for the setting.
+    expect(titles('merge')).toEqual([
+      'Merge method',
+      'Merged',
+      'Allow merge without approval',
+      'Held by the merge queue',
+      'Pull requests',
+      'Open pull requests in',
+    ])
+    // What something used to be called, or is called elsewhere, finds it too.
+    expect(titles('cursor')).toEqual(['Grok Build'])
+    expect(titles('merge requests')).toEqual(['Pull requests', 'Open pull requests in'])
+    expect(titles('dark mode')).toEqual(['Theme'])
+    expect(titles('deploy')).toEqual(['Release trains', 'Train config'])
     expect(titles('fallback')).toEqual(["If it can't start, offer"])
     expect(titles('SQUASH')).toEqual(['Merge method'])
     expect(titles('acme')).toEqual(['acme/web'])
@@ -87,6 +100,8 @@ describe('settings search', () => {
     expect(results().map((item) => item.textContent)).toEqual([
       'Merge methodWorkspace / Pull requests',
       'Allow merge without approvalWorkspace / Pull requests',
+      'Pull requestsWorkspace / Pull requests',
+      'Open pull requests inWorkspace / Pull requests',
     ])
     expect(results()[0]?.hasAttribute('data-picked')).toBe(true)
     await press('ArrowDown')

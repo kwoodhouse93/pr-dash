@@ -6,6 +6,7 @@ import {
   christmasOf,
   chosenThisYear,
   mergeTrees,
+  nextSeason,
   offerChristmas,
   sleepsToChristmas,
   switchChristmas,
@@ -48,6 +49,11 @@ describe('christmas', () => {
       snow: 'off',
       baubles: false,
     })
+  })
+
+  it('says when the next season with a theme starts, and nothing while one is on', () => {
+    expect(nextSeason(november)).toEqual({ name: 'Christmas', starts: new Date(2026, 11, 1) })
+    expect(nextSeason(december)).toBeNull()
   })
 
   it('counts sleeps to Christmas Day, and stops after it', () => {
