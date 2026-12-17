@@ -3,7 +3,7 @@ import { readTour } from '../shared/tour.ts'
 import type { AgentProviderId, AgentSession, PullRequest } from '../shared/types.ts'
 import type { AgentTask } from './agent-tasks.ts'
 
-/** Where a provider runs an agent for a repository. Cursor ignores it. */
+/** Where a provider runs an agent for a repository. Cursor and Inspect ignore it. */
 export type AgentTarget = {
   /** The T3 Code environment to run in. Null is this machine, the only one supported so far. */
   environmentId: string | null

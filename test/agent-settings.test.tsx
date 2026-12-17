@@ -52,6 +52,7 @@ function checks(patch: Partial<AgentChecks> = {}): AgentChecks {
     t3Origin: 'http://127.0.0.1:3773',
     providers: [
       { id: 'cursor', health: { state: 'unconfigured', detail: 'Set CURSOR_API_KEY on the server to start Grok Build agents.' } },
+      { id: 'inspect', health: { state: 'ready', detail: null } },
       { id: 't3', health: { state: 'ready', detail: 't3 v0.1.10' } },
       { id: 'orca', health: { state: 'unreachable', detail: 'Orca is not running on this machine. Start it, then try again.' } },
     ],
@@ -132,6 +133,7 @@ describe('agent settings and launch', () => {
     ])
     expect(health).toEqual([
       ['unconfigured', 'Grok BuildNot set up'],
+      ['ready', 'InspectReady'],
       ['ready', 'T3 Codet3 v0.1.10Ready'],
       ['unreachable', 'OrcaNot answering'],
     ])
@@ -166,8 +168,8 @@ describe('agent settings and launch', () => {
     )
     await render(<Panel />)
     const lines = () => ['.agent-provider', '.agent-repo', '.agent-pairing'].map((line) => document.querySelectorAll(line).length)
-    expect(lines()).toEqual([3, 3, 1])
-    expect([...document.querySelectorAll('.agent-health-state')].map((state) => state.textContent)).toEqual(['Checking…', 'Checking…', 'Checking…'])
+    expect(lines()).toEqual([4, 3, 1])
+    expect([...document.querySelectorAll('.agent-health-state')].map((state) => state.textContent)).toEqual(Array(4).fill('Checking…'))
     // What was chosen is known already, so it shows and can be changed while the answer is on its way.
     expect([...document.querySelectorAll<HTMLSelectElement>('.agent-repo select')].map((select) => [select.value, select.disabled])).toEqual([
       ['', false],
@@ -180,7 +182,7 @@ describe('agent settings and launch', () => {
     expect(rows[2]?.querySelector('.agent-folder')?.getAttribute('aria-busy')).toBe('true')
     expect(document.querySelector('.agent-problem')).toBeNull()
     await act(async () => answer(checks()))
-    expect(lines()).toEqual([3, 3, 1])
+    expect(lines()).toEqual([4, 3, 1])
     expect(rows[2]?.querySelector('.agent-folder')?.textContent).toBe('~/code/api')
   })
 
@@ -324,7 +326,7 @@ describe('agent settings and launch', () => {
     // Held to this machine, it keeps its folder and the way to change it.
     expect(button(rows[2], 'Change')).toBeDefined()
     // Threads start on the devbox and PR Dash is not signed in to T3 Code, so T3 Code is flagged.
-    expect(document.querySelectorAll('.agent-provider')[1]?.hasAttribute('data-flagged')).toBe(true)
+    expect(document.querySelectorAll('.agent-provider')[2]?.hasAttribute('data-flagged')).toBe(true)
     expect(document.querySelector('.agent-connection[data-state="unconnected"][data-flagged]')?.textContent).toBe('Threads on other machines: not connected')
   })
 
@@ -465,7 +467,7 @@ describe('agent settings and launch', () => {
 
   it('flags T3 Code when this browser is not paired, unless the user chose not to be asked', async () => {
     vi.mocked(api.agentChecks).mockResolvedValue(checks())
-    const t3 = () => document.querySelectorAll('.agent-provider')[1]
+    const t3 = () => document.querySelectorAll('.agent-provider')[2]
     await render(<Panel repos={[]} />)
     expect(t3()?.hasAttribute('data-flagged')).toBe(true)
     expect(t3()?.querySelector('.agent-pairing')?.textContent).toBe('Not paired')

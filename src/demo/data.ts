@@ -453,13 +453,13 @@ function minePulls(): PullRequest[] {
           ),
           session(
             {
-              provider: 'orca',
-              agentId: 'repo-infra::/Users/ada/orca/workspaces/infra/pr-77-ci',
+              provider: 'inspect',
+              agentId: 'demo77ci',
               kind: 'ci',
               status: 'finished',
               result: 'The image build failed on a stale lockfile. Regenerated it on Node 22 and pushed one commit.',
               branch: null,
-              url: null,
+              url: 'https://app.inspect.com/sessions/demo77ci',
             },
             20,
           ),
@@ -654,7 +654,7 @@ export function snapshot(): Snapshot {
     approvalChecks,
     agents: {
       defaultProvider: 't3',
-      repos: { [`${ORG}/infra`]: 'cursor', [`${ORG}/billing`]: 'orca' },
+      repos: { [`${ORG}/infra`]: 'inspect', [`${ORG}/billing`]: 'orca' },
       orcaAgents: { [`${ORG}/billing`]: 'codex' },
       defaultOrcaAgent: null,
       orcaEnvironments: { [`${ORG}/billing`]: 'orca-devbox' },
@@ -709,6 +709,7 @@ export function agentChecks(snap: Snapshot): AgentChecks {
     providers: [
       { id: 't3', health: { state: 'ready', detail: null } },
       { id: 'cursor', health: { state: 'ready', detail: null } },
+      { id: 'inspect', health: { state: 'ready', detail: null } },
       { id: 'orca', health: { state: 'ready', detail: 'Orca 1.4.282' } },
     ],
     orca: {

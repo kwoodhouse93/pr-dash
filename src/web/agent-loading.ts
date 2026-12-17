@@ -1,18 +1,30 @@
+import { providerLabel } from '../shared/agents.ts'
+import type { AgentProviderId } from '../shared/types.ts'
 import { currentTheme, themeColor } from './theme.ts'
 
 const CURSOR_CUBE =
   'M924.213 422.328L806.122 354.147C802.329 351.956 797.653 351.956 793.861 354.147L675.775 422.328C672.588 424.17 670.617 427.572 670.617 431.257V568.738C670.617 572.423 672.583 575.829 675.775 577.667L793.866 645.847C797.659 648.038 802.335 648.038 806.127 645.847L924.218 577.667C927.405 575.824 929.376 572.423 929.376 568.738V431.257C929.376 427.572 927.41 424.165 924.218 422.328H924.213ZM916.799 436.768L802.801 634.219C802.029 635.547 799.994 635.006 799.994 633.463V504.178C799.994 501.596 798.612 499.207 796.373 497.906L684.41 433.265C683.081 432.494 683.622 430.459 685.165 430.459H913.162C916.398 430.459 918.422 433.967 916.805 436.774H916.799V436.768Z'
 
+const CURSOR_LOGO = `<svg class="logo" viewBox="590 290 420 420" role="img" aria-label="Grok Build">
+        <path fill="#F7F7F4" d="M1000 300H600V700H1000V300Z"></path>
+        <path fill="#14120B" d="${CURSOR_CUBE}"></path>
+      </svg>`
+
+/** A plain prompt mark, for a provider whose own logo is not kept here. */
+const PLAIN_LOGO = `<svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m6 8 4 4-4 4M13 16h5"></path>
+      </svg>`
+
 /** The colours of the page, as CSS colours. */
 export type LoadingColors = { scheme: 'dark' | 'light'; bg: string; text: string; muted: string; faint: string; amber: string }
 
-export function cursorLoadingHtml(work: string, colors: LoadingColors): string {
+export function agentLoadingHtml(provider: AgentProviderId, work: string, colors: LoadingColors): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Starting Grok Build</title>
+<title>Starting ${providerLabel(provider)}</title>
 <style>
   :root { color-scheme: ${colors.scheme}; }
   * { box-sizing: border-box; }
@@ -93,12 +105,9 @@ export function cursorLoadingHtml(work: string, colors: LoadingColors): string {
     <div class="mark">
       <div class="orbit" aria-hidden="true"></div>
       <div class="orbit-inner" aria-hidden="true"></div>
-      <svg class="logo" viewBox="590 290 420 420" role="img" aria-label="Grok Build">
-        <path fill="#F7F7F4" d="M1000 300H600V700H1000V300Z"></path>
-        <path fill="#14120B" d="${CURSOR_CUBE}"></path>
-      </svg>
+      ${provider === 'cursor' ? CURSOR_LOGO : PLAIN_LOGO}
     </div>
-    <h1>Starting Grok Build</h1>
+    <h1>Starting ${providerLabel(provider)}</h1>
     <p role="status">This tab will redirect when your agent is ready.</p>
     <p class="work">${escapeHtml(work)}</p>
     <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -108,7 +117,7 @@ export function cursorLoadingHtml(work: string, colors: LoadingColors): string {
 }
 
 /** Writes the page into a window just opened, in the colours of the theme in use. */
-export function paintCursorLoading(page: Window, work: string) {
+export function paintAgentLoading(page: Window, provider: AgentProviderId, work: string) {
   const colors: LoadingColors = {
     scheme: currentTheme().scheme,
     bg: themeColor('bg'),
@@ -118,7 +127,7 @@ export function paintCursorLoading(page: Window, work: string) {
     amber: themeColor('amber'),
   }
   page.document.open()
-  page.document.write(cursorLoadingHtml(work, colors))
+  page.document.write(agentLoadingHtml(provider, work, colors))
   page.document.close()
   // The page follows the choice of animations made here.
   page.document.documentElement.dataset.animations = document.documentElement.dataset.animations ?? 'system'

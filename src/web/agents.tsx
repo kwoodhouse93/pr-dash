@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { agentKindLabel, agentWork, firstLine, isStartingSession, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
+import { agentKindLabel, agentWork, firstLine, isCloudProvider, isStartingSession, providerLabel, sessionActive, sessionStatusLabel } from '../shared/agents.ts'
 import type { AgentSession, PullRequest } from '../shared/types.ts'
 import { useSessionLinks } from './agent-launch.tsx'
 import { api } from './api.ts'
@@ -20,7 +20,7 @@ export function statusDetail(session: AgentSession): string {
   const name = providerLabel(session.provider)
   switch (session.status) {
     case 'creating':
-      return session.provider === 'cursor' ? 'Grok Build is starting a cloud agent.' : `${name} is starting a thread.`
+      return isCloudProvider(session.provider) ? `${name} is starting a cloud agent.` : `${name} is starting a thread.`
     case 'running':
       return agentWork(session.kind, session.provider)
     case 'waiting':
@@ -35,6 +35,7 @@ export function statusDetail(session: AgentSession): string {
       return `This ${name} run was cancelled.`
     case 'expired':
       if (session.provider === 'orca') return 'Its worktree is no longer in Orca.'
+      if (session.provider === 'inspect') return 'This session is no longer in Inspect.'
       return session.provider === 'cursor' ? 'This Grok Build run expired.' : `This thread is no longer in ${name}.`
   }
 }

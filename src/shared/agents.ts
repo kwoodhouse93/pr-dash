@@ -4,6 +4,7 @@ import type { AgentKind, AgentProviderId, AgentRouting, AgentSession, AgentSessi
 
 export const AGENT_PROVIDERS: { id: AgentProviderId; label: string }[] = [
   { id: 'cursor', label: 'Grok Build' },
+  { id: 'inspect', label: 'Inspect' },
   { id: 't3', label: 'T3 Code' },
   { id: 'orca', label: 'Orca' },
 ]
@@ -16,6 +17,11 @@ export function isAgentProvider(value: unknown): value is AgentProviderId {
 
 export function providerLabel(id: AgentProviderId): string {
   return AGENT_PROVIDERS.find((provider) => provider.id === id)?.label ?? id
+}
+
+/** Its agents run in the provider's own cloud, and each has a page on the web from the start. */
+export function isCloudProvider(id: AgentProviderId): boolean {
+  return id === 'cursor' || id === 'inspect'
 }
 
 /** The provider that starts agents for this repository. */
@@ -191,6 +197,7 @@ export function sessionLinks(
     const links = cursorLinks(session.agentId)
     return { webUrl: session.url ?? links.webUrl, appUrl: links.desktopUrl }
   }
+  if (session.provider === 'inspect') return { webUrl: session.url, appUrl: null }
   // Orca has no address for a run. It is opened by asking the server to show its worktree.
   if (session.provider === 'orca') return { webUrl: null, appUrl: null }
   // A thread on another environment has no page in the T3 Code on this machine.

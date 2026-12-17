@@ -47,16 +47,14 @@ export function t3Activity(items: T3ActivityItem[], runId: string): AgentActivit
 export function t3Doing(item: T3ActivityItem): string | null {
   const text = item.text ?? ''
   switch (item.type) {
-    case 'command_execution': {
-      const command = text
-        .split('\n')[0]
-        ?.replace(/^\$\s*/, '')
-        .trim()
-      return command ? `Running \`${clip(command, DOING_CHARS)}\`` : 'Running a command'
-    }
+    case 'command_execution':
+      return commandDoing(text)
     case 'dynamic_tool':
-    case 'mcp_tool_call':
-      return toolDoing(text)
+    case 'mcp_tool_call': {
+      // The read cuts long text short, so the fields are picked out one at a time, not parsed as a whole.
+      const tool = field(text, 'toolName')
+      return tool ? toolDoing(tool, (name) => field(text, name)) : null
+    }
     case 'file_change':
       return 'Editing files'
     case 'reasoning':
@@ -68,35 +66,40 @@ export function t3Doing(item: T3ActivityItem): string | null {
   }
 }
 
-/**
- * What a tool call was doing, from its JSON. The read cuts long text short, so the fields are picked out
- * one at a time, not parsed as a whole.
- */
-function toolDoing(text: string): string | null {
-  const tool = field(text, 'toolName')
-  if (!tool) return null
-  const file = field(text, 'file_path') ?? field(text, 'notebook_path') ?? field(text, 'path')
-  const pattern = field(text, 'pattern') ?? field(text, 'query')
-  switch (tool) {
-    case 'Read':
+function commandDoing(text: string): string {
+  const command = text
+    .split('\n')[0]
+    ?.replace(/^\$\s*/, '')
+    .trim()
+  return command ? `Running \`${clip(command, DOING_CHARS)}\`` : 'Running a command'
+}
+
+/** A few words on a tool call, from the tool's name and its input. Agents share these tools but not how they write their names. */
+export function toolDoing(tool: string, input: (name: string) => string | null): string | null {
+  const file = input('file_path') ?? input('filePath') ?? input('notebook_path') ?? input('path')
+  const pattern = input('pattern') ?? input('query')
+  switch (tool.toLowerCase()) {
+    case 'bash':
+      return commandDoing(input('command') ?? '')
+    case 'read':
       return file ? `Reading ${fileName(file)}` : 'Reading a file'
-    case 'Edit':
-    case 'MultiEdit':
-    case 'Write':
-    case 'NotebookEdit':
+    case 'edit':
+    case 'multiedit':
+    case 'write':
+    case 'notebookedit':
       return file ? `Editing ${fileName(file)}` : 'Editing a file'
-    case 'Grep':
-    case 'Glob':
+    case 'grep':
+    case 'glob':
       return pattern ? `Searching for \`${clip(pattern, DOING_CHARS)}\`` : 'Searching the code'
-    case 'WebFetch':
-    case 'WebSearch':
+    case 'webfetch':
+    case 'websearch':
       return 'Searching the web'
-    case 'Agent':
-    case 'Task':
+    case 'agent':
+    case 'task':
       return 'Handing work to a subagent'
     // Housekeeping, not progress.
-    case 'ToolSearch':
-    case 'TodoWrite':
+    case 'toolsearch':
+    case 'todowrite':
       return null
     default: {
       // An MCP tool is named `mcp__<server>__<tool>`.
