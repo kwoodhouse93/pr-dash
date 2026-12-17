@@ -1,18 +1,39 @@
 import { useEffect, useState } from 'react'
+import { InfoTip } from './info-tip.tsx'
 import { askDesktopPermission, desktopPermission, type DesktopKind, type NotificationKind, type Notifications, type ToastKind } from './notifications.ts'
 import { Switch } from './switch.tsx'
 
-/** Each thing you can be told about, and the switch it has in each column. Without one, the column says why in a word. */
-const EVENTS: { name: string; note: string; toast: ToastKind | 'Always'; desktop: DesktopKind | 'Never' }[] = [
-  { name: 'Merged', note: 'One of your pull requests merges.', toast: 'merged', desktop: 'merged' },
-  { name: 'Live in production', note: 'One of yours reaches production on a release train.', toast: 'live', desktop: 'live' },
-  { name: 'Merge held', note: 'The merge queue sets a merge aside.', toast: 'held', desktop: 'held' },
-  { name: 'Personal best', note: 'Your day or week passes your best so far.', toast: 'best', desktop: 'best' },
-  { name: 'Failures', note: 'Something you did failed.', toast: 'Always', desktop: 'failures' },
-  { name: 'Confirmations', note: 'Something you did worked, such as starting an agent or copying a link.', toast: 'confirmations', desktop: 'confirmations' },
-  { name: 'Refresh problems', note: 'An automatic refresh fails, or any refresh finishes with problems.', toast: 'problems', desktop: 'problems' },
-  { name: 'Unsent review comments', note: 'You close a review with comments you have not sent.', toast: 'unsent', desktop: 'Never' },
-  { name: 'Linear key not set', note: 'Pull requests link to Linear issues and there is no key to read them.', toast: 'linear', desktop: 'linear' },
+type Event = { name: string; about?: string; toast: ToastKind | 'Always'; desktop: DesktopKind | 'Never' }
+
+/**
+ * Each thing you can be told about, grouped by what it is about, and the switch it has in each column. Without one, the
+ * column says why in a word. A name says what happens. `about` is for what the name cannot hold.
+ */
+const GROUPS: { name: string; events: Event[] }[] = [
+  {
+    name: 'Your pull requests',
+    events: [
+      { name: 'Merged', toast: 'merged', desktop: 'merged' },
+      { name: 'Live in production', about: 'One of yours reaches production on a release train.', toast: 'live', desktop: 'live' },
+      { name: 'Held by the merge queue', toast: 'held', desktop: 'held' },
+      { name: 'Personal best beaten', about: 'Your day or week passes your best so far.', toast: 'best', desktop: 'best' },
+    ],
+  },
+  {
+    name: 'Things you do',
+    events: [
+      { name: 'An action failed', toast: 'Always', desktop: 'failures' },
+      { name: 'An action worked', about: 'Such as starting an agent or copying a link.', toast: 'confirmations', desktop: 'confirmations' },
+      { name: 'Review closed with unsent comments', toast: 'unsent', desktop: 'Never' },
+    ],
+  },
+  {
+    name: 'The dashboard',
+    events: [
+      { name: 'A refresh had problems', about: 'An automatic refresh fails, or any refresh finishes with problems.', toast: 'problems', desktop: 'problems' },
+      { name: 'Linear key not set', about: 'Pull requests link to Linear issues and there is no key to read them.', toast: 'linear', desktop: 'linear' },
+    ],
+  },
 ]
 
 export function NotificationSettingsPanel({
@@ -53,42 +74,51 @@ export function NotificationSettingsPanel({
           <tr>
             <th scope="col">Event</th>
             <th scope="col">Dashboard</th>
-            <th scope="col">Desktop</th>
+            <th scope="col">
+              Desktop
+              <InfoTip about="desktop notifications">Sent while the dashboard is not in front.</InfoTip>
+            </th>
           </tr>
         </thead>
-        <tbody>
-          {EVENTS.map(({ name, note, toast, desktop }) => (
-            <tr key={name}>
-              <th scope="row">
-                {name}
-                <p className="panel-note">{note}</p>
+        {GROUPS.map((group) => (
+          <tbody key={group.name}>
+            <tr className="notify-group">
+              <th scope="rowgroup" colSpan={3}>
+                {group.name}
               </th>
-              <td>
-                {toast === 'Always' ? (
-                  <span className="panel-note">{toast}</span>
-                ) : (
-                  <Switch label={`${name}, in the dashboard`} on={notifications[toast]} onChange={(on) => onChange(toast, on)} />
-                )}
-              </td>
-              <td>
-                {desktop === 'Never' ? (
-                  <span className="panel-note">{desktop}</span>
-                ) : (
-                  <Switch
-                    label={`${name}, on your desktop`}
-                    on={notifications[`${desktop}Desktop`]}
-                    onChange={(on) => {
-                      onChange(`${desktop}Desktop`, on)
-                      if (on) ask()
-                    }}
-                  />
-                )}
-              </td>
             </tr>
-          ))}
-        </tbody>
+            {group.events.map(({ name, about, toast, desktop }) => (
+              <tr key={name}>
+                <th scope="row">
+                  {name}
+                  {about ? <InfoTip about={name}>{about}</InfoTip> : null}
+                </th>
+                <td>
+                  {toast === 'Always' ? (
+                    <span className="panel-note">{toast}</span>
+                  ) : (
+                    <Switch label={`${name}, in the dashboard`} on={notifications[toast]} onChange={(on) => onChange(toast, on)} />
+                  )}
+                </td>
+                <td>
+                  {desktop === 'Never' ? (
+                    <span className="panel-note">{desktop}</span>
+                  ) : (
+                    <Switch
+                      label={`${name}, on your desktop`}
+                      on={notifications[`${desktop}Desktop`]}
+                      onChange={(on) => {
+                        onChange(`${desktop}Desktop`, on)
+                        if (on) ask()
+                      }}
+                    />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
       </table>
-      <p className="panel-row panel-note">Desktop notifications are sent while the dashboard is not in front.</p>
     </section>
   )
 }

@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### Notifications in groups
+
+The events under Notifications in Settings are grouped by what they are about: your pull requests, things you do, and the dashboard. Each is one line, named for what happens, with an (i) where a name needs more.
+
+![Notifications in Settings, in three groups](media/2026-12-17/notification-groups.png)
+
 ### Appearance in three cards, with Christmas in its own
 
 Appearance in Settings is now Theme, Motion and sound, and a Christmas card with its switch in the heading and a string of lights along the top. Fairy lights picks its pattern from a menu with the colours beside it. In the desktop app, Dress it opens the sidebar scene's choices. Seasonal themes is the card's last row, and is the whole card when no decorations are up.
