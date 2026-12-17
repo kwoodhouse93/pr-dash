@@ -748,6 +748,7 @@ export function App() {
                     {page === 'releases' ? (
                       <ReleasesPage
                         trains={trains}
+                        viewer={viewer}
                         now={now}
                         onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'workspace' }))}
                         onTrains={setTrains}

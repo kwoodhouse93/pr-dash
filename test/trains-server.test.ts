@@ -50,6 +50,10 @@ type State = {
   /** Commits whose staging run has not finished. */
   running?: string[]
   pending?: Pending[]
+  /** The commit a train waits for approval on. */
+  waiting?: string
+  /** How many commits GitHub counts, when it is more than it lists. */
+  total?: number
   hold?: { by: string; reason: string } | null
 }
 
@@ -68,11 +72,23 @@ function github(state: State) {
     reads.push(`${path}${url.search}`)
     if (path === '/repos/acme/config/contents/trains.json') return json({ content: Buffer.from(JSON.stringify(config)).toString('base64') })
     if (path === `/repos/${REPO}/git/ref/heads/prod`) return json({ object: { sha: 'p0' } })
-    if (path === `/repos/${REPO}/actions/workflows/release.yml/runs`) return json({ workflow_runs: [] })
+    if (path === `/repos/${REPO}/actions/workflows/release.yml/runs`) {
+      const run = {
+        id: 900,
+        head_branch: 'v2',
+        head_sha: state.waiting,
+        status: 'waiting',
+        conclusion: null,
+        html_url: '',
+        created_at: '2026-12-15T11:00:00Z',
+        updated_at: '2026-12-15T11:00:00Z',
+      }
+      return json({ workflow_runs: state.waiting ? [run] : [] })
+    }
     if (path === `/repos/${REPO}/actions/variables/RELEASE_HOLD` && state.hold) return json({ value: JSON.stringify(state.hold) })
     if (path === `/repos/${REPO}/compare/prod...main`) {
       return json({
-        total_commits: state.commits.length,
+        total_commits: state.total ?? state.commits.length,
         commits: state.commits.map((commit) => ({ sha: commit.sha, commit: { message: commit.message, author: { name: 'ada' } } })),
       })
     }
@@ -180,6 +196,30 @@ describe('the trains read', () => {
     })
     const snapshot = await trains(gh, [merged(7)]).read()
     expect(snapshot.shipping[0]).toMatchObject({ status: 'unknown', detail: 'It merged into #5, which is not merged yet.' })
+  })
+
+  describe('what the next train carries', () => {
+    const commits = [1, 2, 3, 4].map((number) => ({ sha: `c${number}`, message: `Change ${number} (#${number})` }))
+    const nextOf = async (state: Partial<State>) => {
+      const snapshot = await trains(github({ commits, pulls: [], verify: {}, ...state }), []).read()
+      const next = snapshot.lines[0]!.next
+      return next && { ready: next.ready.map((item) => item.number), staging: next.staging.map((item) => [item.number, item.check?.state]) }
+    }
+    const verify = { c1: 'success', c2: 'failure', c3: 'success', c4: 'failure' } as const
+
+    it.each([
+      { name: 'everything up to the newest commit that passed staging', state: { verify }, want: { ready: [3, 2, 1], staging: [[4, 'failed']] } },
+      { name: 'only what came after the train under way', state: { verify, waiting: 'c2' }, want: { ready: [3], staging: [[4, 'failed']] } },
+      {
+        name: 'nothing yet when all that came after the train failed',
+        state: { verify, waiting: 'c3' },
+        want: { ready: [], staging: [[4, 'failed']] },
+      },
+      { name: 'nothing when there are no commits', state: { commits: [] }, want: { ready: [], staging: [] } },
+      { name: 'no answer when GitHub did not list every commit', state: { verify, total: 300 }, want: null },
+    ])('is $name', async ({ state, want }) => {
+      expect(await nextOf(state)).toEqual(want)
+    })
   })
 })
 

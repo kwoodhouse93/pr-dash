@@ -307,6 +307,10 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
       }
     }
 
+    // GitHub lists the oldest commits first, so in a list that was cut short the newest ones are missing.
+    const complete = compare != null && compare.commits.length >= compare.total_commits
+    const readyAt = newestVerified ? unshipped.indexOf(newestVerified) : trainAt
+
     const line: TrainLine = {
       repo: repo.repo,
       name: repo.name,
@@ -317,6 +321,12 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
             pulls: trainAt === -1 ? [] : trainPulls((compare?.commits ?? []).slice(0, trainAt + 1)),
             steps: jobs ? deploySteps(jobs.jobs, repo.progress) : [],
             canApprove: pending.some((item) => item.current_user_can_approve),
+          }
+        : null,
+      next: complete
+        ? {
+            ready: trainPulls(compare.commits.slice(trainAt + 1, readyAt + 1)),
+            staging: trainPulls(compare.commits.slice(readyAt + 1)).map((pull) => ({ ...pull, check: verify.get(pull.sha) ?? null })),
           }
         : null,
       recent: trains.filter((run) => run !== open && run.stage !== 'waiting' && run.stage !== 'deploying').slice(0, 5),
@@ -344,7 +354,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     const view: BranchView | null = compare
       ? {
           unshipped,
-          complete: compare.commits.length >= compare.total_commits,
+          complete,
           pullOf: new Map(
             (compare.commits ?? []).flatMap((commit) => {
               const number = pullNumberOf(commit.commit.message)
@@ -436,6 +446,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
             name: repo.name,
             live: null,
             current: null,
+            next: null,
             recent: [],
             hold: null,
             nextCut: null,

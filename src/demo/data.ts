@@ -9,7 +9,7 @@ import type { CodeTour } from '../shared/tour.ts'
 import type { MergeEntry, MergeStep, QueueSnapshot } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
 import type { SyncStatus } from '../shared/sync.ts'
-import type { ShipRow, TrainPull, TrainRun, TrainStage, TrainsSnapshot } from '../shared/trains.ts'
+import type { ShipRow, StagedPull, TrainPull, TrainRun, TrainStage, TrainsSnapshot } from '../shared/trains.ts'
 import type {
   AgentSession,
   BotSettings,
@@ -1361,6 +1361,16 @@ export function trains(): TrainsSnapshot {
     updatedAt: ago(hoursAgo - took),
   })
   const pull = (number: number, title: string, author: string): TrainPull => ({ number, title, sha: `${number}`.padEnd(40, '0'), author })
+  const staged = (pulled: TrainPull, repo: string, state: 'running' | 'failed', job: string, hoursAgo: number): StagedPull => ({
+    ...pulled,
+    check: {
+      state,
+      reason: state === 'running' ? `${job} is running` : `${job} failure`,
+      job,
+      url: `https://github.com/${ORG}/${repo}/actions/runs/${pulled.number}`,
+      since: ago(hoursAgo),
+    },
+  })
   const ship = (
     repo: string,
     number: number,
@@ -1415,6 +1425,8 @@ export function trains(): TrainsSnapshot {
       ship('api', 1292, 'Keep the basket when someone signs in on another device', 1.5, 'failed', null, 'test / integration failure', 'test / integration'),
       ship('api', 1290, 'Log the request id on every error', 2, 'deploying', apiDeploying.tag),
       ship('web', 801, 'Move the cart total into one component', 7, 'waiting', webWaiting.tag),
+      ship('infra', 417, 'Send worker logs to the shared bucket', 4, 'ready'),
+      ship('infra', 414, 'Alert when a queue is older than ten minutes', 6, 'ready'),
       ship('api', 1281, 'Return 429 with a Retry-After header', 21, 'live'),
     ],
     lines: [
@@ -1432,10 +1444,17 @@ export function trains(): TrainsSnapshot {
           ],
           canApprove: false,
         },
+        next: {
+          ready: [pull(1291, 'Cache the exchange rates for an hour', 'margaret')],
+          staging: [
+            staged(pull(1293, 'Reject an empty basket at checkout', VIEWER), 'api', 'failed', 'test / integration', 1),
+            staged(pull(1292, 'Keep the basket when someone signs in on another device', VIEWER), 'api', 'failed', 'test / integration', 1.5),
+          ],
+        },
         recent: [apiShipped, apiFirst, run('api', 9102, 'release-2026.12.14.4', 'stopped', 23)],
         hold: null,
         nextCut: iso(apiSlots[3]!),
-        unshipped: 3,
+        unshipped: 5,
         holdUrl: holdUrl('api'),
         holdChange: null,
         rerunId: 1293,
@@ -1456,10 +1475,14 @@ export function trains(): TrainsSnapshot {
           steps: [],
           canApprove: true,
         },
+        next: {
+          ready: [pull(808, 'Load fonts before the first paint', 'alan'), pull(807, 'Keep the search box open on small screens', 'grace')],
+          staging: [staged(pull(809, 'Show the delivery date at checkout', VIEWER), 'web', 'running', 'test / e2e', 0.1)],
+        },
         recent: [webShipped, webCancelled],
         hold: null,
         nextCut: iso(webSlots[3]!),
-        unshipped: 4,
+        unshipped: 6,
         holdUrl: holdUrl('web'),
         holdChange: null,
         rerunId: null,
@@ -1471,10 +1494,23 @@ export function trains(): TrainsSnapshot {
         name: 'infra',
         live: { sha: run('infra', 3301, '', 'shipped', 26).sha, tag: 'release-2026.12.14.2', at: ago(26) },
         current: null,
+        next: {
+          ready: [
+            pull(418, 'Raise the connection limit on the read replica', 'alan'),
+            pull(417, 'Send worker logs to the shared bucket', VIEWER),
+            pull(415, 'Rotate the CDN signing key every month', 'grace'),
+            pull(414, 'Alert when a queue is older than ten minutes', VIEWER),
+            pull(411, 'Remove the unused staging subnet', 'margaret'),
+          ],
+          staging: [
+            staged(pull(421, 'Scale the API on request count', 'grace'), 'infra', 'running', 'plan', 0.1),
+            staged(pull(420, 'Move health checks to the new path', 'linus'), 'infra', 'running', 'plan', 0.25),
+          ],
+        },
         recent: [run('infra', 3301, 'release-2026.12.14.2', 'shipped', 26)],
         hold: { by: 'grace', reason: 'The staging load balancer is dropping requests', at: ago(1.5) },
         nextCut: iso(apiSlots[3]!),
-        unshipped: 2,
+        unshipped: 7,
         holdUrl: holdUrl('infra'),
         holdChange: null,
         rerunId: null,

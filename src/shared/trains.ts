@@ -49,6 +49,17 @@ export type TrainRun = {
 
 export type TrainPull = { number: number | null; title: string; sha: string; author: string | null }
 
+/** What goes out after the train under way, or next when there is none. Both newest first. */
+export type NextTrain = {
+  /** Up to the newest commit that passed staging checks. */
+  ready: TrainPull[]
+  /** Newer than that. They join `ready` if their checks pass before the train is cut. */
+  staging: StagedPull[]
+}
+
+/** `check` is null when the commit's staging checks were not read. */
+export type StagedPull = TrainPull & { check: VerifyResult | null }
+
 export type DeployStepState = 'waiting' | 'running' | 'done' | 'skipped' | 'failed'
 
 export type DeployStep = { title: string; state: DeployStepState; url: string | null; startedAt: string | null; finishedAt: string | null }
@@ -59,6 +70,8 @@ export type TrainLine = {
   /** What production is on. The tag is missing when it was deployed by hand rather than by a train. */
   live: { sha: string; tag: string | null; at: string | null } | null
   current: CurrentTrain | null
+  /** Null when the commits could not all be listed. */
+  next: NextTrain | null
   /** Trains that have finished, newest first. */
   recent: TrainRun[]
   hold: TrainHold | null
