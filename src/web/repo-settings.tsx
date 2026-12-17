@@ -5,7 +5,7 @@ import type { BotSettings, RepoBots, RepoMark } from '../shared/types.ts'
 import { type AgentSetup, RepoAgentSetting, repoAgentOff, repoAgentSummary } from './agent-settings.tsx'
 import type { SyncStatus } from './api.ts'
 import { APPROVAL_CHECKS_ABOUT, RepoApprovalChecks } from './approval-settings.tsx'
-import { BOT_REVIEWERS_ABOUT, BotCatalog, type BotRequest, RepoBotReviewers, repoBotCounts, SupportDialog, supportRequest } from './bot-settings.tsx'
+import { BOT_REVIEWERS_ABOUT, type BotRequest, RepoBotReviewers, repoBotCounts, SupportDialog, supportRequest } from './bot-settings.tsx'
 import { formatAgo, formatExact } from './format.ts'
 import { Icon } from './icons.tsx'
 import { InfoTip } from './info-tip.tsx'
@@ -143,7 +143,6 @@ export function RepoSettingsList({
         })}
       </ul>
       {agents?.error ? <p className="panel-row repo-error">{agents.error}</p> : null}
-      {onBotReviewer && botsSeen.length > 0 ? <BotCatalog botsSeen={botsSeen} onRequest={setRequest} /> : null}
       {request ? <SupportDialog request={request} onClose={() => setRequest(null)} /> : null}
     </>
   )

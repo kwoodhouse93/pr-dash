@@ -70,6 +70,11 @@ export function isChristmasSeason(now: Date): boolean {
   return now.getMonth() === 11
 }
 
+/** The next season with a theme, and the day it starts, or null while one is on. */
+export function nextSeason(now: Date): { name: string; starts: Date } | null {
+  return isChristmasSeason(now) ? null : { name: 'Christmas', starts: new Date(now.getFullYear(), 11, 1) }
+}
+
 /** Whether the choices were made this season. Earlier years' are kept only as the starting point for this one. */
 export function chosenThisYear(christmas: Christmas | null, now: Date): christmas is Christmas {
   return christmas !== null && isChristmasSeason(now) && christmas.year === now.getFullYear()

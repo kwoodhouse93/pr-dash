@@ -252,7 +252,10 @@ export function RepoBotReviewers({
 }
 
 /** Every bot seen across the repositories: the reviewers, the ones that are not, and the ones the dashboard cannot read. */
-export function BotCatalog({ botsSeen, onRequest }: { botsSeen: RepoBots[]; onRequest: (request: BotRequest) => void }) {
+/** Every bot seen on the listed pull requests, in a card of its own: which are reviewers, which are not, and which are not known. */
+export function BotCatalog({ botsSeen }: { botsSeen: RepoBots[] }) {
+  const [request, setRequest] = useState<BotRequest | null>(null)
+  const onRequest = setRequest
   const logins = new Map<string, number>()
   for (const repo of botsSeen) {
     for (const item of repo.logins) logins.set(item.login, (logins.get(item.login) ?? 0) + item.count)
@@ -262,60 +265,66 @@ export function BotCatalog({ botsSeen, onRequest }: { botsSeen: RepoBots[]; onRe
   const unknown = [...logins].filter(([login]) => botKind(login).kind === 'unknown')
   const support = (login: string) => onRequest(supportRequest(botsSeen, login))
   return (
-    <details className="panel-row bot-catalog">
-      <summary>Every bot seen</summary>
-      <h3>Reviewers</h3>
-      <ul>
-        {(seenReviewers.length > 0 ? seenReviewers : REVIEW_BOTS).map((bot) => (
-          <li key={bot.id}>
-            <span>
-              {bot.name} <code>{bot.logins.join(', ')}</code>
-              <span className="panel-note">{BOT_READS[bot.id]}</span>
-            </span>
-            <button type="button" className="text-btn" onClick={() => onRequest({ kind: 'problem', bot, counts: totals(botsSeen, bot.id) })}>
-              Report a problem
-            </button>
-          </li>
-        ))}
-      </ul>
-      {others.length > 0 ? (
-        <>
-          <h3>Not reviewers</h3>
-          <ul>
-            {others.map((bot) => (
-              <li key={bot.name}>
-                <span>
-                  {bot.name} <code>{bot.logins.filter((login) => logins.has(login)).join(', ')}</code>
-                  <span className="panel-note">{bot.does}. It can't be picked as a reviewer.</span>
-                </span>
-                <button type="button" className="text-btn" onClick={() => support(bot.logins.find((login) => logins.has(login)) ?? bot.logins[0]!)}>
-                  Is this a reviewer?
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {unknown.length > 0 ? (
-        <>
-          <h3>Unknown</h3>
-          <ul>
-            {unknown.map(([login, count]) => (
-              <li key={login}>
-                <span>
-                  <code>{login}</code>
-                  <span className="panel-note">
-                    Posted on {count} listed {count === 1 ? 'pull request' : 'pull requests'}. The dashboard can't read it yet.
+    <section className="panel">
+      <header className="panel-head">
+        <h2>Every bot seen</h2>
+        <span className="panel-note">On the pull requests listed</span>
+      </header>
+      <div className="panel-row bot-catalog">
+        <h3>Reviewers</h3>
+        <ul>
+          {(seenReviewers.length > 0 ? seenReviewers : REVIEW_BOTS).map((bot) => (
+            <li key={bot.id}>
+              <span>
+                {bot.name} <code>{bot.logins.join(', ')}</code>
+                <span className="panel-note">{BOT_READS[bot.id]}</span>
+              </span>
+              <button type="button" className="text-btn" onClick={() => onRequest({ kind: 'problem', bot, counts: totals(botsSeen, bot.id) })}>
+                Report a problem
+              </button>
+            </li>
+          ))}
+        </ul>
+        {others.length > 0 ? (
+          <>
+            <h3>Not reviewers</h3>
+            <ul>
+              {others.map((bot) => (
+                <li key={bot.name}>
+                  <span>
+                    {bot.name} <code>{bot.logins.filter((login) => logins.has(login)).join(', ')}</code>
+                    <span className="panel-note">{bot.does}. It can't be picked as a reviewer.</span>
                   </span>
-                </span>
-                <button type="button" className="text-btn" onClick={() => support(login)}>
-                  Request support
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </details>
+                  <button type="button" className="text-btn" onClick={() => support(bot.logins.find((login) => logins.has(login)) ?? bot.logins[0]!)}>
+                    Is this a reviewer?
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {unknown.length > 0 ? (
+          <>
+            <h3>Unknown</h3>
+            <ul>
+              {unknown.map(([login, count]) => (
+                <li key={login}>
+                  <span>
+                    <code>{login}</code>
+                    <span className="panel-note">
+                      Posted on {count} listed {count === 1 ? 'pull request' : 'pull requests'}. The dashboard can't read it yet.
+                    </span>
+                  </span>
+                  <button type="button" className="text-btn" onClick={() => support(login)}>
+                    Request support
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </div>
+      {request ? <SupportDialog request={request} onClose={() => setRequest(null)} /> : null}
+    </section>
   )
 }

@@ -595,6 +595,23 @@ describe('agent settings and launch', () => {
     expect([...select.options].find((option) => option.value === 't3')?.disabled).toBe(true)
   })
 
+  it('only lets a provider that is ready be chosen to start agents, by default, as the fallback or for a repository', async () => {
+    vi.mocked(api.agentChecks).mockResolvedValue(checks())
+    await render(<Panel routing={routing({ defaultProvider: 'inspect', repos: {} })} />)
+    const choices = Object.fromEntries(
+      [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Default agent provider"] button')].map((button) => [button.textContent, button]),
+    )
+    expect([choices['Grok Build']?.disabled, choices['Grok Build']?.title]).toEqual([true, 'Grok Build is not set up'])
+    expect([choices.Orca?.disabled, choices.Orca?.title]).toEqual([true, 'Orca is not answering'])
+    expect([choices.Inspect?.disabled, choices['T3 Code']?.disabled]).toEqual([false, false])
+    const options = (label: string) =>
+      [...(document.querySelector(`[aria-label="${label}"]`) as HTMLSelectElement).options]
+        .filter((option) => option.disabled)
+        .map((option) => option.textContent)
+    expect(options('Agent provider to offer when another cannot start')).toEqual(['Grok Build (not set up)', 'Orca (not answering)'])
+    expect(options('Agent provider for acme/web')).toEqual(['Grok Build (not set up)', 'Orca (not answering)'])
+  })
+
   it('says a paired browser is paired, and forgets it when asked', async () => {
     vi.mocked(api.agentChecks).mockResolvedValue(checks())
     const paired: (string | null)[] = []

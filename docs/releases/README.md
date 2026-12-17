@@ -6,13 +6,13 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ### Search settings
 
-A search box sits above the list of pages in Settings. Type a setting's name, or another word for it such as "squash" or "fallback", and the matches are listed with the page each is on. Pick one, or press Enter, to go to it; the setting is marked for a moment so you can see where it is. Repositories and agent providers can be found by name too.
+A search box sits above the list of pages in Settings. Type a setting's name, or another word for it such as "squash" or "fallback", and the matches are listed with the page each is on. Pick one, or press Enter, to go to it; the setting is marked for a moment so you can see where it is. Repositories and agent providers can be found by name too, and by other names: "cursor" finds Grok Build, and "merge requests" finds Pull requests.
 
 ![Searching Settings for merge](media/2026-12-17/settings-search.png)
 
 ### Switch an agent provider off
 
-Each provider's card in Settings, under Agents, has a switch. Off, that provider starts no agent: it can't be the default, it isn't offered when another fails, and nothing started by hand reaches it. A repository set to it keeps its choice and uses the default meanwhile; its line under Repositories says so, and the settings cog shows a dot until you pick another provider for it or switch the first back on. The provider agents start with can't be switched off until you choose another.
+Each provider's card in Settings, under Agents, has a switch. Off, that provider starts no agent: it can't be the default, it isn't offered when another fails, and nothing started by hand reaches it. A repository set to it keeps its choice and uses the default meanwhile; its line under Repositories says so, and the settings cog shows a dot until you pick another provider for it or switch the first back on. The provider agents start with can't be switched off until you choose another, and only a provider that is ready and switched on can be chosen.
 
 ![Agents in Settings with Orca switched off](media/2026-12-17/provider-switches.png)
 
@@ -24,15 +24,15 @@ Agents in Settings starts with the defaults: which provider starts agents, and w
 
 ### One line per repository
 
-Repositories in Settings is one list. Each repository's line says how many approval checks and review bots it has and which agent it uses, coloured when that differs from the default. Open a line to change them, set its icon, or remove it. Approval checks, Bot reviewers and the agents table no longer list the repositories again.
+Repositories in Settings is one list. Each repository's line says how many approval checks and review bots it has and which agent it uses, coloured when that differs from the default. Open a line to change them, set its icon, or remove it. Approval checks, Bot reviewers and the agents table no longer list the repositories again. Every bot seen has a card of its own below the list.
 
 ![Repositories in Settings, with one repository opened](media/2026-12-17/repository-rows.png)
 
 ### Settings regrouped
 
-The Settings rail is in two groups. Workspace is how you work: Repositories, Pull requests, Agents, Initiatives and Releases, each now a page of its own where they shared one long one. PR Dash is how the dashboard behaves: Appearance, Notifications and Sync. A line above each page says where you are.
+The Settings rail is in three groups. Workspace is how you work: Repositories, Pull requests, Agents, Initiatives and Releases, each now a page of its own where they shared one long one. PR Dash is how the dashboard behaves: Appearance and Notifications. Status holds Sync. A line above each page says where you are.
 
-![The Settings rail in two groups, open on Pull requests](media/2026-12-17/settings-rail.png)
+![The Settings rail in its groups, open on Pull requests](media/2026-12-17/settings-rail.png)
 
 ### Notifications in groups
 
@@ -42,13 +42,13 @@ The events under Notifications in Settings are grouped by what they are about: y
 
 ### Appearance in three cards, with Christmas in its own
 
-Appearance in Settings is now Theme, Motion and sound, and a Christmas card with its switch in the heading and a string of lights along the top. Fairy lights picks its pattern from a menu with the colours beside it. In the desktop app, Dress it opens the sidebar scene's choices. Seasonal themes is the card's last row, and is the whole card when no decorations are up.
+Appearance in Settings is now Theme, Motion and sound, and a Christmas card with its switch in the heading and a string of lights along the top. Fairy lights picks its pattern from a menu with the colours beside it. In the desktop app, Dress it opens the sidebar scene's choices. Seasonal themes is a switch under Theme, and says when the next season starts if none is on.
 
 ![Appearance in Settings: Theme, Motion and sound, and the Christmas card](media/2026-12-17/appearance-cards.png)
 
 ### Explanations in Settings moved behind an (i)
 
-Settings is shorter. The paragraphs under Approval checks, Bot reviewers, Train config, Animations and the pull request switches now sit behind an (i) beside each name, shown when you hover, focus or tap it. How syncing works is behind one beside Sync. Merge method lists its three choices with a line on what each does.
+Settings is shorter. The paragraphs under Approval checks, Bot reviewers, Animations and the pull request switches now sit behind an (i) beside each name, shown when you hover, focus or tap it. How syncing works is behind one beside Sync. Merge method lists its three choices with a line on what each does. Train config is the exception: under Releases it now spells out what the file holds, with an example.
 
 ![Pull requests in Settings, with each merge method described and an explanation open beside Allow merge without approval](media/2026-12-17/setting-explainers.png)
 
