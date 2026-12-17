@@ -750,7 +750,7 @@ export function App() {
                         trains={trains}
                         viewer={viewer}
                         now={now}
-                        onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'workspace' }))}
+                        onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'releases' }))}
                         onTrains={setTrains}
                       />
                     ) : null}

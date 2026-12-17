@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 17 December 2026
 
+### Settings regrouped
+
+The Settings rail is in two groups. Workspace is how you work: Repositories, Pull requests, Agents, Initiatives and Releases, each now a page of its own where they shared one long one. PR Dash is how the dashboard behaves: Appearance, Notifications and Sync. A line above each page says where you are.
+
+![The Settings rail in two groups, open on Pull requests](media/2026-12-17/settings-rail.png)
+
 ### Notifications in groups
 
 The events under Notifications in Settings are grouped by what they are about: your pull requests, things you do, and the dashboard. Each is one line, named for what happens, with an (i) where a name needs more.
