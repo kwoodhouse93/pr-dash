@@ -1105,8 +1105,21 @@ tbody tr:has(.row-menu[aria-expanded="true"]) > td { background: var(--bg-hover)
 .agent-settings .panel-head { align-items: center; flex-wrap: nowrap; padding-right: 12px; }
 .agent-settings .panel-head .panel-note { flex: 1; min-width: 0; }
 /* A provider and, under its status, the settings that belong to it. */
-.agent-provider { padding: 7px 16px; border-top: 1px solid var(--line); }
-.agent-health { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.agent-differ { margin-right: auto; }
+/* A provider has a card of its own: a line that says how it is and what it is set to, over the settings that belong to it. */
+.agent-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 16px; border: 0; background: transparent; color: var(--text); text-align: left; }
+.agent-health { flex: none; display: grid; grid-template-columns: 8px auto auto; align-items: center; gap: 10px; }
+.agent-health-state { order: 9; }
+.agent-head .agent-health { display: contents; }
+.agent-head .agent-health-name { flex: none; }
+.agent-head .agent-health-state { margin-left: auto; }
+.agent-default { padding: 1px 8px; border-radius: 99px; background: var(--chip); color: var(--muted); font-size: 13px; }
+.agent-summary { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-head .repo-caret { order: 10; }
+.agent-head .agent-summary { order: 8; }
+.agent-provider[data-open] .repo-caret { transform: rotate(180deg); }
+.agent-provider > .agent-provider-line { margin: 0 16px 10px 34px; }
+.agent-provider-lines { padding: 2px 16px 10px; border-top: 1px solid var(--line); }
 .agent-health-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--faint); }
 /* Before a provider has answered, its dot is the faint one and its line is already in place. */
 .agent-provider[data-state="ready"] .agent-health-dot { background: var(--green); }

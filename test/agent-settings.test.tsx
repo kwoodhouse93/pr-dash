@@ -573,6 +573,12 @@ describe('agent settings and launch', () => {
     vi.mocked(api.agentChecks).mockResolvedValue(checks())
     const paired: (string | null)[] = []
     await render(<Panel repos={[]} t3Origin="http://127.0.0.1:3773" onT3Origin={(origin) => paired.push(origin)} />)
+    // Nothing starts with T3 Code and it needs nothing, so its card is shut and says so on its line.
+    const head = document.querySelectorAll('.agent-provider')[2]?.querySelector('button.agent-head') as HTMLElement
+    expect(head.getAttribute('aria-expanded')).toBe('false')
+    expect(head.querySelector('.agent-summary')?.textContent).toBe('This machine · paired')
+    await act(async () => head.click())
+    expect(head.querySelector('.agent-summary')).toBeNull()
     expect(document.body.textContent).toContain('Paired with 127.0.0.1:3773')
     await act(async () => ([...document.querySelectorAll('button')].find((button) => button.textContent === 'Forget') as HTMLElement).click())
     expect(paired).toEqual([null])
