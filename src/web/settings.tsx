@@ -26,16 +26,25 @@ const MATCH_LIMIT = 8
 /** List refreshes pause below this many points, so the meter turns red there. */
 const BUDGET_FLOOR = 200
 
-/** The groups Settings is split into. One is on screen at a time. */
-export type SettingsTab = 'workspace' | 'agents' | 'appearance' | 'notifications' | 'sync'
-export const SETTINGS_TABS: readonly SettingsTab[] = ['workspace', 'agents', 'appearance', 'notifications', 'sync']
+/** The pages Settings is split into. One is on screen at a time. */
+export type SettingsTab = 'repositories' | 'pulls' | 'agents' | 'initiatives' | 'releases' | 'appearance' | 'notifications' | 'sync'
 
-const TAB_LABELS: Record<SettingsTab, { name: string; holds: string }> = {
-  workspace: { name: 'Workspace', holds: 'Repos, initiatives, pull requests' },
-  agents: { name: 'Agents', holds: 'Providers and where they run' },
-  appearance: { name: 'Appearance', holds: 'Theme, motion, sounds' },
-  notifications: { name: 'Notifications', holds: 'What you are told about' },
-  sync: { name: 'Sync', holds: 'Status and manual syncs' },
+/** The rail, in order: how you work first, then how the dashboard itself behaves. */
+const SETTINGS_GROUPS: readonly { name: string; tabs: readonly SettingsTab[] }[] = [
+  { name: 'Workspace', tabs: ['repositories', 'pulls', 'agents', 'initiatives', 'releases'] },
+  { name: 'PR Dash', tabs: ['appearance', 'notifications', 'sync'] },
+]
+export const SETTINGS_TABS: readonly SettingsTab[] = SETTINGS_GROUPS.flatMap((group) => group.tabs)
+
+const TAB_NAMES: Record<SettingsTab, string> = {
+  repositories: 'Repositories',
+  pulls: 'Pull requests',
+  agents: 'Agents',
+  initiatives: 'Initiatives',
+  releases: 'Releases',
+  appearance: 'Appearance',
+  notifications: 'Notifications',
+  sync: 'Sync',
 }
 
 /**
@@ -58,7 +67,7 @@ export function settingsAttention(about: {
 }
 
 export function SettingsPage({
-  tab = 'workspace',
+  tab = 'repositories',
   onTab = () => {},
   status,
   repos,
@@ -182,9 +191,16 @@ export function SettingsPage({
   const [removing, setRemoving] = useState(false)
   const windows = status?.graphql.windows ?? []
   const selectionKey = repos.join('|')
-  // A group with nothing to show is left out, and a tab left on it falls back to the first.
-  const tabs = SETTINGS_TABS.filter((id) => (id !== 'agents' || onAgents != null) && (id !== 'notifications' || notifications != null))
-  const shown = tabs.includes(tab) ? tab : 'workspace'
+  // A page with nothing to show is left out, and a tab left on it falls back to the first.
+  const offered: Partial<Record<SettingsTab, boolean>> = {
+    agents: onAgents != null,
+    initiatives: initiatives != null,
+    releases: releases != null,
+    notifications: notifications != null,
+  }
+  const groups = SETTINGS_GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((id) => offered[id] !== false) }))
+  const shown = groups.some((group) => group.tabs.includes(tab)) ? tab : 'repositories'
+  const shownGroup = groups.find((group) => group.tabs.includes(shown))
   const wants = settingsAttention({ repos, agentRouting, agentChecks, t3Origin, t3PairPrompt, status })
 
   useEffect(() => {
@@ -283,16 +299,25 @@ export function SettingsPage({
   return (
     <div className="settings">
       <nav className="settings-rail" aria-label="Settings">
-        {tabs.map((id) => (
-          <button key={id} type="button" aria-pressed={shown === id} onClick={() => onTab(id)}>
-            <span className="rail-name">{TAB_LABELS[id].name}</span>
-            {wants[id] ? <i className="rail-dot" role="img" aria-label={wants[id]} title={wants[id]} /> : null}
-            <span className="rail-holds">{TAB_LABELS[id].holds}</span>
-          </button>
+        {groups.map((group) => (
+          <div key={group.name} className="rail-group" role="group" aria-label={group.name}>
+            <span className="rail-group-name" aria-hidden="true">
+              {group.name}
+            </span>
+            {group.tabs.map((id) => (
+              <button key={id} type="button" aria-pressed={shown === id} onClick={() => onTab(id)}>
+                <span className="rail-name">{TAB_NAMES[id]}</span>
+                {wants[id] ? <i className="rail-dot" role="img" aria-label={wants[id]} title={wants[id]} /> : null}
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
       <div className="settings-main">
-        {shown === 'workspace' ? (
+        <p className="settings-crumbs">
+          Settings <span aria-hidden="true">/</span> {shownGroup?.name} <span aria-hidden="true">/</span> <b>{TAB_NAMES[shown]}</b>
+        </p>
+        {shown === 'repositories' ? (
           <>
             <section className="panel">
               <header className="panel-head">
@@ -404,66 +429,68 @@ export function SettingsPage({
             {onBotReviewer && repos.length > 0 ? (
               <BotReviewersPanel repos={repos} botsSeen={botsSeen} botSettings={botSettings} onChange={onBotReviewer} />
             ) : null}
-            {initiatives ? <section className="panel initiatives">{initiatives}</section> : null}
-            <section className="panel">
-              <header className="panel-head">
-                <h2>Pull requests</h2>
-              </header>
-              <div className="panel-row setting">
-                <h3>Open pull requests in</h3>
-                <div className="segmented" role="group" aria-label="Default pull request links">
-                  <button type="button" aria-pressed={prLinks === 'dash'} onClick={() => onPrLinks('dash')}>
-                    PR Dash
-                  </button>
-                  <button type="button" aria-pressed={prLinks === 'github'} onClick={() => onPrLinks('github')}>
-                    GitHub
-                  </button>
-                  <button type="button" aria-pressed={prLinks === 'graphite'} onClick={() => onPrLinks('graphite')}>
-                    Graphite
-                  </button>
-                </div>
-              </div>
-              {onStackMethod ? (
-                <div className="panel-row setting choices">
-                  <h3>
-                    Merge method
-                    <InfoTip about="the merge method">
-                      How Merge lands a stack. A single pull request is brought up to date first with One at a time, and merges as it stands with the others.
-                      The arrow beside a Merge button picks another way for one merge.
-                    </InfoTip>
-                  </h3>
-                  <div className="choice-list" role="radiogroup" aria-label="Merge method">
-                    {STACK_METHODS.map((method) => (
-                      <button key={method} type="button" role="radio" aria-checked={stackMethod === method} onClick={() => onStackMethod(method)}>
-                        <span className="choice-name">{stackMethodLabel(method)}</span>
-                        <span className="choice-note">{STACK_METHOD_NOTES[method]}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              <div className="panel-row setting">
-                <h3>
-                  Allow merge without approval
-                  <InfoTip about="merging without approval">
-                    Adds a menu option to merge a pull request that has not been approved. Merge itself does not change.
-                  </InfoTip>
-                </h3>
-                <Switch label="Allow merge without approval" on={mergeUnapproved} onChange={onMergeUnapproved} />
-              </div>
-              <div className="panel-row setting">
-                <h3>
-                  Show hidden comments
-                  <InfoTip about="hidden comments">
-                    Shows <code>&lt;!-- comments --&gt;</code> in descriptions and replies, faded. GitHub hides them, such as the notes a pull request template
-                    leaves.
-                  </InfoTip>
-                </h3>
-                <Switch label="Show hidden comments" on={markdownComments} onChange={onMarkdownComments} />
-              </div>
-            </section>
-            {releases}
           </>
+        ) : null}
+        {shown === 'initiatives' && initiatives ? <section className="panel initiatives">{initiatives}</section> : null}
+        {shown === 'releases' ? releases : null}
+        {shown === 'pulls' ? (
+          <section className="panel">
+            <header className="panel-head">
+              <h2>Pull requests</h2>
+            </header>
+            <div className="panel-row setting">
+              <h3>Open pull requests in</h3>
+              <div className="segmented" role="group" aria-label="Default pull request links">
+                <button type="button" aria-pressed={prLinks === 'dash'} onClick={() => onPrLinks('dash')}>
+                  PR Dash
+                </button>
+                <button type="button" aria-pressed={prLinks === 'github'} onClick={() => onPrLinks('github')}>
+                  GitHub
+                </button>
+                <button type="button" aria-pressed={prLinks === 'graphite'} onClick={() => onPrLinks('graphite')}>
+                  Graphite
+                </button>
+              </div>
+            </div>
+            {onStackMethod ? (
+              <div className="panel-row setting choices">
+                <h3>
+                  Merge method
+                  <InfoTip about="the merge method">
+                    How Merge lands a stack. A single pull request is brought up to date first with One at a time, and merges as it stands with the others. The
+                    arrow beside a Merge button picks another way for one merge.
+                  </InfoTip>
+                </h3>
+                <div className="choice-list" role="radiogroup" aria-label="Merge method">
+                  {STACK_METHODS.map((method) => (
+                    <button key={method} type="button" role="radio" aria-checked={stackMethod === method} onClick={() => onStackMethod(method)}>
+                      <span className="choice-name">{stackMethodLabel(method)}</span>
+                      <span className="choice-note">{STACK_METHOD_NOTES[method]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="panel-row setting">
+              <h3>
+                Allow merge without approval
+                <InfoTip about="merging without approval">
+                  Adds a menu option to merge a pull request that has not been approved. Merge itself does not change.
+                </InfoTip>
+              </h3>
+              <Switch label="Allow merge without approval" on={mergeUnapproved} onChange={onMergeUnapproved} />
+            </div>
+            <div className="panel-row setting">
+              <h3>
+                Show hidden comments
+                <InfoTip about="hidden comments">
+                  Shows <code>&lt;!-- comments --&gt;</code> in descriptions and replies, faded. GitHub hides them, such as the notes a pull request template
+                  leaves.
+                </InfoTip>
+              </h3>
+              <Switch label="Show hidden comments" on={markdownComments} onChange={onMarkdownComments} />
+            </div>
+          </section>
         ) : null}
         {shown === 'agents' && onAgents ? (
           <AgentSettingsPanel

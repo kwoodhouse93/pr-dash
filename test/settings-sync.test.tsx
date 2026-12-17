@@ -50,7 +50,7 @@ describe('settings sync queue', () => {
     vi.unstubAllGlobals()
   })
 
-  async function render(sync: SyncStatus | null, repos = ['acme/app'], tab: SettingsTab = 'workspace') {
+  async function render(sync: SyncStatus | null, repos = ['acme/app'], tab: SettingsTab = 'repositories') {
     const container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -146,11 +146,12 @@ describe('settings sync queue', () => {
     const tabs = () => [...document.querySelectorAll('.settings-rail button')]
     // Without the agents there is no such group.
     expect(tabs().map((tab) => [tab.querySelector('.rail-name')?.textContent, tab.getAttribute('aria-pressed')])).toEqual([
-      ['Workspace', 'true'],
+      ['Repositories', 'true'],
+      ['Pull requests', 'false'],
       ['Appearance', 'false'],
       ['Sync', 'false'],
     ])
-    expect([...document.querySelectorAll('.panel h2')].map((heading) => heading.textContent)).toEqual(['Repositories', 'Pull requests'])
+    expect([...document.querySelectorAll('.panel h2')].map((heading) => heading.textContent)).toEqual(['Repositories'])
     // A sync that is running is the dashboard at work, so it marks nothing.
     expect(document.querySelector('.rail-dot')).toBeNull()
     act(() => root?.unmount())
@@ -158,7 +159,7 @@ describe('settings sync queue', () => {
     await renderSync({ ...base, graphql: { ...base.graphql, paused: true, message: 'Paused until 17:14' } })
     // The heading's own words, without the explanation behind its (i).
     expect([...document.querySelectorAll('.panel h2')].map((heading) => heading.firstChild?.textContent)).toEqual(['Sync'])
-    expect(tabs()[2]?.querySelector('.rail-dot')?.getAttribute('aria-label')).toBe('List refreshes are paused')
+    expect(tabs()[3]?.querySelector('.rail-dot')?.getAttribute('aria-label')).toBe('List refreshes are paused')
     expect(document.querySelector('.sync-warn')?.textContent).toBe('Paused until 17:14')
   })
 
@@ -227,6 +228,7 @@ describe('settings sync queue', () => {
     await act(async () => {
       root?.render(
         <SettingsPage
+          tab="pulls"
           status={status()}
           repos={[]}
           mineSyncedAt={null}
