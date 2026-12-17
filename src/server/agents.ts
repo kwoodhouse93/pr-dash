@@ -10,7 +10,7 @@ import {
 } from '../shared/agents.ts'
 import { buildStacks, downstackKeys, restackChain, type Stack, stackOf } from '../shared/stacks.ts'
 import type { AgentProviderId, AgentSession, PullRequest } from '../shared/types.ts'
-import { AgentUnavailable, type AgentProvider, type AgentTarget } from './agent-provider.ts'
+import { AgentRefused, AgentUnavailable, type AgentProvider, type AgentTarget } from './agent-provider.ts'
 import { agentTask } from './agent-tasks.ts'
 import { cursorProvider } from './cursor.ts'
 import type { DashboardDb, RepoAgent } from './db.ts'
@@ -28,7 +28,7 @@ export const agentProviders: Record<AgentProviderId, AgentProvider> = {
   orca: orcaProvider,
 }
 
-/** The chosen provider could not be used. `fallback` is another that is ready now. */
+/** The chosen provider could not be used, or would not start the agent. `fallback` is another that is ready now. */
 export class AgentLaunchUnavailable extends Refused {
   readonly provider: AgentProviderId
   readonly fallback: AgentProviderId | null
@@ -66,7 +66,8 @@ export async function launchAgent(db: DashboardDb, pr: PullRequest, request: Age
     db.saveAgentSession(pr.key, session)
     return session
   } catch (error) {
-    if (!(error instanceof AgentUnavailable)) throw error
+    // Any other error can come after an agent has started, and a second one would work on the same branch.
+    if (!(error instanceof AgentUnavailable || error instanceof AgentRefused)) throw error
     throw new AgentLaunchUnavailable(error.message, id, await firstReady(fallbackOrder(db.agentRouting(), id)))
   }
 }

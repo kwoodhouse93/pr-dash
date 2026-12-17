@@ -15,7 +15,7 @@ import {
   t3ThreadUrl,
 } from '../src/shared/agents.ts'
 import type { AgentSession } from '../src/shared/types.ts'
-import { AgentUnavailable, refreshSessions, type AgentProvider } from '../src/server/agent-provider.ts'
+import { AgentRefused, AgentUnavailable, refreshSessions, type AgentProvider } from '../src/server/agent-provider.ts'
 import { agentProviders, launchAgent } from '../src/server/agents.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { t3Origin } from '../src/server/t3-home.ts'
@@ -75,6 +75,13 @@ describe('agent routing', () => {
     await expect(launch()).rejects.toMatchObject({ provider: 't3', fallback: 'inspect' })
     inspect.mockResolvedValue({ state: 'unconfigured', detail: 'No key.' })
     await expect(launch()).rejects.toMatchObject({ provider: 't3', fallback: 'cursor' })
+    inspect.mockResolvedValue({ state: 'ready', detail: null })
+    db.setDefaultProvider('cursor')
+    const start = vi.spyOn(agentProviders.cursor, 'start').mockRejectedValue(new AgentRefused('Grok Build 429: Usage limit reached.'))
+    await expect(launch()).rejects.toMatchObject({ message: 'Grok Build 429: Usage limit reached.', provider: 'cursor', fallback: 'inspect' })
+    // Anything else may have started an agent, so no other is offered.
+    start.mockRejectedValue(new Error('Grok Build started without returning an agent link.'))
+    await expect(launch()).rejects.not.toHaveProperty('fallback')
     vi.restoreAllMocks()
   })
 

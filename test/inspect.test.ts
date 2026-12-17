@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLinks } from '../src/shared/agents.ts'
 import type { AgentSession } from '../src/shared/types.ts'
-import { AgentUnavailable, newSession } from '../src/server/agent-provider.ts'
+import { AgentRefused, newSession } from '../src/server/agent-provider.ts'
 import { inspectProvider, inspectSession, repositoryFor, type InspectMessage, type InspectSession } from '../src/server/inspect.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -90,7 +90,7 @@ describe('starting an Inspect agent', () => {
       'POST /sessions': { status: 409, body: { message: 'Your concurrent session limit is reached.', code: 'limit' } },
     })
     const error = await start().catch((caught) => caught)
-    expect(error).not.toBeInstanceOf(AgentUnavailable)
+    expect(error).toBeInstanceOf(AgentRefused)
     expect(error.message).toBe('Inspect 409: Your concurrent session limit is reached.')
   })
 

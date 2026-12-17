@@ -44,6 +44,18 @@ export class AgentUnavailable extends Error {
   }
 }
 
+/** The provider answered and said no, as it does over a usage limit. Nothing was started. */
+export class AgentRefused extends Error {
+  /** The provider's own code for why, when it gives one. */
+  readonly code: string | null
+
+  constructor(message: string, code: string | null = null) {
+    super(message)
+    this.name = 'AgentRefused'
+    this.code = code
+  }
+}
+
 /** The fields every new session starts with. */
 export function newSession(
   provider: AgentProviderId,

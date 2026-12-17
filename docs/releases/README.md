@@ -12,7 +12,7 @@ Inspect joins Grok Build, T3 Code and Orca as a place to run agents. Pick it und
 
 ### Choose which agent is offered when yours can't start
 
-When an agent can't start because its provider is not answering or not set up, the message offers another provider. You can now pick which, with If it can't start, offer, under Agents in Settings (pictured above). If your pick isn't ready either, you are offered one that is. Nothing starts until you press the button.
+When an agent can't start because its provider is not answering or not set up, the message offers another provider. It now does so too when Grok Build or Inspect refuses to start one, such as over a usage limit. You can also pick which is offered, with If it can't start, offer, under Agents in Settings (pictured above). If your pick isn't ready either, you are offered one that is. Nothing starts until you press the button.
 
 ## 16 December 2026
 

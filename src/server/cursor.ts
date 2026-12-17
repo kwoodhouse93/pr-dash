@@ -2,7 +2,7 @@ import { sessionNote } from '../shared/agents.ts'
 import { cursorLinks, cursorPushedBranch, cursorSessionStatus } from '../shared/cursor.ts'
 import type { AgentSession } from '../shared/types.ts'
 import { activityNote, withActivity } from './agent-activity.ts'
-import { AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
+import { AgentRefused, AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
 import { requestSignal } from './request-signal.ts'
 
 const CURSOR_API = 'https://api.cursor.com/v1/agents'
@@ -98,15 +98,12 @@ async function cursorNote(apiKey: string, agentId: string): Promise<string | nul
   return null
 }
 
-/** Cursor answered, and said no. */
-class CursorRefused extends Error {}
-
 /** A request Cursor never answered means Cursor is out of reach, not that the request was wrong. */
 async function reaching<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
-    if (error instanceof CursorRefused || error instanceof AgentUnavailable) throw error
+    if (error instanceof AgentRefused || error instanceof AgentUnavailable) throw error
     // A cancelled refresh, not a silent Cursor.
     if (error instanceof Error && error.name === 'AbortError') throw error
     throw new AgentUnavailable('unreachable', `Could not reach Grok Build: ${error instanceof Error ? error.message : String(error)}`)
@@ -144,7 +141,7 @@ async function readCursor<T>(response: Response): Promise<T> {
   const text = await response.text()
   const body = parseResponse(text)
   if (response.status >= 500) throw new AgentUnavailable('unreachable', cursorError(response.status, body))
-  if (!response.ok) throw new CursorRefused(cursorError(response.status, body))
+  if (!response.ok) throw new AgentRefused(cursorError(response.status, body))
   return body as T
 }
 
