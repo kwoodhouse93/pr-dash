@@ -18,14 +18,17 @@ function listRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('table.prs tr[data-row]')]
 }
 
-/** Keyboard movement over the list rows, and the list of shortcuts. The row in hand is marked with `data-cursor`. */
+/**
+ * Keyboard movement over the list rows, and the list of shortcuts. The row in hand is marked with `data-cursor`.
+ * Pressing anywhere on a row, its menus and popups included, puts the mark there too.
+ */
 export function Shortcuts({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
   const cursor = useRef<{ id: string; index: number } | null>(null)
   const openRef = useRef(open)
   openRef.current = open
 
   useEffect(() => {
-    function mark(row: HTMLElement | null, rows: HTMLElement[]) {
+    function mark(row: HTMLElement | null, rows: HTMLElement[], scroll = true) {
       for (const other of rows) other.removeAttribute('data-cursor')
       if (!row) {
         cursor.current = null
@@ -33,7 +36,7 @@ export function Shortcuts({ open, onOpen, onClose }: { open: boolean; onOpen: ()
       }
       row.setAttribute('data-cursor', '')
       cursor.current = { id: row.dataset.row ?? '', index: rows.indexOf(row) }
-      row.scrollIntoView({ block: 'nearest' })
+      if (scroll) row.scrollIntoView({ block: 'nearest' })
     }
     /** The marked row, or after a redraw replaced it, the row with its id, then the row at its place. */
     function current(rows: HTMLElement[]): HTMLElement | null {
@@ -87,8 +90,29 @@ export function Shortcuts({ open, onOpen, onClose }: { open: boolean; onOpen: ()
         })
       }
     }
+    function pressedRow(target: EventTarget | null): HTMLElement | null {
+      return target instanceof Element ? target.closest<HTMLElement>('table.prs tr[data-row]') : null
+    }
+    function onPress(event: PointerEvent) {
+      const row = pressedRow(event.target)
+      if (row) mark(row, listRows(), false)
+    }
+    function onClick(event: MouseEvent) {
+      if (!cursor.current || !pressedRow(event.target)) return
+      // A click can open or close a stack, which redraws its rows, so the mark is put back once they exist.
+      requestAnimationFrame(() => {
+        const redrawn = listRows()
+        mark(current(redrawn), redrawn, false)
+      })
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPress, true)
+    window.addEventListener('click', onClick, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPress, true)
+      window.removeEventListener('click', onClick, true)
+    }
   }, [onOpen, onClose])
 
   if (!open) return null
