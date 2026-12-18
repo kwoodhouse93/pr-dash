@@ -2,6 +2,14 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 18 December 2026
+
+### Clicking a row selects it
+
+Clicking a row, or opening a menu or popup from it, now selects that row, the same way `j` and `k` do. When a drawer or menu closes you can see which row you came from, and `j`, `k`, Enter and `.` carry on from there.
+
+![The row whose menu was opened is selected](media/2026-12-18/row-marked.png)
+
 ## 17 December 2026
 
 ### Sounds across Settings
