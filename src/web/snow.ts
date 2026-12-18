@@ -8,8 +8,8 @@ import type { SnowAmount } from '../shared/christmas.ts'
 import { reducedMotion } from './animations.ts'
 import { themeColor } from './theme.ts'
 
-/** What snow settles on. */
-const PERCHES = 'td.merge button'
+/** What snow settles on. A split button is one perch, so its snow runs across the join between its halves. */
+const PERCHES = 'td.merge .merge-split, td.merge button:not(.merge-split *)'
 /** Flakes on a window of 1440 by 900. A smaller window has fewer. */
 const FLAKES: Record<SnowAmount, number> = { flurry: 45, snowfall: 120, blizzard: 280 }
 /** A pile is kept in columns this many pixels wide. */
@@ -152,7 +152,9 @@ function visiblePerches(now: number): Perch[] {
     if (!open.some(Boolean)) continue
     let radius = radii.get(element)
     if (radius === undefined) {
-      radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0
+      // A split button's own box has no corners: its first half's are the ones at its ends.
+      const corner = element.matches('button') ? element : (element.querySelector('button') ?? element)
+      radius = Number.parseFloat(getComputedStyle(corner).borderTopLeftRadius) || 0
       radii.set(element, radius)
     }
     shown.push({ element, left: box.left, top: box.top, right: box.right, radius, pile, open })

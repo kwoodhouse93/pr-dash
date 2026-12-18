@@ -10,6 +10,10 @@ Clicking a row, or opening a menu or popup from it, now selects that row, the sa
 
 ![The row whose menu was opened is selected](media/2026-12-18/row-marked.png)
 
+### Also
+
+- Snow settles across a split Merge button as one drift, instead of two lumps with a dip where the halves meet.
+
 ## 17 December 2026
 
 ### Sounds across Settings
