@@ -187,7 +187,7 @@ export function App() {
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrolls.current[page] ?? 0
   }, [page])
-  // The desktop app's sidebar links to the agents, the queue and settings, and back to the list.
+  // The desktop app's sidebar links to the agents, the release trains, the queue and settings, and back to the list.
   useEffect(() => {
     return onDesktopEvent(window, 'pr-dash:page', (detail) => {
       const target = DESKTOP_PAGES.find((item) => item === detail)
@@ -295,6 +295,11 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.settingsAttention = settingsWants ?? ''
   }, [settingsWants])
+  // And this, to link to the release trains only once they are set up, as the toolbar does.
+  const releasesSetUp = Boolean(trains?.source)
+  useEffect(() => {
+    document.documentElement.dataset.releases = releasesSetUp ? 'on' : ''
+  }, [releasesSetUp])
   const environmentNames = useMemo(
     () => Object.fromEntries((agentChecks?.t3.environments ?? []).map((environment) => [environment.id, environment.label])),
     [agentChecks],
