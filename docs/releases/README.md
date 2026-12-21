@@ -2,6 +2,12 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 21 December 2026
+
+### Releases in the desktop app's sidebar
+
+Once release trains are set up, the desktop app's sidebar has a Releases link at the bottom, between Agents and Merge queue. It opens the same Releases page as the train button in the toolbar.
+
 ## 18 December 2026
 
 ### Clicking a row selects it

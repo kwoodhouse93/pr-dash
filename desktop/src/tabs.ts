@@ -1,7 +1,7 @@
 import { clipboard, ipcMain, Menu, shell, WebContentsView, type BaseWindow, type MenuItemConstructorOptions, type Session, type WebContents } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { raiseInPage, type DesktopEvents, type DesktopPage as DashboardPage } from '../../src/shared/desktop-events.ts'
+import { DESKTOP_PAGES, raiseInPage, type DesktopEvents, type DesktopPage as DashboardPage } from '../../src/shared/desktop-events.ts'
 import { iconState } from '../../src/shared/icon.ts'
 import { queueSummary, type QueueSnapshot, type QueueSummary } from '../../src/shared/queue.ts'
 import { DockIcon, RASTERIZE } from './dock-icon.ts'
@@ -186,6 +186,8 @@ export class Tabs {
   private queueTag: string | null = null
   /** What in Settings wants putting right, as the dashboard page puts it. Empty when nothing does. */
   private settingsAttention = ''
+  /** Whether release trains are set up, as the dashboard page says. The sidebar links to them only then. */
+  private releases = false
   private fetchingQueue = false
   // The shell's own page draws the icon, since it is the one page that is always there.
   private readonly dockIcon = new DockIcon((svg) => this.chrome.webContents.executeJavaScript(`(${RASTERIZE})(${JSON.stringify(svg)})`) as Promise<string>)
@@ -236,7 +238,7 @@ export class Tabs {
       else if (command === 'overlay') this.setOverlay(arg === true)
       else if (command === 'flight-target' && key) this.flightTarget(key)
       else if (command === 'sidebar-width' && typeof id === 'number') this.setWidth(id)
-      else if (command === 'dashboard' && (key === 'list' || key === 'agents' || key === 'queue' || key === 'settings')) this.showDashboard(key)
+      else if (command === 'dashboard' && DESKTOP_PAGES.includes(key as DashboardPage)) this.showDashboard(key as DashboardPage)
       else if (command === 'back') this.back()
       else if (command === 'forward') this.forward()
       else if (command === 'reload') this.reload()
@@ -334,7 +336,7 @@ export class Tabs {
     this.layout()
   }
 
-  // The dashboard is one page that shows a list, the agents, the merge queue or settings.
+  // The dashboard is one page that shows a list, the agents, the release trains, the merge queue or settings.
   // It keeps its own scroll position for each, so this only asks it to switch.
   private showDashboard(page: DashboardPage) {
     this.activate(this.dashboard.id)
@@ -522,10 +524,11 @@ export class Tabs {
     const contents = this.dash
     if (contents.isDestroyed() || contents.isLoading()) return
     // The page also says, on its root element, what in Settings wants putting right, if anything.
-    const [raw, attention] = (await contents.executeJavaScript(
-      `[localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)}), document.documentElement.dataset.settingsAttention ?? '']`,
-    )) as [unknown, unknown]
+    const [raw, attention, releases] = (await contents.executeJavaScript(
+      `[localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)}), document.documentElement.dataset.settingsAttention ?? '', document.documentElement.dataset.releases ?? '']`,
+    )) as [unknown, unknown, unknown]
     this.settingsAttention = typeof attention === 'string' ? attention : ''
+    this.releases = releases === 'on'
     if (typeof raw !== 'string') return
     const { views, sort, theme, animations, t3Origin, t3PairPrompt, seasonal, christmas } = JSON.parse(raw) as {
       views?: Record<string, { flat?: unknown } | undefined>
@@ -1234,6 +1237,7 @@ export class Tabs {
       dashboard: dashboardPage(this.dashboard.url),
       queue: this.queue,
       settingsAttention: this.settingsAttention,
+      releases: this.releases,
       grouping: GROUPINGS.find((item) => item.value === this.sidebar.grouping)!.label,
       earlierOpen: this.sidebar.earlierOpen,
       activeId: this.activeId,
@@ -1255,7 +1259,7 @@ function clampWidth(width: unknown): number {
 
 function dashboardPage(url: string): DashboardPage {
   const view = URL.canParse(url) ? new URL(url).searchParams.get('view') : null
-  return view === 'agents' || view === 'queue' || view === 'settings' ? view : 'list'
+  return DESKTOP_PAGES.find((page) => page !== 'list' && page === view) ?? 'list'
 }
 
 function readAgentState(file: string): AgentState {

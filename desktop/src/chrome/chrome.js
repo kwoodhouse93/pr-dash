@@ -37,6 +37,7 @@ $('pop-clear').onclick = () => send('agents-clear')
 for (const [id, page] of [
   ['home', 'list'],
   ['agents-link', 'agents'],
+  ['releases-link', 'releases'],
   ['queue-link', 'queue'],
   ['settings-link', 'settings'],
 ]) {
@@ -339,6 +340,8 @@ function render() {
     $('agents-link').title = agentNote()
     $('agents-status').hidden = !state.running
     $('agents-status').replaceChildren(...(state.running ? [el('span', 'num active', String(state.running))] : []))
+    $('releases-link').className = classes('row', onDashboard && state.dashboard === 'releases' && 'active')
+    $('releases-link').hidden = !state.releases && state.dashboard !== 'releases'
     $('queue-link').className = classes('row', onDashboard && state.dashboard === 'queue' && 'active')
     const queued = state.queue !== null && state.queue.count > 0
     $('queue-link').title = state.queue ? state.queue.label : ''

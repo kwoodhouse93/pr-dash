@@ -4,9 +4,9 @@ import type { PressBox } from './agents.ts'
 // which raises an event there. Both sides take the event's name and what it carries from here.
 
 /** The pages the window's sidebar links to. `list` is whichever of the two lists was last open. */
-export type DesktopPage = 'list' | 'agents' | 'queue' | 'settings'
+export type DesktopPage = 'list' | 'agents' | 'releases' | 'queue' | 'settings'
 
-export const DESKTOP_PAGES: readonly DesktopPage[] = ['list', 'agents', 'queue', 'settings']
+export const DESKTOP_PAGES: readonly DesktopPage[] = ['list', 'agents', 'releases', 'queue', 'settings']
 
 export type DesktopEvents = {
   /** Show this page. */
