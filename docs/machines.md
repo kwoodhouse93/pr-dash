@@ -13,6 +13,8 @@ The code is `src/shared/machines.ts` (format and rules) and `src/station` (the s
 - It runs as an ordinary user. On Linux it reads `/proc`, `/sys/fs/cgroup` and `statfs`, and needs no root.
 - On the laptop, PR Dash's own server runs the station's sampler inside itself, so nothing extra is installed.
 
+A reading is a `Sample` in `src/shared/machines.ts`. Memory in use leaves out page cache, which the kernel hands back when asked: on Linux it is `MemTotal` less `MemAvailable`, and the agents' share is their cgroup's `memory.current` less its `file` and `slab_reclaimable` from `memory.stat`. On a devbox most of what the agents' cgroup holds is cache from reading repositories, so `memory.current` alone would put them near their limit when idle. A disk's total leaves out the blocks kept back for root, as `df` does. On a Mac, used memory is active, wired and compressed pages, as Activity Monitor counts it, and `/` counts the whole disk, since the system volume shares it with your files.
+
 Settings, as environment variables:
 
 | Variable | Default | |
