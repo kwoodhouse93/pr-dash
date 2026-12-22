@@ -14,6 +14,7 @@ import type {
   TrainStage,
 } from '../shared/trains.ts'
 import { api } from './api.ts'
+import { useDialogKeys } from './dialog-keys.ts'
 import { formatAgo, formatClock, formatDuration, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
 import { CloseButton } from './menus.tsx'
@@ -127,20 +128,7 @@ export function ReleasesPage({ trains, viewer, now: pageNow, onSettings, onTrain
       ) : null}
       {opened ? <TrainDetails line={opened} viewer={viewer} now={now} onAsk={ask} /> : null}
       <Shipping rows={trains.shipping} lines={trains.lines} now={now} />
-      {asking ? (
-        <ActionDialog
-          ask={asking.ask}
-          line={asking.line}
-          now={now}
-          passed={passedBy(asking.ask, asking.line, trains)}
-          onClose={() => setAsking(null)}
-          onDone={(snapshot, message) => {
-            onTrains(snapshot)
-            setAsking(null)
-            toastSuccess(message)
-          }}
-        />
-      ) : null}
+      {asking ? <TrainDialog {...asking} trains={trains} now={now} onTrains={onTrains} onClose={() => setAsking(null)} /> : null}
     </div>
   )
 }
@@ -288,39 +276,40 @@ async function perform(ask: DialogAsk, line: TrainLine, reason: string): Promise
   }
 }
 
-function ActionDialog({
+/** Asks before something is done to a repository's trains, then does it. `line` is as it was when the dialog was opened. */
+export function TrainDialog({
   ask,
   line,
+  trains,
   now,
-  passed,
   onClose,
-  onDone,
+  onTrains,
 }: {
   ask: DialogAsk
   line: TrainLine
+  trains: TrainsSnapshot
   now: number
-  /** Why this can no longer be asked, or null while it can. */
-  passed: string | null
   onClose: () => void
-  onDone: (trains: TrainsSnapshot, message: string) => void
+  /** Takes the trains as they stand after the action. */
+  onTrains: (trains: TrainsSnapshot) => void
 }) {
+  // Why this can no longer be asked, or null while it can.
+  const passed = passedBy(ask, line, trains)
   const dialog = dialogFor(ask, line, now)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose()
-    }
-    window.addEventListener('keydown', close)
-    return () => window.removeEventListener('keydown', close)
-  }, [busy, onClose])
+  useDialogKeys(busy ? null : onClose)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
     setError(null)
     perform(ask, line, reason)
-      .then(([snapshot, message]) => onDone(snapshot, message))
+      .then(([snapshot, message]) => {
+        onTrains(snapshot)
+        onClose()
+        toastSuccess(message)
+      })
       .catch((failure: unknown) => {
         setError(failure instanceof Error ? failure.message : String(failure))
         setBusy(false)
@@ -378,7 +367,7 @@ function ActionDialog({
           <button type="button" className="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" className={dialog.danger ? 'danger' : 'primary'} disabled={blocked}>
+          <button type="submit" className={dialog.danger ? 'danger' : 'primary'} autoFocus={!dialog.reason} disabled={blocked}>
             {busy ? 'Asking GitHub…' : dialog.confirm}
           </button>
         </div>
