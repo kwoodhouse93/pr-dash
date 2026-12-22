@@ -4,6 +4,7 @@ import { pullOf } from '../shared/repos.ts'
 import type { AgentSession, AgentSessionStatus } from '../shared/types.ts'
 import { activityNote, toolDoing, withActivity } from './agent-activity.ts'
 import { AgentRefused, AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
+import { createCloudTokens } from './cloud-tokens.ts'
 import { requestSignal } from './request-signal.ts'
 
 const INSPECT = 'https://app.inspect.com'
@@ -89,10 +90,28 @@ type ListedSession = InspectSession & {
   pull_requests?: { url?: string; merged_at?: string | null }[]
 }
 
+type UsedSession = {
+  model?: { id?: string } | null
+  /** What came from the cache or was put in it is counted in this too. */
+  total_input_tokens?: number | null
+  total_output_tokens?: number | null
+  total_cache_read_tokens?: number | null
+  total_cache_write_tokens?: number | null
+}
+
+/** Inspect leaves tokens out of its list, so each session is asked for its own. */
+const tokens = createCloudTokens(async (id) => {
+  const { data } = await inspect<{ data: UsedSession }>(`/sessions/${encodeURIComponent(id)}`)
+  const cacheRead = data.total_cache_read_tokens ?? 0
+  const cacheWrite = data.total_cache_write_tokens ?? 0
+  const input = Math.max(0, (data.total_input_tokens ?? 0) - cacheRead - cacheWrite)
+  return { model: data.model?.id ?? '', input, cacheRead, cacheWrite, output: data.total_output_tokens ?? 0 }
+})
+
 /** The user's own sessions that are going or ended since `since`, of the newest hundred. Inspect leaves out archived ones. */
 export async function recentInspectSessions(since: number): Promise<AgentThread[]> {
   const { data } = await inspect<{ data: ListedSession[] }>('/sessions?limit=100')
-  return data.flatMap((found) => {
+  const listed = data.flatMap((found) => {
     const status = inspectStatus(found)
     const ended = !sessionActive(status)
     const endedAt = Date.parse(found.finished_at ?? found.created_at)
@@ -113,6 +132,9 @@ export async function recentInspectSessions(since: number): Promise<AgentThread[
       } satisfies AgentThread,
     ]
   })
+  tokens.keep(listed.map(({ threadId }) => threadId))
+  const endedAt = ({ createdAt, tookMs }: AgentThread) => (tookMs === null ? null : Date.parse(createdAt) + tookMs)
+  return Promise.all(listed.map(async (thread) => ({ ...thread, tokens: await tokens.of(thread.threadId, endedAt(thread)) })))
 }
 
 async function readInspectSession(session: AgentSession): Promise<AgentSession> {

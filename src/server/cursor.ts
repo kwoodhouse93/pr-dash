@@ -5,6 +5,7 @@ import { pullOf } from '../shared/repos.ts'
 import type { AgentSession } from '../shared/types.ts'
 import { activityNote, withActivity } from './agent-activity.ts'
 import { AgentRefused, AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
+import { createCloudTokens } from './cloud-tokens.ts'
 import { requestSignal } from './request-signal.ts'
 
 export const CURSOR_API = 'https://api.cursor.com/v1/agents'
@@ -86,6 +87,16 @@ async function readCursorSession(apiKey: string, session: AgentSession): Promise
 
 type ListedAgent = { id: string; name?: string; status?: string; url?: string; createdAt: string; updatedAt: string; latestRunId?: string }
 
+type CursorUsage = CursorErrorBody & { totalUsage?: { inputTokens?: number; outputTokens?: number; cacheWriteTokens?: number; cacheReadTokens?: number } }
+
+/** Every run of an agent together, with its subagents'. Grok Build does not say which model it was. */
+const tokens = createCloudTokens(async (id) => {
+  const { totalUsage } = await cursorGet<CursorUsage>(cursorKey(), `${CURSOR_API}/${encodeURIComponent(id)}/usage`)
+  if (!totalUsage) return null
+  const { inputTokens = 0, outputTokens = 0, cacheWriteTokens = 0, cacheReadTokens = 0 } = totalUsage
+  return { model: '', input: inputTokens, cacheRead: cacheReadTokens, cacheWrite: cacheWriteTokens, output: outputTokens }
+})
+
 /** The last run read of each agent, by agent, with when the agent had changed by then. One that has ended is not read again until the agent changes. */
 const lastRuns = new Map<string, { updatedAt: string; run: CursorRunResponse }>()
 
@@ -98,6 +109,7 @@ export function recentCursorAgents(since: number): Promise<AgentThread[]> {
     const apiKey = cursorKey()
     const { items = [] } = await cursorGet<CursorErrorBody & { items?: ListedAgent[] }>(apiKey, `${CURSOR_API}?limit=50&includeArchived=false`)
     const changed = items.filter((agent) => agent.latestRunId && (agent.status === 'ACTIVE' || Date.parse(agent.updatedAt) >= since))
+    tokens.keep(changed.map((agent) => agent.id))
     for (const id of lastRuns.keys()) if (!changed.some((agent) => agent.id === id)) lastRuns.delete(id)
     const found = await Promise.all(
       changed.map(async (agent): Promise<AgentThread[]> => {
@@ -109,7 +121,8 @@ export function recentCursorAgents(since: number): Promise<AgentThread[]> {
         lastRuns.set(agent.id, { updatedAt: agent.updatedAt, run })
         const status = cursorSessionStatus(run.status)
         const createdAt = run.createdAt ?? agent.createdAt
-        if (!sessionActive(status) && Date.parse(createdAt) + (run.durationMs ?? 0) < since) return []
+        const endedAt = sessionActive(status) ? null : Date.parse(createdAt) + (run.durationMs ?? 0)
+        if (endedAt !== null && endedAt < since) return []
         return [
           {
             provider: 'cursor',
@@ -123,6 +136,7 @@ export function recentCursorAgents(since: number): Promise<AgentThread[]> {
             createdAt,
             tookMs: sessionActive(status) ? null : (run.durationMs ?? null),
             costUsd: null,
+            tokens: await tokens.of(agent.id, endedAt),
           },
         ]
       }),

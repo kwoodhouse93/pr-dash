@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentThread } from '../src/shared/agent-threads.ts'
 import { agentThreads } from '../src/server/agent-threads.ts'
 import { CLOUD_READ_MS, CLOUD_RETRY_MS, CLOUD_STALE_MS, createCloudSessions } from '../src/server/cloud-sessions.ts'
+import { createCloudTokens } from '../src/server/cloud-tokens.ts'
 import { recentCursorAgents } from '../src/server/cursor.ts'
 import { recentInspectSessions } from '../src/server/inspect.ts'
 
@@ -44,6 +45,15 @@ describe('Inspect sessions', () => {
           { id: 'c', status: 'finished', created_at: '2026-12-01T10:00:00Z', finished_at: '2026-12-01T11:00:00Z' },
         ],
       },
+      'https://app.inspect.com/api/v2/sessions/a': {
+        data: {
+          model: { id: 'claude-opus-5-5' },
+          total_input_tokens: 1000,
+          total_cache_read_tokens: 900,
+          total_cache_write_tokens: 60,
+          total_output_tokens: 7,
+        },
+      },
     })
     const found = await recentInspectSessions(SINCE)
     expect(found.map((item) => [item.threadId, item.title, item.status, item.tookMs, item.costUsd])).toEqual([
@@ -51,6 +61,9 @@ describe('Inspect sessions', () => {
       ['b', 'Inspect session', 'running', null, null],
     ])
     expect(found[0]?.pulls).toEqual([{ repo: 'acme/web', number: 4 }])
+    // The cached ones are counted among those that went in, and are not counted twice here.
+    expect(found[0]?.tokens).toEqual([{ model: 'claude-opus-5-5', input: 40, cacheRead: 900, cacheWrite: 60, output: 7 }])
+    expect(found[1]?.tokens).toBeUndefined()
   })
 })
 
@@ -83,6 +96,7 @@ describe('Grok Build agents', () => {
         git: { branches: [{ prUrl: 'https://github.com/acme/web/pull/9' }, {}] },
       },
       [`${api}/touched/runs/run-touched`]: { id: 'run-touched', status: 'FINISHED', createdAt: '2026-10-01T11:00:00Z', durationMs: 10_000 },
+      [`${api}/new/usage`]: { totalUsage: { inputTokens: 5, outputTokens: 2, cacheWriteTokens: 0, cacheReadTokens: 80 } },
       [`${api}/busy/runs/run-busy`]: { id: 'run-busy', status: 'RUNNING', createdAt: '2026-12-21T11:59:00Z' },
     })
     const found = await recentCursorAgents(SINCE)
@@ -91,10 +105,37 @@ describe('Grok Build agents', () => {
       ['busy', 'running', null, '2026-12-21T11:59:00Z'],
     ])
     expect(found[0]?.pulls).toEqual([{ repo: 'acme/web', number: 9 }])
+    expect(found.map((item) => item.tokens)).toEqual([[{ model: '', input: 5, cacheRead: 80, cacheWrite: 0, output: 2 }], undefined])
     expect(asked.some((url) => url.includes('/old/'))).toBe(false)
     asked = []
     await recentCursorAgents(SINCE)
     expect(asked.filter((url) => url.includes('/runs/'))).toEqual([`${api}/busy/runs/run-busy`])
+  })
+})
+
+describe('what a cloud session has used', () => {
+  it('is read until a while after it has ended, then kept, and not lost to a failed read', async () => {
+    const minute = 60_000
+    let now = 10 * minute
+    let output = 1
+    const read = vi.fn(async () => ({ model: 'm', input: 0, cacheRead: 0, cacheWrite: 0, output }))
+    const tokens = createCloudTokens(read, () => now)
+    const used = async (endedAt: number | null) => (await tokens.of('a', endedAt))?.[0]?.output
+    expect(await used(null)).toBe(1)
+    output = 2
+    expect(await used(10 * minute)).toBe(2)
+    read.mockRejectedValueOnce(new Error('down'))
+    expect(await used(10 * minute)).toBe(2)
+    now = 13 * minute
+    output = 3
+    expect(await used(10 * minute)).toBe(3)
+    output = 4
+    expect(await used(10 * minute)).toBe(3)
+    // It was started again.
+    expect(await used(null)).toBe(4)
+    tokens.keep([])
+    output = 0
+    expect(await used(10 * minute)).toBeUndefined()
   })
 })
 

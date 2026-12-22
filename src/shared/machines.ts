@@ -255,6 +255,7 @@ export type WorktreeUsage = {
 }
 
 /** Tokens one model has used. `input` is what it read that was not in its cache, `cacheWrite` what it read and put there. */
+/** `model` is empty where the provider does not say which it was. */
 export type ModelTokens = { model: string; input: number; cacheRead: number; cacheWrite: number; output: number }
 
 /** A coding agent open on a machine, as its station reports it. No prompt or reply is ever part of it. */

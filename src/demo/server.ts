@@ -39,7 +39,7 @@ import {
   VIEWER,
 } from './data.ts'
 import { demoHistoryDay, demoHistoryDays, demoRecent } from './history.ts'
-import { demoStations } from './machine-feed.ts'
+import { demoStations, demoTokens } from './machine-feed.ts'
 import { demoAnswer, demoSay, demoStop, demoTranscript } from './transcripts.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
@@ -521,6 +521,7 @@ const cloudSessions: AgentThread[] = [
     createdAt: new Date(Date.now() - 5 * 60 * 60_000).toISOString(),
     tookMs: 14 * 60_000,
     costUsd: 1.36,
+    tokens: demoTokens('claude-opus-5-5', 14),
   },
 ]
 const sessionTokens = createSessionTokens()

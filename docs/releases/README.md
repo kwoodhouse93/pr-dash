@@ -10,6 +10,10 @@ Open an Inspect or Grok Build session on the Agents page to read its conversatio
 
 ![An Inspect session open in PR Dash, with its steps folded between messages](media/2026-12-22/cloud-conversation.png)
 
+### Tokens for cloud sessions
+
+Inspect and Grok Build sessions show how many tokens they have used, on the Agents page and in its History. Inspect's cost stays beside its count.
+
 ### Recent T3 Code threads
 
 The Agents page ends with a Recent group: the T3 Code threads that stopped in the last three days, with the last thing each one said. Open one to read it, and send it a message to start it again.
