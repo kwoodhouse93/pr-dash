@@ -10,7 +10,7 @@ import { CopyReply, SessionLinks, SessionReport, TryAgain, withCode } from './ag
 import { formatExact } from './format.ts'
 import { Icon } from './icons.tsx'
 import { Markdown } from './markdown.tsx'
-import { SessionTalk, type TalkThread } from './session-talk.tsx'
+import { SessionTalk, StopSession, type TalkThread } from './session-talk.tsx'
 import { type Conversation, useTranscript } from './use-transcript.ts'
 
 /** How near the end of a conversation counts as reading along with it. */
@@ -88,6 +88,7 @@ export function SessionPage({
             <PullChip key={`${pull.repo}#${pull.number}`} pull={pull} known={known} />
           ))}
           <div className="agent-links">
+            {reads && conversation.transcript?.ended === null ? <StopSession thread={reads} onSent={conversation.refresh} /> : null}
             {item ? <TryAgain item={item} /> : null}
             {item ? <SessionLinks session={item.session} /> : null}
             {item ? <CopyReply session={item.session} /> : null}
@@ -106,12 +107,12 @@ export function SessionPage({
 }
 
 /**
- * The session as its conversation has it, which is read more often than the list. Off the list, only that says how it ended.
+ * The session as its conversation has it, which is read more often than the list. That is also what says how it ended.
  */
 function lineNow(line: AgentLine, listed: boolean, transcript: Transcript | null, now: number): AgentLine {
   if (transcript?.asks) return { ...line, status: 'waiting' }
   if (transcript?.ended === null && !transcript.waiting && (!listed || line.status === 'waiting')) return { ...line, status: 'running', says: 'Working' }
-  if (listed) return line
+  if (listed && !(transcript?.ended && going(line.status))) return line
   return { ...line, status: transcript?.ended ?? 'finished', endedAt: line.endedAt ?? line.spans.at(-1)?.to ?? now }
 }
 

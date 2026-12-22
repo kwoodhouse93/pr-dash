@@ -51,6 +51,13 @@ const TALKS: Record<string, Said[]> = {
   ],
 }
 
+const stopped = new Set<string>()
+
+export function demoStop(threadId: string): void {
+  delete ASKS[threadId]
+  stopped.add(threadId)
+}
+
 const ASKS: Record<string, Asked> = {
   'demo-ledger': {
     requestId: 'demo-dates',
@@ -90,11 +97,12 @@ export function demoTranscript(threadId: string): Transcript | null {
     return who === 'user' || who === 'agent' ? { ...place, type: who, cut: false } : { ...place, type: 'step', kind: who }
   })
   const asks = ASKS[threadId] ?? null
-  return { items, earlier: null, ended: null, waiting: asks !== null, asks }
+  return { items, earlier: null, ended: stopped.has(threadId) ? 'cancelled' : null, waiting: asks !== null, asks }
 }
 
 /** Puts what was sent in the thread, where it is kept until the demo stops. */
 export function demoSay(threadId: string, text: string): void {
+  stopped.delete(threadId)
   TALKS[threadId]?.push(['user', text])
 }
 

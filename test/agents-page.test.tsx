@@ -309,6 +309,21 @@ describe('agents page', () => {
     expect(send.disabled).toBe(true)
   })
 
+  it('stops a session, and shows it stopped before the list does', async () => {
+    const going = { items: [], earlier: null, ended: null, waiting: false, asks: null }
+    const read = vi.spyOn(api, 'agentSession').mockResolvedValue(going)
+    const stop = vi.spyOn(api, 'stopSession').mockResolvedValue({ stopped: true })
+    const host = show([], [thread({ environmentId: 'env' })])
+    await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    const button = host.querySelector<HTMLButtonElement>('.session-head .agent-links button')!
+    expect(button.textContent).toBe('Stop')
+    read.mockResolvedValue({ ...going, ended: 'cancelled' })
+    await act(async () => button.click())
+    expect(stop).toHaveBeenCalledWith('thread-1', 'env')
+    expect(host.querySelector('.session-head .agent-dot')?.className).toContain('cancelled')
+    expect(host.querySelector('.session-head .agent-links button')).toBeNull()
+  })
+
   it('says how to start one when there are none', () => {
     expect(show([pull(1, [])]).querySelector('h2')?.textContent).toBe('No agents yet')
   })

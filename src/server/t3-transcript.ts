@@ -95,6 +95,11 @@ export async function messageT3(thread: Thread, message: string, sendId: string,
   await write(tool, 't3_thread_send', { ...at(thread), message, mode: 'auto', clientRequestId: sendId })
 }
 
+/** Stops what a thread is doing, and the agents it started with it. One with nothing going is left as it is. */
+export async function stopT3(thread: Thread, tool: Tool = t3Tool): Promise<void> {
+  await write(tool, 't3_thread_interrupt', { ...at(thread), stop: true })
+}
+
 /** T3 Code takes nothing for a thread that has more access than PR Dash was given when it was connected. */
 async function write(tool: Tool, name: string, args: Record<string, unknown>): Promise<void> {
   try {

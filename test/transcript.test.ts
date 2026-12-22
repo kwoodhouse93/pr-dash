@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/server/app.ts'
 import { openDatabase } from '../src/server/db.ts'
 import { T3ToolError } from '../src/server/t3-mcp.ts'
-import { answerT3, messageT3, t3Transcript } from '../src/server/t3-transcript.ts'
+import { answerT3, messageT3, stopT3, t3Transcript } from '../src/server/t3-transcript.ts'
 import { answersOf, joinTranscript, type Question, T3_ACCESS, type Transcript, transcriptParts } from '../src/shared/transcript.ts'
 
 const said = (at: number, text = `${at}`) => ({ id: `${at}`, at, type: 'agent' as const, text, cut: false })
@@ -122,14 +122,16 @@ describe('answering and messaging a thread', () => {
     expect(read).toMatchObject({ waiting: true, ended: null, asks: { requestId: 'r', questions: [COLOUR] } })
   })
 
-  it('sends both to the thread, and says how to give PR Dash the access when it has too little', async () => {
+  it('sends each to the thread, and says how to give PR Dash the access when it has too little', async () => {
     const tool = vi.fn(async (_name: string, _args: object) => ({}))
     const thread = { threadId: 't', environmentId: 'env' }
     await answerT3(thread, 'r', { c: 'Red' }, tool as never)
     await messageT3(thread, 'Hello', 'id', tool as never)
+    await stopT3(thread, tool as never)
     expect(tool.mock.calls.map(([name, args]) => [name, args])).toEqual([
       ['t3_pending_request', { ...thread, action: 'respond', requestId: 'r', answers: { c: 'Red' } }],
       ['t3_thread_send', { ...thread, message: 'Hello', mode: 'auto', clientRequestId: 'id' }],
+      ['t3_thread_interrupt', { ...thread, stop: true }],
     ])
     const refuse = async () => {
       throw new T3ToolError("above this caller's limit", 'runtime_mode_escalation_denied')
@@ -160,6 +162,8 @@ describe('who a conversation is given to', () => {
     }
     expect((await send(false, 'message', { thread: 't', text: 'Hi', sendId: '1' })).status).toBe(403)
     expect((await send(false, 'answer', { thread: 't', requestId: 'r', answers: { a: 'b' } })).status).toBe(403)
+    expect((await send(false, 'stop', { thread: 't' })).status).toBe(403)
+    expect((await send(true, 'stop', {})).status).toBe(400)
     expect((await send(true, 'message', { thread: 't', text: ' ', sendId: '1' })).status).toBe(400)
     expect((await send(true, 'message', { thread: 't', text: 'Hi' })).status).toBe(400)
     expect((await send(true, 'answer', { thread: 't', requestId: 'r', answers: { a: 1 } })).status).toBe(400)

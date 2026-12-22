@@ -40,7 +40,7 @@ import {
 } from './data.ts'
 import { demoHistoryDay, demoHistoryDays, demoRecent } from './history.ts'
 import { demoStations } from './machine-feed.ts'
-import { demoAnswer, demoSay, demoTranscript } from './transcripts.ts'
+import { demoAnswer, demoSay, demoStop, demoTranscript } from './transcripts.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
 // it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
@@ -508,6 +508,10 @@ app.post('/api/agents/session/message', async (c) => {
   const { thread = '', text = '' } = await body<{ thread: string; text: string }>(c)
   demoSay(thread, text)
   return c.json({ sent: true })
+})
+app.post('/api/agents/session/stop', async (c) => {
+  demoStop((await body<{ thread: string }>(c)).thread ?? '')
+  return c.json({ stopped: true })
 })
 app.post('/api/agents/session/answer', async (c) => {
   const { thread = '', answers = {} } = await body<{ thread: string; answers: Answers }>(c)
