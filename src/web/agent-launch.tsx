@@ -18,7 +18,7 @@ import { onDesktopEvent } from '../shared/desktop-events.ts'
 import { pullKeyRepo } from '../shared/repos.ts'
 import type { AgentProviderId, AgentRouting, AgentSession } from '../shared/types.ts'
 import { paintAgentLoading } from './agent-loading.ts'
-import { inSight, onSight } from './desktop-window.ts'
+import { inSight, onSight, railStays } from './desktop-window.ts'
 import { flyParcel, markCaught, type Box } from './flight.ts'
 import { AGENTS_BUTTON, pressBox, sendOff } from './send-off.ts'
 import { landed, whoosh } from './sounds.ts'
@@ -87,7 +87,7 @@ function sendOffToAgents(from: Box | null, label: string, away: boolean) {
 }
 
 /**
- * In the desktop app the agents are listed in the window's strip and sidebar, which is another page under
+ * In a desktop app installed before the rail stayed beside its tabs, the agents are listed in the window's strip and sidebar, which is another page under
  * this one. The window says where there the task lands, in this page's measure, and when to start, and
  * this page plays its part of the flight: the folding, and the way to its own edge.
  */
@@ -155,9 +155,10 @@ export function useAgentLaunch(): AgentLaunch {
     const desktop = (window as { prDashDesktop?: unknown }).prDashDesktop === true
     const from = pressBox()
     const agent = opensTab ? window.open(desktop ? startingTabUrl(pr.key, request, from) : '', '_blank') : null
-    // In the desktop app the task flies to the window's own list of agents, which the tab is filed in. Here it flies to the agents button.
-    if (desktop && agent) sendOffToWindow(from, agentKindLabel(request.kind))
-    else sendOffToAgents(from, agentKindLabel(request.kind), agent !== null)
+    // An older desktop app lists the agents itself, and the task flies there. Otherwise it flies to Agents on the rail,
+    // which the desktop app's new tab opens behind.
+    if (desktop && agent && !railStays()) sendOffToWindow(from, agentKindLabel(request.kind))
+    else sendOffToAgents(from, agentKindLabel(request.kind), agent !== null && !desktop)
     if (agent && isCloudProvider(provider)) {
       try {
         paintAgentLoading(agent, provider, agentWork(request.kind, provider))

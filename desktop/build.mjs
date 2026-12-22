@@ -13,16 +13,6 @@ await build({
   external: ['electron'],
 })
 cpSync('src/chrome', 'dist/chrome', { recursive: true })
-// The strip plays the same flight of a task to the agents as the dashboard does, from the same file.
-await build({
-  entryPoints: ['../src/web/flight.ts'],
-  outfile: 'dist/chrome/flight.js',
-  bundle: true,
-  platform: 'browser',
-  format: 'iife',
-  globalName: 'flight',
-  target: 'chrome130',
-})
 // The clocks in the sidebar's Christmas scene keep time as the ones in the dashboard's Settings do.
 await build({
   entryPoints: ['../src/shared/clocks.ts'],

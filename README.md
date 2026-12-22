@@ -30,7 +30,7 @@ Keys are read from the environment, or from a `.env` file in the folder the serv
 
 ## Desktop app (Mac)
 
-`desktop/` is an Electron shell around the same server. The dashboard is the first tab. A link it opens, such as a pull request, a Linear issue or a Graphite stack, becomes another tab in the same window, and sign-ins are kept between launches. The button at the right of the tab strip, or ⇧⌘O, opens the current tab in your default browser. Right-click a link to open it there instead. Linear pages stay in the tab even when Linear is set to open links in its desktop app. ⌘T opens the link on the clipboard.
+`desktop/` is an Electron shell around the same server. The dashboard is the first tab. A link it opens, such as a pull request, a Linear issue or a Graphite stack, becomes another tab in the same window, and sign-ins are kept between launches. The arrow button in the tab strip, or ⇧⌘O, opens the current tab in your default browser. Right-click a link to open it there instead. Linear pages stay in the tab even when Linear is set to open links in its desktop app. ⌘T opens the link on the clipboard.
 
 ```bash
 cd desktop
@@ -44,7 +44,7 @@ The app keeps its own data in `~/Library/Application Support/PR Dash`: the datab
 
 **Updates.** Every push to `main` builds the server and web assets and replaces the asset on the `payload` release. The app checks that release when it starts and every five minutes, using `GITHUB_TOKEN` or `gh auth token`. A newer build is downloaded, the server is restarted on it, and the dashboard tab reloads. Other tabs are left alone. While you are looking at the dashboard the app waits and shows an Update button, so a reply you are typing is not lost; it applies the update when you switch tab or window. A build that fails to start is dropped and the previous one keeps running. The shell itself changes only when you run `npm run install-app` again.
 
-The sidebar and its list of agents are described in [docs/behaviour.md](docs/behaviour.md#desktop-app).
+The tabs and the rail beside them are described in [docs/behaviour.md](docs/behaviour.md#desktop-app).
 
 ## Deploy
 

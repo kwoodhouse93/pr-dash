@@ -1,7 +1,6 @@
 import { clipboard, ipcMain, Menu, shell, WebContentsView, type BaseWindow, type MenuItemConstructorOptions, type Session, type WebContents } from 'electron'
-import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { DESKTOP_PAGES, raiseInPage, type DesktopEvents, type DesktopPage as DashboardPage } from '../../src/shared/desktop-events.ts'
+import { raiseInPage, type DesktopEvents } from '../../src/shared/desktop-events.ts'
 import { iconState } from '../../src/shared/icon.ts'
 import { queueSummary, type QueueSnapshot, type QueueSummary } from '../../src/shared/queue.ts'
 import { DockIcon, RASTERIZE } from './dock-icon.ts'
@@ -17,11 +16,7 @@ import {
   isGrouping,
   linearStayUrl,
   prRef,
-  pruneAgentState,
-  runsShownAt,
   shareUrl,
-  unreadRuns,
-  type AgentState,
   type DashboardPrefs,
   type Grouping,
   type SidebarModel,
@@ -43,7 +38,7 @@ import {
   type T3ConnectAction,
   type T3PromptAction,
 } from './t3-prompt.ts'
-import { agentKindLabel, pairingCode, startingAgent, t3ThreadUrl, type StartingAgent } from '../../src/shared/agents.ts'
+import { pairingCode, startingAgent, t3ThreadUrl, type StartingAgent } from '../../src/shared/agents.ts'
 
 export const STRIP_HEIGHT = 40
 const SIDEBAR_WIDTH = 264
@@ -113,12 +108,10 @@ export type SavedTabs = {
   favicons?: (string | null)[]
 }
 
-export type SidebarState = { open: boolean; width: number; grouping: Grouping; collapsed: string[]; earlierOpen: boolean; linearByProject: boolean }
-
-/** A page of the dashboard the sidebar links to. `list` is whichever list was open last. */
+export type SidebarState = { open: boolean; width: number; grouping: Grouping; collapsed: string[]; linearByProject: boolean }
 
 /** `theme` is the name of the theme the dashboard was last in. */
-export type TabsOptions = { sidebar?: Partial<SidebarState> | null; agentFile: string; theme?: unknown }
+export type TabsOptions = { sidebar?: Partial<SidebarState> | null; theme?: unknown }
 
 /**
  * Resolves true once T3 Code has taken the pairing link and moved on from its pairing page.
@@ -165,8 +158,6 @@ export class Tabs {
   private nextId = 0
   private updateReady = false
   private readonly sidebar: SidebarState
-  private readonly agentFile: string
-  private agentState: AgentState
   private data: Snapshot | null = null
   private prefs: DashboardPrefs = { mineFlat: [], reviewFlat: [] }
   /** The dashboard's colour theme, which the window follows. */
@@ -176,20 +167,12 @@ export class Tabs {
   /** The Christmas scene the dashboard's decorations put at the foot of the sidebar, as SVG markup, or empty for none. */
   private scene = ''
   private overlay = false
-  /** Agent runs read in the active tab, kept in their row until another tab is chosen. */
-  private held: string[] = []
   /** Tabs in the order they were last looked at, newest last. */
   private readonly visited: number[] = []
   private fetching = false
   private queue: QueueSummary | null = null
   private snapshotTag: string | null = null
   private queueTag: string | null = null
-  /** What in Settings wants putting right, as the dashboard page puts it. Empty when nothing does. */
-  private settingsAttention = ''
-  /** Whether release trains are set up, as the dashboard page says. The sidebar links to them only then. */
-  private releases = false
-  /** The state of the machine most in need of a look, or `fine`, as the dashboard page says. Empty while it has no Machines button. */
-  private machines = ''
   private fetchingQueue = false
   /** The room the dashboard's rail and status bar take, in its own units. Null until its page says, and for a build that has neither. */
   private frame: { rail: number; bar: number } | null = null
@@ -212,12 +195,9 @@ export class Tabs {
       width: clampWidth(options.sidebar?.width),
       grouping: isGrouping(options.sidebar?.grouping) ? options.sidebar.grouping : 'match',
       collapsed: Array.isArray(options.sidebar?.collapsed) ? options.sidebar.collapsed.filter((id) => typeof id === 'string') : [],
-      earlierOpen: options.sidebar?.earlierOpen === true,
       linearByProject: options.sidebar?.linearByProject !== false,
     }
     this.theme = themeOf(options.theme)
-    this.agentFile = options.agentFile
-    this.agentState = readAgentState(options.agentFile)
     this.chrome = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.cjs') } })
     // The view fills the window: the sidebar and the strip are its opaque
     // parts, and the rest shows through to the page when a menu raises it.
@@ -237,15 +217,8 @@ export class Tabs {
       else if (command === 'toggle-sidebar') this.toggleSidebar()
       else if (command === 'grouping-menu') this.groupingMenu()
       else if (command === 'toggle-group' && key) this.toggleGroup(key)
-      else if (command === 'toggle-earlier') this.setSidebar({ earlierOpen: !this.sidebar.earlierOpen })
-      else if (command === 'agent-open' && key) this.openAgent(key)
-      else if (command === 'agent-dismiss' && key) this.dismissAgent(key)
-      else if (command === 'agents-clear') this.clearUnread()
       else if (command === 'overlay') this.setOverlay(arg === true)
-      else if (command === 'flight-target' && key) this.flightTarget(key)
       else if (command === 'sidebar-width' && typeof id === 'number') this.setWidth(id)
-      else if (command === 'dashboard' && DESKTOP_PAGES.includes(key as DashboardPage)) this.showDashboard(key as DashboardPage)
-      else if (command === 'machines') this.showMachines()
       else if (command === 'back') this.back()
       else if (command === 'forward') this.forward()
       else if (command === 'reload') this.reload()
@@ -304,10 +277,6 @@ export class Tabs {
         void this.refreshQueue()
       } else if (details.url.includes('/api/snapshot') && details.statusCode !== 304) this.refreshSoon()
     })
-    win.on('focus', () => {
-      this.noteSeen()
-      this.publish()
-    })
     const poll = setInterval(() => void this.refresh(), SNAPSHOT_INTERVAL_MS)
     // The queue moves on its own while a merge runs, so it is read more often than the snapshot.
     // An empty one is read now and then, in case something was queued from elsewhere.
@@ -338,7 +307,6 @@ export class Tabs {
   toggleSidebar() {
     this.setSidebar({ open: !this.sidebar.open })
     this.layout()
-    void this.refreshQueue()
   }
 
   private setWidth(width: number) {
@@ -354,19 +322,10 @@ export class Tabs {
     this.layout()
   }
 
-  // The dashboard is one page that shows a list, the agents, the release trains, the merge queue or settings.
-  // It keeps its own scroll position for each, so this only asks it to switch.
-  private showDashboard(page: DashboardPage) {
+  // The dashboard is one page that shows a list, settings or another of its pages, so this only asks it to switch.
+  private showSettings() {
     this.activate(this.dashboard.id)
-    const contents = this.dash
-    if (page === 'list' && dashboardPage(this.dashboard.url) === 'list') return
-    void contents.executeJavaScript(raiseInPage('pr-dash:page', page)).catch(() => undefined)
-  }
-
-  /** Asks the dashboard for its Machines page, by an event because `DESKTOP_PAGES` has no entry for it. */
-  private showMachines() {
-    this.activate(this.dashboard.id)
-    void this.dash.executeJavaScript(raiseInPage('pr-dash:machines', null)).catch(() => undefined)
+    void this.dash.executeJavaScript(raiseInPage('pr-dash:page', 'settings')).catch(() => undefined)
   }
 
   private setSidebar(patch: Partial<SidebarState>) {
@@ -407,45 +366,6 @@ export class Tabs {
     else this.page.focus()
   }
 
-  // A task flies from where it was started on the dashboard to where its agent is listed in the strip's
-  // page, which lies under the dashboard's. Each page plays the same flight in its own measure, and shows
-  // the part that is over it, so nothing covers the dashboard and it can be used all the while. The page
-  // and the strip can be zoomed apart, so a place is turned from one's units to the other's here.
-  private sendOff(opened: Tab, starting: StartingAgent) {
-    if (!starting.from || this.activeId !== this.dashboard.id) return
-    const page = this.dash.getZoomFactor()
-    const own = this.chrome.webContents.getZoomFactor()
-    const bounds = this.awake(this.dashboard).getBounds()
-    const box = starting.from
-    this.chrome.webContents.send('flight', {
-      key: `starting:${opened.id}`,
-      label: agentKindLabel(starting.kind),
-      from: { x: (bounds.x + box.x * page) / own, y: (bounds.y + box.y * page) / own, width: (box.width * page) / own, height: (box.height * page) / own },
-    })
-  }
-
-  /** The strip's answer: where the task lands, and when both pages start. Passed on to the dashboard in its own units. */
-  private flightTarget(answer: string) {
-    let to: { x: number; y: number; width: number; height: number } | null = null
-    let at: unknown
-    try {
-      const read = JSON.parse(answer) as { to?: Record<string, unknown> | null; at?: unknown }
-      at = read.at
-      const box = read.to
-      if (box && [box.x, box.y, box.width, box.height].every((part) => typeof part === 'number' && Number.isFinite(part))) {
-        const page = this.dash.getZoomFactor()
-        const own = this.chrome.webContents.getZoomFactor()
-        const bounds = this.awake(this.dashboard).getBounds()
-        const [x, y, width, height] = [box.x, box.y, box.width, box.height] as number[]
-        to = { x: (x! * own - bounds.x) / page, y: (y! * own - bounds.y) / page, width: (width! * own) / page, height: (height! * own) / page }
-      }
-    } catch {
-      return
-    }
-    if (typeof at !== 'number' || !Number.isFinite(at)) return
-    void this.dash.executeJavaScript(raiseInPage('pr-dash:flight', { to, at })).catch(() => undefined)
-  }
-
   private model(): SidebarModel {
     return buildSidebar({
       tabs: this.tabs.map(
@@ -468,9 +388,6 @@ export class Tabs {
       prefs: this.prefs,
       collapsed: this.sidebar.collapsed,
       linearByProject: this.sidebar.linearByProject,
-      agentState: this.agentState,
-      held: this.held,
-      now: Date.now(),
     })
   }
 
@@ -506,7 +423,6 @@ export class Tabs {
         this.data = (await res.json()) as Snapshot
         // This snapshot has the agent of any tab that was on its page before the snapshot was asked for.
         for (const tab of this.tabs) if (tab.landedAt !== null && tab.landedAt < asked) tab.starting = null
-        this.saveAgentState(pruneAgentState(this.agentState, this.data))
       }
       await this.readPrefs()
     } catch {
@@ -515,11 +431,10 @@ export class Tabs {
       this.fetching = false
     }
     if (this.win.isDestroyed()) return
-    this.noteSeen()
     this.publish()
   }
 
-  // The sidebar and the Dock icon both show the queue, so it is read whether or not the sidebar is open.
+  // For the Dock icon.
   private async refreshQueue() {
     if (this.fetchingQueue || this.win.isDestroyed()) return
     this.fetchingQueue = true
@@ -547,13 +462,7 @@ export class Tabs {
   private async readPrefs() {
     const contents = this.dash
     if (contents.isDestroyed() || contents.isLoading()) return
-    // The page also says, on its root element, what in Settings wants putting right, if anything.
-    const [raw, attention, releases, machines] = (await contents.executeJavaScript(
-      `[localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)}), document.documentElement.dataset.settingsAttention ?? '', document.documentElement.dataset.releases ?? '', document.documentElement.dataset.machines ?? '']`,
-    )) as [unknown, unknown, unknown, unknown]
-    this.settingsAttention = typeof attention === 'string' ? attention : ''
-    this.releases = releases === 'on'
-    this.machines = typeof machines === 'string' ? machines : ''
+    const raw: unknown = await contents.executeJavaScript(`localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)})`)
     if (typeof raw !== 'string') return
     const { views, sort, theme, animations, t3Origin, t3PairPrompt, seasonal, christmas } = JSON.parse(raw) as {
       views?: Record<string, { flat?: unknown } | undefined>
@@ -678,7 +587,7 @@ export class Tabs {
   /** The sign-in is over, approved or not: back to Settings, which looks again at whether PR Dash is connected. */
   private connectEnded(unanswered = false) {
     if (this.win.isDestroyed() || this.dash.isDestroyed()) return
-    this.showDashboard('settings')
+    this.showSettings()
     void this.dash.executeJavaScript(raiseInPage('pr-dash:t3-connect', { ended: true, unanswered })).catch(() => undefined)
   }
 
@@ -721,7 +630,7 @@ export class Tabs {
     const contents = this.awake(tab).webContents
     const update = (change: Parameters<typeof t3PromptUpdate>[0]) => contents.executeJavaScript(t3PromptUpdate(change)).catch(() => undefined)
     if (action === 'settings') {
-      this.showDashboard('settings')
+      this.showSettings()
       return this.tellDashboard({ show: true })
     }
     if (action === 'never') {
@@ -742,54 +651,6 @@ export class Tabs {
     } catch (error) {
       await update({ busy: false, error: error instanceof Error ? error.message : 'Could not pair with T3 Code.' })
     }
-  }
-
-  private saveAgentState(next: AgentState) {
-    if (JSON.stringify(next) === JSON.stringify(this.agentState)) return
-    this.agentState = next
-    try {
-      writeFileSync(this.agentFile, JSON.stringify(next))
-    } catch {
-      // Read state is a convenience; the app works without it being kept.
-    }
-  }
-
-  private markSeen(keys: string[]) {
-    if (keys.length === 0) return
-    const now = new Date().toISOString()
-    this.saveAgentState({ ...this.agentState, seen: { ...this.agentState.seen, ...Object.fromEntries(keys.map((key) => [key, now])) } })
-  }
-
-  // An agent that finishes while its tab is in front has been seen. Its row
-  // stays where it is until the user moves on, so it does not jump on a click.
-  private noteSeen() {
-    if (!this.win.isFocused()) return
-    const keys = runsShownAt(this.active.url, this.data, this.agentState)
-    this.held.push(...keys)
-    this.markSeen(keys)
-  }
-
-  private openAgent(key: string) {
-    const row = [...this.model().agents, ...this.model().earlier].find((item) => item.key === key)
-    if (!row) return
-    if (row.tabId !== null) this.activate(row.tabId)
-    else if (row.url) this.open(row.url)
-    if (row.mark !== 'read') this.held.push(key)
-    this.markSeen([key])
-    this.publish()
-  }
-
-  private dismissAgent(key: string) {
-    const row = this.model().agents.find((item) => item.key === key)
-    if (!row) return
-    this.saveAgentState({ ...this.agentState, dismissed: [...this.agentState.dismissed, key] })
-    if (row.tabId !== null) this.close(row.tabId)
-    this.publish()
-  }
-
-  private clearUnread() {
-    this.markSeen(unreadRuns(this.data, this.agentState))
-    this.publish()
   }
 
   get dashboardActive(): boolean {
@@ -969,7 +830,7 @@ export class Tabs {
       view: null,
       usedAt: Date.now(),
       pinned: options.pinned ?? false,
-      title: options.pinned ? 'Pull requests' : url,
+      title: options.pinned ? 'Dashboard' : url,
       favicon: null,
       loading: false,
       url,
@@ -1064,10 +925,9 @@ export class Tabs {
           createWindow: (options) => {
             const adopt = (options as { webContents: WebContents }).webContents
             const opened = this.create(url, { after: tab, adopt, parent: tab.pinned ? null : tab.id, starting })
-            // A tab for an agent opens behind the dashboard, and the task is shown flying to where it is listed.
+            // A tab for an agent opens behind the dashboard, whose task flies to Agents on its rail.
             if (disposition === 'background-tab' || starting) this.changed()
             else this.activate(opened.id)
-            if (starting) this.sendOff(opened, starting)
             return adopt
           },
         }
@@ -1145,7 +1005,6 @@ export class Tabs {
       // The row of the tab being looked at keeps its place, so nothing moves
       // under the pointer. It is filed again when another tab takes over.
       if (tab.id !== this.activeId || !tab.settled) tab.placedUrl = tab.url
-      this.noteSeen()
       this.changed()
     }
     contents.on('did-navigate', navigated)
@@ -1193,11 +1052,9 @@ export class Tabs {
     if (previous.id !== id) {
       previous.placedUrl = previous.url
       previous.usedAt = Date.now()
-      this.held = []
     }
     this.visited.splice(0, this.visited.length, ...this.visited.filter((item) => item !== id), id)
     this.activeId = id
-    this.noteSeen()
     this.awake(this.active)
     this.layout()
     this.page.focus()
@@ -1238,12 +1095,12 @@ export class Tabs {
     const { width, height } = this.win.getContentBounds()
     // The strip and sidebar are sized in their own page's units, which zooming scales.
     const zoom = this.chrome.webContents.getZoomFactor()
-    const left = this.sidebar.open ? Math.round(Math.min(this.sidebar.width * zoom, Math.max(0, width - PAGE_MIN))) : 0
+    const side = this.sidebar.open ? Math.round(Math.min(this.sidebar.width * zoom, Math.max(0, width - PAGE_MIN))) : 0
     const top = Math.round(Math.min(STRIP_HEIGHT * zoom, height))
     this.chrome.setBounds({ x: 0, y: 0, width, height })
     const view = this.awake(this.active)
     const dash = this.awake(this.dashboard)
-    const page = { x: left, y: top, width: Math.max(0, width - left), height: Math.max(0, height - top) }
+    const page = { x: 0, y: top, width: Math.max(0, width - side), height: Math.max(0, height - top) }
     // A tab lies over the dashboard's middle, so the dashboard's rail and status bar stay where they are round it.
     const scale = dash.webContents.getZoomFactor()
     const rail = Math.min(page.width, Math.round((this.frame?.rail ?? 0) * scale))
@@ -1275,20 +1132,10 @@ export class Tabs {
     this.chrome.webContents.send('state', {
       tabs: model.strip,
       nodes: model.nodes,
-      agents: model.agents,
-      earlier: model.earlier,
-      running: model.running,
-      unread: model.unread,
       crumb: model.crumb,
       sidebar: this.sidebar.open,
       width: this.sidebar.width,
-      dashboard: dashboardPage(this.dashboard.url),
-      queue: this.queue,
-      settingsAttention: this.settingsAttention,
-      releases: this.releases,
-      machines: this.machines,
       grouping: GROUPINGS.find((item) => item.value === this.sidebar.grouping)!.label,
-      earlierOpen: this.sidebar.earlierOpen,
       activeId: this.activeId,
       canGoBack: contents.navigationHistory.canGoBack(),
       canGoForward: contents.navigationHistory.canGoForward(),
@@ -1308,30 +1155,6 @@ function isLength(value: unknown): value is number {
 
 function clampWidth(width: unknown): number {
   return typeof width === 'number' && Number.isFinite(width) ? Math.round(Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, width))) : SIDEBAR_WIDTH
-}
-
-function dashboardPage(url: string): DashboardPage {
-  const view = URL.canParse(url) ? new URL(url).searchParams.get('view') : null
-  return DESKTOP_PAGES.find((page) => page !== 'list' && page === view) ?? 'list'
-}
-
-function readAgentState(file: string): AgentState {
-  try {
-    const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<AgentState>
-    if (typeof raw.since === 'string' && raw.seen && typeof raw.seen === 'object' && Array.isArray(raw.dismissed)) {
-      return { since: raw.since, seen: raw.seen, dismissed: raw.dismissed.filter((key) => typeof key === 'string') }
-    }
-  } catch {
-    // First launch, or a file that cannot be read.
-  }
-  // Agents that finished before the app first tracked them are not unread.
-  const fresh: AgentState = { since: new Date().toISOString(), seen: {}, dismissed: [] }
-  try {
-    writeFileSync(file, JSON.stringify(fresh))
-  } catch {
-    // Kept in memory for this run.
-  }
-  return fresh
 }
 
 function flatSections(raw: unknown): string[] {

@@ -2,7 +2,8 @@
  * The flight of a task to where agents are listed: what was pressed folds into a small tied parcel, which
  * draws breath and flies along an arc to its place. The dashboard plays it in its own page.
  *
- * The desktop window's strip and sidebar are another page, built with a copy of this file, and the
+ * In a desktop app installed before the rail stayed beside its tabs, the window's strip and sidebar list the
+ * agents. They are another page, built with a copy of this file, and the
  * dashboard's page lies over it. There both pages play the same flight at the same moment, each in its own
  * measure: the dashboard's parcel is cut off at the edge of its page, and the strip's shows from there on.
  * Nothing is laid over the dashboard, so it can be used all the while.

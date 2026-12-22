@@ -1,4 +1,4 @@
-import { agentKindLabel, isAgentKind, sessionActive, sessionLinks, type StartingAgent } from '../../src/shared/agents.ts'
+import { agentKindLabel, isAgentKind, sessionActive, type StartingAgent } from '../../src/shared/agents.ts'
 import { layoutRails } from '../../src/shared/rails.ts'
 import { buildStacks, type Stack } from '../../src/shared/stacks.ts'
 import {
@@ -60,14 +60,6 @@ export type DashboardPrefs = {
   t3PairPrompt?: boolean
 }
 
-export type AgentState = {
-  /** Agents that finished before this are not news. */
-  since: string
-  /** When each agent run was last looked at, by run key. */
-  seen: Record<string, string>
-  dismissed: string[]
-}
-
 export type TabRow = {
   id: number
   title: string
@@ -79,8 +71,10 @@ export type TabRow = {
   gone: 'merged' | 'closed' | null
   /** Comments and threads waiting on the user. */
   needs: number
-  /** A Cursor agent is running on this pull request. */
+  /** An agent is running on this pull request. */
   agent: boolean
+  /** The tab is on an agent's own page, and that agent is at work. */
+  working: boolean
   /** What the pull request is based on, for the row's tooltip. */
   note?: string
 }
@@ -108,19 +102,6 @@ export type SidebarNode =
   | { kind: 'label'; title: string }
   | { kind: 'tab'; depth: number; row: TabRow; rail?: RowRail }
 
-export type AgentMark = 'running' | 'unread' | 'failed' | 'read'
-
-export type AgentRow = {
-  key: string
-  label: string
-  number: number
-  mark: AgentMark
-  age: string
-  /** The session's page. Null until the provider gives one. */
-  url: string | null
-  tabId: number | null
-}
-
 export type StripTab = {
   id: number
   pinned: boolean
@@ -129,16 +110,13 @@ export type StripTab = {
   loading: boolean
   ci: CiLevel | null
   gone: 'merged' | 'closed' | null
-  agent: AgentMark | null
+  /** The tab is on the page of an agent that is at work. */
+  working: boolean
 }
 
 export type SidebarModel = {
   nodes: SidebarNode[]
-  agents: AgentRow[]
-  earlier: AgentRow[]
-  running: number
-  unread: number
-  /** The tab strip: every tab but those standing for an agent, which the agents menu lists, unless it is the active one. */
+  /** The tab strip: every tab, the dashboard first. */
   strip: StripTab[]
   /** Tabs other than the dashboard, top to bottom as the sidebar lists them. */
   order: number[]
@@ -218,7 +196,7 @@ function linearProject(ref: LinearRef, known: Map<string, Known>): string | null
 
 /** A pull request on the dashboard, or one that merged or closed and is shown as it last looked. */
 type Known = { pr: PullRequest; list: ListName; gone: null } | { pr: DepartedPull; list: ListName; gone: 'merged' | 'closed' }
-type Run = { key: string; session: AgentSession; pr: { key: string; number: number } }
+type Run = { session: AgentSession; of: Known }
 type Step = { id: string; title: string; last?: boolean }
 
 function indexPrs(data: Snapshot | null): Map<string, Known> {
@@ -254,23 +232,13 @@ export function runKey(session: AgentSession): string {
 
 function collectRuns(known: Map<string, Known>): Run[] {
   const runs = new Map<string, Run>()
-  for (const { pr } of known.values()) {
-    for (const session of pr.agentSessions ?? []) {
+  for (const of of known.values()) {
+    for (const session of of.pr.agentSessions ?? []) {
       const key = runKey(session)
-      if (!runs.has(key)) runs.set(key, { key, session, pr })
+      if (!runs.has(key)) runs.set(key, { session, of })
     }
   }
   return [...runs.values()]
-}
-
-function isUnread(run: Run, state: AgentState): boolean {
-  const { status, updatedAt, organized } = run.session
-  if (status !== 'finished' && status !== 'failed') return false
-  // Filed away in the provider's own app, so it has been dealt with there.
-  if (organized?.settled || organized?.snoozed || organized?.archived) return false
-  if (updatedAt <= state.since) return false
-  const seen = state.seen[run.key]
-  return !seen || seen < updatedAt
 }
 
 function agentLabel(session: Pick<AgentSession, 'kind' | 'prompt'>): string {
@@ -280,14 +248,6 @@ function agentLabel(session: Pick<AgentSession, 'kind' | 'prompt'>): string {
   // The server can be newer than this app. For a kind it does not know, what was asked still names the agent.
   if (!isAgentKind(session.kind) && first) return first
   return agentKindLabel(session.kind)
-}
-
-export function ageLabel(from: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(from)) / 60_000))
-  if (!Number.isFinite(minutes) || minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`
-  return `${Math.floor(minutes / (60 * 24))}d`
 }
 
 function agentOf(url: string, runs: Run[]): Run | null {
@@ -301,30 +261,6 @@ function agentOf(url: string, runs: Run[]): Run | null {
   )
   // Newest run first, so a tab on an agent with several runs counts as the latest.
   return shown.sort((a, b) => b.session.createdAt.localeCompare(a.session.createdAt))[0] ?? null
-}
-
-/** Every unread run a tab on this address is showing. */
-export function runsShownAt(url: string, data: Snapshot | null, state: AgentState): string[] {
-  const runs = collectRuns(indexPrs(data))
-  const shown = agentOf(url, runs)
-  if (!shown) return []
-  return runs.filter((run) => run.session.agentId === shown.session.agentId && isUnread(run, state)).map((run) => run.key)
-}
-
-export function unreadRuns(data: Snapshot | null, state: AgentState): string[] {
-  return collectRuns(indexPrs(data))
-    .filter((run) => isUnread(run, state) && !state.dismissed.includes(run.key))
-    .map((run) => run.key)
-}
-
-/** Drops what is remembered about runs the snapshot no longer has. */
-export function pruneAgentState(state: AgentState, data: Snapshot): AgentState {
-  const keys = new Set(collectRuns(indexPrs(data)).map((run) => run.key))
-  return {
-    since: state.since,
-    seen: Object.fromEntries(Object.entries(state.seen).filter(([key]) => keys.has(key))),
-    dismissed: state.dismissed.filter((key) => keys.has(key)),
-  }
 }
 
 function needs({ pr, list, gone }: Known): number {
@@ -471,6 +407,8 @@ function pathOf(
   }
 }
 
+type AgentTab = { label: string; of: Known; working: boolean }
+
 type Branch = { step: Step; rows: TabInfo[]; subs: Map<string, { step: Step; rows: TabInfo[] }> }
 
 export function buildSidebar(input: {
@@ -482,13 +420,8 @@ export function buildSidebar(input: {
   collapsed: string[]
   /** Linear pages go under their project inside the Linear section. */
   linearByProject?: boolean
-  agentState: AgentState
-  /** Runs read in the tab being looked at. They keep their row until another tab takes over. */
-  held?: string[]
-  now: number
 }): SidebarModel {
-  const { tabs, activeId, data, grouping, prefs, agentState, now } = input
-  const held = new Set(input.held ?? [])
+  const { tabs, activeId, data, grouping, prefs } = input
   const known = indexPrs(data)
   const runs = collectRuns(known)
   const lookup = (url: string): Known | null => {
@@ -496,88 +429,37 @@ export function buildSidebar(input: {
     return ref ? (known.get(ref.key) ?? null) : null
   }
 
-  // Agents.
-  const tabOfRun = new Map<string, number>()
-  const runOfTab = new Map<number, Run>()
+  // Tabs on an agent's page, by the agent. One opened for an agent that is still starting stands for it until its run is known.
+  const agents = new Map<number, AgentTab>()
   for (const tab of tabs) {
     if (tab.pinned) continue
     const run = agentOf(tab.url, runs)
-    if (!run) continue
-    runOfTab.set(tab.id, run)
-    for (const other of runs) if (other.session.agentId === run.session.agentId && !tabOfRun.has(other.key)) tabOfRun.set(other.key, tab.id)
-  }
-  // A tab opened for an agent that is still starting stands for it until its run is in the snapshot.
-  const startingOfTab = new Map<number, { label: string; pr: { key: string; number: number } }>()
-  for (const tab of tabs) {
-    if (tab.pinned || !tab.starting || runOfTab.has(tab.id)) continue
-    const { key, kind } = tab.starting
-    const pr = [...known.values()].find((item) => item.pr.key === key)?.pr
-    if (!pr) continue
-    const label = agentLabel(tab.starting)
-    // The run can be known before the tab has reached its page. The tab is that run's from then on.
-    const run = runs
-      .filter(
-        (item) =>
-          item.pr.key === key &&
-          item.session.kind === kind &&
-          sessionActive(item.session.status) &&
-          !tabOfRun.has(item.key) &&
-          agentLabel(item.session) === label,
-      )
-      .sort((a, b) => b.session.createdAt.localeCompare(a.session.createdAt))[0]
-    if (run) {
-      runOfTab.set(tab.id, run)
-      tabOfRun.set(run.key, tab.id)
-    } else startingOfTab.set(tab.id, { label, pr })
-  }
-  const agentTab = (id: number) => runOfTab.has(id) || startingOfTab.has(id)
-  const markOf = (run: Run): AgentMark => {
-    if (sessionActive(run.session.status)) return 'running'
-    if (!isUnread(run, agentState)) return 'read'
-    return run.session.status === 'failed' ? 'failed' : 'unread'
-  }
-  const agentRow = (run: Run): AgentRow => {
-    const mark = markOf(run)
-    return {
-      key: run.key,
-      label: agentLabel(run.session),
-      number: run.pr.number,
-      mark,
-      age: ageLabel(mark === 'running' ? run.session.createdAt : run.session.updatedAt, now),
-      url: sessionLinks(run.session, input.prefs.t3Origin).webUrl,
-      tabId: tabOfRun.get(run.key) ?? null,
+    if (run) agents.set(tab.id, { label: agentLabel(run.session), of: run.of, working: sessionActive(run.session.status) })
+    else if (tab.starting) {
+      const { key } = tab.starting
+      const of = [...known.values()].find((item) => item.pr.key === key)
+      if (of) agents.set(tab.id, { label: agentLabel(tab.starting), of, working: true })
     }
   }
-  const dismissed = new Set(agentState.dismissed)
-  // One archived in the provider's own app is put away here too.
-  const rows = runs.filter((run) => !run.session.organized?.archived).map(agentRow)
-  const stamp = new Map(runs.map((run) => [run.key, sessionActive(run.session.status) ? run.session.createdAt : run.session.updatedAt]))
-  const newest = (a: AgentRow, b: AgentRow) => stamp.get(b.key)!.localeCompare(stamp.get(a.key)!)
-  const listed = (row: AgentRow) => (row.mark !== 'read' || held.has(row.key)) && !dismissed.has(row.key)
-  const current = rows.filter(listed)
-  const starting = [...startingOfTab].map(
-    ([tabId, { label, pr }]): AgentRow => ({ key: `starting:${tabId}`, label, number: pr.number, mark: 'running', age: 'now', url: null, tabId }),
-  )
-  const agents = [...starting, ...current.filter((row) => row.mark === 'running').sort(newest), ...current.filter((row) => row.mark !== 'running').sort(newest)]
-  const earlier = rows.filter((row) => !listed(row)).sort(newest)
 
   // Tabs.
   const byId = new Map(tabs.map((tab) => [tab.id, tab]))
-  const plain = tabs.filter((tab) => !tab.pinned && !agentTab(tab.id))
+  const plain = tabs.filter((tab) => !tab.pinned)
   const children = new Map<number, TabInfo[]>()
   const top: TabInfo[] = []
-  const offPr = (tab: TabInfo) => !lookup(tab.placedUrl) && !linearRef(tab.placedUrl)
+  const offPr = (tab: TabInfo) => agents.has(tab.id) || (!lookup(tab.placedUrl) && !linearRef(tab.placedUrl))
   // The pull request a page that is not one came from, when the dashboard knows it.
-  const originOf = (tab: TabInfo) => (offPr(tab) && tab.origin ? (known.get(tab.origin) ?? null) : null)
+  // An agent's page belongs to the pull request the agent works on.
+  const originOf = (tab: TabInfo) => agents.get(tab.id)?.of ?? (offPr(tab) && tab.origin ? (known.get(tab.origin) ?? null) : null)
   // Where the sidebar files a tab: the pull request it shows, or the one it came from.
-  const placeOf = (tab: TabInfo) => lookup(tab.placedUrl) ?? originOf(tab)
+  const placeOf = (tab: TabInfo) => agents.get(tab.id)?.of ?? lookup(tab.placedUrl) ?? originOf(tab)
   for (const tab of plain) {
     const parent = tab.parent === null ? null : byId.get(tab.parent)
     // A page goes under the tab it was opened from, or else under a tab on the pull request it came from.
     const origin = originOf(tab)
     const host = !offPr(tab)
       ? null
-      : parent && !parent.pinned && !agentTab(parent.id) && lookup(parent.placedUrl)
+      : parent && !parent.pinned && !agents.has(tab.id) && lookup(parent.placedUrl)
         ? parent
         : origin
           ? plain.find((other) => lookup(other.placedUrl) === origin)
@@ -586,27 +468,29 @@ export function buildSidebar(input: {
     else top.push(tab)
   }
 
-  const activeRuns = new Set([
-    ...runs.filter((run) => sessionActive(run.session.status)).map((run) => run.pr.key),
-    ...[...startingOfTab.values()].map(({ pr }) => pr.key),
+  const busy = new Set([
+    ...runs.filter((run) => sessionActive(run.session.status)).map((run) => run.of.pr.key),
+    ...[...agents.values()].filter((agent) => agent.working).map((agent) => agent.of.pr.key),
   ])
   const rowOf = (tab: TabInfo): TabRow => {
-    const shown = lookup(tab.url)
+    const agent = agents.get(tab.id)
+    const shown = agent ? null : lookup(tab.url)
     return {
       id: tab.id,
-      title: shown ? shown.pr.title : tab.title,
+      title: agent ? agent.label : shown ? shown.pr.title : tab.title,
       favicon: tab.favicon,
       loading: tab.loading,
-      number: shown ? shown.pr.number : null,
+      number: agent ? agent.of.pr.number : shown ? shown.pr.number : null,
       ci: shown && !shown.gone ? shown.pr.ci : null,
       gone: shown?.gone ?? null,
       needs: shown ? needs(shown) : 0,
-      agent: shown ? activeRuns.has(shown.pr.key) : false,
+      agent: shown ? busy.has(shown.pr.key) : false,
+      working: agent?.working ?? false,
     }
   }
 
   const nodes: SidebarNode[] = []
-  const order: number[] = agents.concat(earlier).flatMap((row) => (row.tabId === null ? [] : [row.tabId]))
+  const order: number[] = []
   const crumbs = new Map<number, string[]>()
   const push = (tab: TabInfo, depth: number, visible: boolean, path: string[], drawn?: Drawn) => {
     for (const [index, item] of [tab, ...(children.get(tab.id) ?? [])].entries()) {
@@ -699,45 +583,29 @@ export function buildSidebar(input: {
     }
   }
 
-  // Agent tabs live in the agents menu, as they do in the sidebar. The one being looked at stays, so the strip shows where you are.
-  const strip: StripTab[] = tabs
-    .filter((tab) => tab.id === activeId || !agentTab(tab.id))
-    .map((tab) => {
-      const run = runOfTab.get(tab.id)
-      const begun = startingOfTab.get(tab.id)
-      const shown = tab.pinned || run || begun ? null : lookup(tab.url)
-      return {
-        id: tab.id,
-        pinned: tab.pinned,
-        title: run ? agentLabel(run.session) : begun ? begun.label : shown ? prTitle(shown.pr) : tab.title,
-        favicon: tab.favicon,
-        loading: tab.loading,
-        ci: shown && !shown.gone ? shown.pr.ci : null,
-        gone: shown?.gone ?? null,
-        agent: run ? markOf(run) : begun ? 'running' : null,
-      }
-    })
+  const strip: StripTab[] = tabs.map((tab) => {
+    const agent = agents.get(tab.id)
+    const shown = tab.pinned || agent ? null : lookup(tab.url)
+    return {
+      id: tab.id,
+      pinned: tab.pinned,
+      title: agent ? agent.label : shown ? prTitle(shown.pr) : tab.title,
+      favicon: tab.favicon,
+      loading: tab.loading,
+      ci: shown && !shown.gone ? shown.pr.ci : null,
+      gone: shown?.gone ?? null,
+      working: agent?.working ?? false,
+    }
+  })
 
   const active = byId.get(activeId)
-  const activeRun = runOfTab.get(activeId)
-  const activeStart = startingOfTab.get(activeId)
-  const activePr = active && !active.pinned && !activeRun && !activeStart ? lookup(active.url) : null
-  const crumb = !active
-    ? []
-    : active.pinned
-      ? [active.title]
-      : activeRun
-        ? ['Agents', `${agentLabel(activeRun.session)} · #${activeRun.pr.number}`]
-        : activeStart
-          ? ['Agents', `${activeStart.label} · #${activeStart.pr.number}`]
-          : [...(crumbs.get(activeId) ?? []), activePr ? prTitle(activePr.pr) : active.title]
+  const activeAgent = agents.get(activeId)
+  const activePr = active && !active.pinned && !activeAgent ? lookup(active.url) : null
+  const name = activeAgent ? `${activeAgent.label} · #${activeAgent.of.pr.number}` : activePr ? prTitle(activePr.pr) : active?.title
+  const crumb = !active || name === undefined ? [] : [...(crumbs.get(activeId) ?? []), name]
 
   return {
     nodes,
-    agents,
-    earlier,
-    running: agents.filter((row) => row.mark === 'running').length,
-    unread: agents.filter((row) => row.mark === 'unread' || row.mark === 'failed').length,
     strip,
     order,
     crumb,
