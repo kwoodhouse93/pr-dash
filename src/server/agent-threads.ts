@@ -29,6 +29,7 @@ export function agentThreads(
   t3Origins: Record<string, string>,
   machines: MachineListing[],
   routing: AgentRouting | null = null,
+  { activity = false }: { activity?: boolean } = {},
 ): AgentThreads {
   const environments = [null, ...Object.keys(t3Origins)]
   const clouds = AGENT_PROVIDERS.map((provider) => provider.id).filter((id) => isCloudProvider(id) && providerEnabled(routing, id))
@@ -36,7 +37,7 @@ export function agentThreads(
     const name = nameOf(id, machines, t3Origins)
     return name ? [[id ?? LOCAL_ENVIRONMENT, name] as const] : []
   })
-  const live = from.t3?.going(environments) ?? []
+  const live = from.t3?.going(environments, { activity }) ?? []
   const used = from.tokens?.ofThreads(live, from.open ?? new Map(), machines, t3Origins)
   const going = live.map(({ worktree: _, status, ...thread }) => ({
     ...thread,
@@ -64,6 +65,7 @@ export function agentThreads(
       tookMs: null,
       costUsd: null,
       tokens: session.tokens,
+      branch: session.branch,
     }),
   )
   return {

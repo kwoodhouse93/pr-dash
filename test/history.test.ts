@@ -186,6 +186,18 @@ describe('the history file', () => {
     expect(history.day('2026-11-29').sessions).toEqual([])
   })
 
+  it('gives what each session was doing lately, by its key', () => {
+    history.record(NOON - 60 * MINUTE_MS, [moment()], [])
+    history.record(NOON, [moment()], [])
+    history.record(NOON + MINUTE_MS, [moment({ doing: 'waiting' })], [])
+    expect(history.recent(NOON)).toEqual({
+      't3::a': [
+        { from: NOON, to: NOON + MINUTE_MS, doing: 'working' },
+        { from: NOON + MINUTE_MS, to: NOON + 2 * MINUTE_MS, doing: 'waiting' },
+      ],
+    })
+  })
+
   it('gives a cloud session the time its provider says it took, and a machine every five minutes', () => {
     history.record(NOON, [moment({ key: 'inspect::x', source: 'inspect', machine: null, doing: null, tookMs: 20 * MINUTE_MS, reportedCostUsd: 1.5 })], [])
     for (let index = 0; index < 10; index += 1) history.record(NOON, [], [machineMinute(NOON + index * MINUTE_MS, { cpu: index < 5 ? 0.2 : 0.4 })])

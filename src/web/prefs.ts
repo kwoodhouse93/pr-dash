@@ -6,6 +6,7 @@ import { animationsOf, type Animations } from './animations.ts'
 import { notificationsOf, type Notifications } from './notifications.ts'
 import type { PrLinkHost } from './pr-links.tsx'
 import type { ActivityView } from './activity.tsx'
+import type { AgentsGroup } from './agent-lines.ts'
 import type { AgentsView } from './history.tsx'
 import { SETTINGS_TABS, type SettingsTab } from './settings.tsx'
 
@@ -31,6 +32,8 @@ export type Preferences = {
   activityView: ActivityView
   /** Which side of Agents was last on screen. */
   agentsView: AgentsView
+  /** What the Agents page is grouped by. */
+  agentsGroup: AgentsGroup
   /** The group of Settings last on screen. */
   settingsTab: SettingsTab
   prLinks: PrLinkHost
@@ -76,6 +79,7 @@ export function loadPreferences(): Preferences {
       page,
       activityView: raw.activityView === 'agents' ? 'agents' : 'pulls',
       agentsView: raw.agentsView === 'history' ? 'history' : 'now',
+      agentsGroup: raw.agentsGroup === 'machine' || raw.agentsGroup === 'pull' ? raw.agentsGroup : 'state',
       settingsTab: SETTINGS_TABS.find((tab) => tab === raw.settingsTab) ?? 'repositories',
       prLinks: raw.prLinks === 'github' || raw.prLinks === 'graphite' ? raw.prLinks : 'dash',
       theme: themeOf(raw.theme).id,
@@ -111,6 +115,7 @@ function fresh(): Preferences {
     page: 'mine',
     activityView: 'pulls',
     agentsView: 'now',
+    agentsGroup: 'state',
     settingsTab: 'repositories',
     prLinks: 'dash',
     theme: DEFAULT_THEME,

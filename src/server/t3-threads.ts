@@ -1,4 +1,6 @@
 import type { AgentThread } from '../shared/agent-threads.ts'
+import type { AgentActivity } from '../shared/types.ts'
+import { activityNote, t3Activity, type T3ActivityItem } from './agent-activity.ts'
 import { t3Tool } from './t3-mcp.ts'
 import { remoteThreadLink } from './t3.ts'
 
@@ -8,6 +10,9 @@ export type T3LiveThread = Pick<AgentThread, 'threadId' | 'environmentId' | 'tit
   status: 'working' | 'waiting' | 'paused'
   /** Null while its worktree is being made, and for a thread that works in the project's own folder. */
   worktree: string | null
+  branch?: string | null
+  /** What it is doing, what it last said, or what it asks. Read only while someone is looking. */
+  activity?: AgentActivity | null
 }
 
 type ListedThread = {
@@ -18,6 +23,8 @@ type ListedThread = {
   relationshipToParent?: unknown
   link?: unknown
   createdAt?: unknown
+  updatedAt?: unknown
+  latestRunId?: unknown
   pullRequests?: { repository?: unknown; number?: unknown; state?: unknown }[]
 }
 
@@ -31,6 +38,8 @@ export const READ_MS = 10_000
 export const RETRY_MS = 60_000
 /** How long the last answer stands while T3 Code does not give another. */
 export const STALE_MS = 60_000
+/** How long after someone last looked the threads' activity is still read. */
+export const LOOKED_MS = 30_000
 
 /** Where a thread opens. Another machine's is addressed as a session's there is; this machine's is the link T3 Code gives. */
 function pageOf(threadId: string, environmentId: string | null, link: unknown): string | null {
@@ -61,11 +70,32 @@ export function liveThreads(listed: ListedThread[], environmentId: string | null
   })
 }
 
-type Environment = { reading: boolean; failed: boolean; nextAt: number; readAt: number; threads: T3LiveThread[]; worktrees: Map<string, string | null> }
+/** What a thread's own page says and the list does not. */
+type Detail = Pick<T3LiveThread, 'worktree'> & {
+  branch: string | null
+  activity: AgentActivity | null
+  /** The question it waited on when it was last read. */
+  asks: string | null
+  /** Its worktree can still come. */
+  unplaced: boolean
+  /** When the thread had last changed as its activity was read, or null when that has not been read. */
+  activityAt: string | null
+}
+
+type Environment = {
+  reading: boolean
+  failed: boolean
+  nextAt: number
+  readAt: number
+  /** When someone last looked at what the threads are doing. */
+  lookedAt: number
+  threads: T3LiveThread[]
+  details: Map<string, Detail>
+}
 
 export type T3Threads = {
-  /** What is known now of the threads going in these environments, null being the one on this machine. */
-  going(environments: (string | null)[]): T3LiveThread[]
+  /** What is known now of the threads going in these environments, null being the one on this machine. `activity` reads what each is doing too. */
+  going(environments: (string | null)[], options?: { activity?: boolean }): T3LiveThread[]
   /** Which of these are being read with nothing recent known, so that they gave no threads says nothing. */
   unread(environments: (string | null)[]): (string | null)[]
   /** Which of these have their threads listed. One T3 Code could not be asked about, as when it is not signed in to, has not. */
@@ -80,29 +110,66 @@ export type T3Threads = {
 export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.now): T3Threads {
   const known = new Map<string | null, Environment>()
 
+  /** The question a thread waits on, which its newest messages may not say. */
+  async function question(where: object, threadId: string): Promise<string | null> {
+    const { requestIds = [] } = await tool<{ requestIds?: string[] }>('t3_pending_request', { ...where, threadId, action: 'list' }, 20_000)
+    if (!requestIds[0]) return null
+    const asked = await tool<{ questions?: { question?: string }[] }>(
+      't3_pending_request',
+      { ...where, threadId, action: 'read', requestId: requestIds[0] },
+      20_000,
+    )
+    return activityNote(asked.questions?.[0]?.question)
+  }
+
+  /** One thread's detail, read again only where something may have changed. A read that fails leaves what was known. */
+  async function detail(where: object, listed: ListedThread, live: { threadId: string; status: T3LiveThread['status'] }, looked: boolean, seen?: Detail) {
+    const { threadId } = live
+    // Without a time of its last change, it may always have changed.
+    const changedAt = typeof listed.updatedAt === 'string' ? listed.updatedAt : null
+    const active = looked && (!changedAt || seen?.activityAt !== changedAt)
+    if (seen && !seen.unplaced && !active) return seen
+    const args = active ? { view: 'activity', limit: 20, maxCharsPerItem: 400 } : { limit: 1, maxCharsPerItem: 1 }
+    const [shown, asks] = await Promise.all([
+      tool<{ thread?: { worktreePath?: unknown; branch?: unknown }; items?: T3ActivityItem[] }>(
+        't3_thread_read',
+        { ...where, threadId, ...args },
+        20_000,
+      ).catch(() => null),
+      active && live.status === 'waiting' ? question(where, threadId).catch(() => null) : null,
+    ])
+    if (!shown?.thread) return seen
+    const worktree = typeof shown.thread.worktreePath === 'string' ? shown.thread.worktreePath : null
+    const activity = active ? t3Activity(shown.items ?? [], String(listed.latestRunId ?? '')) : null
+    return {
+      worktree,
+      branch: typeof shown.thread.branch === 'string' ? shown.thread.branch : null,
+      unplaced: !worktree && STARTING.has(String(listed.status)),
+      activity: activity ? { note: activity.note ?? seen?.activity?.note ?? null, doing: activity.doing } : (seen?.activity ?? null),
+      asks: active ? asks : (seen?.asks ?? null),
+      activityAt: active ? changedAt : (seen?.activityAt ?? null),
+    } satisfies Detail
+  }
+
   async function read(id: string | null, environment: Environment) {
     const where = id ? { environmentId: id } : {}
     try {
       const { threads = [] } = await tool<{ threads?: ListedThread[] }>('t3_thread_list', { ...where, allProjects: true, statuses: ACTIVE, limit: 100 }, 20_000)
-      const starting = new Set(threads.filter((thread) => STARTING.has(String(thread.status))).map((thread) => thread.threadId))
       const live = liveThreads(threads, id)
-      // The list does not say where a thread works, so each new one is read once.
-      const worktrees = new Map<string, string | null>()
+      const listed = new Map(threads.map((thread) => [thread.threadId, thread]))
+      const looked = now() - environment.lookedAt < LOOKED_MS
+      const details = new Map<string, Detail>()
       await Promise.all(
-        live.map(async ({ threadId }) => {
-          const seen = environment.worktrees.get(threadId)
-          if (seen !== undefined) return worktrees.set(threadId, seen)
-          const shown = await tool<{ thread?: { worktreePath?: unknown } }>(
-            't3_thread_read',
-            { ...where, threadId, limit: 1, maxCharsPerItem: 1 },
-            20_000,
-          ).catch(() => null)
-          const worktree = typeof shown?.thread?.worktreePath === 'string' ? shown.thread.worktreePath : null
-          if (worktree || (shown?.thread && !starting.has(threadId))) worktrees.set(threadId, worktree)
+        live.map(async (thread) => {
+          const found = await detail(where, listed.get(thread.threadId)!, thread, looked, environment.details.get(thread.threadId))
+          if (found) details.set(thread.threadId, found)
         }),
       )
-      environment.worktrees = worktrees
-      environment.threads = live.map((thread) => ({ ...thread, worktree: worktrees.get(thread.threadId) ?? null }))
+      environment.details = details
+      environment.threads = live.map((thread) => {
+        const { worktree = null, branch = null, activity = null, asks = null } = details.get(thread.threadId) ?? {}
+        return { ...thread, worktree, branch, activity: asks ? { note: asks, doing: activity?.doing ?? null } : activity }
+      })
       environment.readAt = now()
       environment.nextAt = now() + READ_MS
       environment.failed = false
@@ -117,10 +184,23 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
   const recent = (environment: Environment) => now() - environment.readAt < STALE_MS
 
   return {
-    going: (environments) =>
+    going: (environments, { activity = false } = {}) =>
       environments.flatMap((id) => {
-        const environment = known.get(id) ?? { reading: false, failed: false, nextAt: -Infinity, readAt: -Infinity, threads: [], worktrees: new Map() }
+        const environment = known.get(id) ?? {
+          reading: false,
+          failed: false,
+          nextAt: -Infinity,
+          readAt: -Infinity,
+          lookedAt: -Infinity,
+          threads: [],
+          details: new Map(),
+        }
         known.set(id, environment)
+        if (activity) {
+          // Someone has just started looking, so what is known lacks what each thread is doing.
+          if (now() - environment.lookedAt >= LOOKED_MS && !environment.failed) environment.nextAt = -Infinity
+          environment.lookedAt = now()
+        }
         if (!environment.reading && now() >= environment.nextAt) {
           environment.reading = true
           void read(id, environment)

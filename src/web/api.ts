@@ -115,7 +115,7 @@ export const api = {
   agentChecks: () => request<AgentChecks>('/api/agents/checks'),
   history: () => request<HistoryDays>('/api/history'),
   historyDay: (day: string) => request<HistoryDay>(`/api/history/${day}`),
-  agentThreads: () => request<AgentThreads>('/api/agents/threads'),
+  agentThreads: (shown: boolean) => request<AgentThreads>(`/api/agents/threads${shown ? '?shown=1' : ''}`),
   pairT3: () => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', {}),
   pairT3Remote: (environmentId: string, ssh: string) => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', { environmentId, ssh }),
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),
