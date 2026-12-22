@@ -14,6 +14,47 @@ export type Transcript = {
   earlier: number | null
   /** How the session ended, or null while it has not. */
   ended: 'finished' | 'failed' | 'cancelled' | null
+  /** It has stopped for something: an answer, or anything else it waits on. */
+  waiting: boolean
+  /** What it asks and can be answered here. Null as well while it waits for a permission, which cannot be given from here. */
+  asks: Asked | null
+}
+
+/** The refusal's code when PR Dash's sign-in to T3 Code allows less than the thread has. */
+export const T3_ACCESS = 'T3_ACCESS'
+
+/** Questions a session asked together. They are answered together too. */
+export type Asked = { requestId: string; questions: Question[] }
+
+export type Question = {
+  id: string
+  header: string
+  question: string
+  options: { label: string; description: string /** What to answer with, where that is not the label. */; value?: string }[]
+  multiSelect?: boolean
+  /** The fewest to pick, when several can be. */
+  minSelections?: number
+  /** Whether an answer can be written instead. Unless it says no, it can. */
+  allowCustomAnswer?: boolean
+  required?: boolean
+}
+
+/** What was picked or written for one question. Writing takes the place of picking, and the other way round. */
+export type Pick = { values: string[]; text: string }
+
+/** By question id: the option picked, a list where several can be, or what was written. */
+export type Answers = Record<string, string | string[]>
+
+/** What to send for these picks, or null while a question still needs one. */
+export function answersOf(questions: Question[], picks: Record<string, Pick>): Answers | null {
+  const answers: Answers = {}
+  for (const { id, multiSelect, minSelections = 1, required } of questions) {
+    const { values = [], text = '' } = picks[id] ?? {}
+    if (text.trim()) answers[id] = text.trim()
+    else if (values.length >= (multiSelect ? Math.max(1, minSelections) : 1)) answers[id] = multiSelect ? values : values[0]!
+    else if (required !== false || values.length > 0) return null
+  }
+  return Object.keys(answers).length > 0 ? answers : null
 }
 
 /** A stretch of the conversation as it is drawn: a message, or the steps between two of them. */

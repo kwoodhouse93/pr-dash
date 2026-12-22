@@ -955,6 +955,8 @@ function replyHint(note: FeedbackNote): string {
   return `Posts a reply that quotes this comment, ${extra.join(' and ')}.`
 }
 
+const REPLY_WORDS = { label: 'Reply', shut: 'Reply…', open: 'Write a reply. Markdown is supported.', send: 'Reply', sending: 'Replying' }
+
 export function ReplyForm({
   hint,
   shut = false,
@@ -963,6 +965,7 @@ export function ReplyForm({
   error,
   onSubmit,
   extra,
+  words = REPLY_WORDS,
 }: {
   hint?: string
   /** Starts as one line, and opens out once it is clicked into. */
@@ -973,6 +976,7 @@ export function ReplyForm({
   // biome-ignore lint/suspicious/noConfusingVoidType: a handler that returns nothing has sent the reply, and false says it did not
   onSubmit: (body: string) => Promise<void | false>
   extra?: ReactNode
+  words?: typeof REPLY_WORDS
 }) {
   const [text, setText] = useState('')
   const [wide, setWide] = useState(!shut)
@@ -996,8 +1000,8 @@ export function ReplyForm({
       <MarkdownEditor
         value={text}
         rows={wide ? 4 : 1}
-        placeholder={wide ? 'Write a reply. Markdown is supported.' : 'Reply…'}
-        ariaLabel="Reply"
+        placeholder={wide ? words.open : words.shut}
+        ariaLabel={words.label}
         disabled={disabled}
         onFocus={() => setWide(true)}
         onChange={setText}
@@ -1006,7 +1010,7 @@ export function ReplyForm({
       {error ? <p className="launch-error">{error}</p> : null}
       <div className="thread-actions">
         <button type="submit" className="primary" disabled={disabled || text.trim().length === 0}>
-          {pending ? 'Replying' : 'Reply'}
+          {pending ? words.sending : words.send}
         </button>
         {extra}
       </div>

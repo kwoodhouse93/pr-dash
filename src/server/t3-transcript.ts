@@ -1,10 +1,15 @@
-import type { Transcript, TranscriptItem } from '../shared/transcript.ts'
+import { type Answers, type Asked, T3_ACCESS, type Transcript, type TranscriptItem } from '../shared/transcript.ts'
 import { stepKind, t3Doing, type T3ActivityItem } from './agent-activity.ts'
-import { t3Tool } from './t3-mcp.ts'
+import { Refused } from './errors.ts'
+import { T3ToolError, t3Tool } from './t3-mcp.ts'
 
 type Tool = <T>(name: string, args: Record<string, unknown>, timeoutMs?: number) => Promise<T>
 type Item = T3ActivityItem & { itemId: string; position: number; textTruncated?: boolean }
-type Shown = { thread?: { status?: string }; items?: (T3ActivityItem & { itemId?: string; textTruncated?: boolean })[] }
+type Thread = { environmentId: string | null; threadId: string }
+type Shown = {
+  thread?: { status?: string; pendingRequestCount?: number; pendingQuestionRequestIds?: string[] }
+  items?: (T3ActivityItem & { itemId?: string; textTruncated?: boolean })[]
+}
 
 /** The most T3 Code gives in one read. */
 const ITEMS = 100
@@ -27,20 +32,16 @@ const EARLIER_READS = 4
 const MESSAGE_READS = 6
 
 /** A stretch of a T3 Code thread's conversation: the newest, or the one before `before`. */
-export async function t3Transcript(
-  { environmentId, threadId, before }: { environmentId: string | null; threadId: string; before: number | null },
-  tool: Tool = t3Tool,
-): Promise<Transcript> {
-  const look = (args: Record<string, unknown>) =>
-    tool<Shown>('t3_thread_read', { ...(environmentId ? { environmentId } : {}), threadId, limit: ITEMS, ...args }, TIMEOUT_MS)
+export async function t3Transcript({ before, ...thread }: Thread & { before: number | null }, tool: Tool = t3Tool): Promise<Transcript> {
+  const look = (args: Record<string, unknown>) => tool<Shown>('t3_thread_read', { ...at(thread), limit: ITEMS, ...args }, TIMEOUT_MS)
 
   // The newest is read over and over, so it is one read. Going back is asked for, so it goes further.
   let items: Item[] = []
   let from = before
-  let status: string | undefined
+  let state: Shown['thread']
   for (let reads = 0; reads < (before === null ? 1 : EARLIER_READS) && from !== 0; reads++) {
     const page = await look({ view: 'activity', maxCharsPerItem: STEP_CHARS, ...(from === null ? {} : { beforePosition: from }) })
-    status = page.thread?.status
+    state = page.thread
     const found = placed(page)
     if (found.length === 0) {
       from = 0
@@ -60,6 +61,8 @@ export async function t3Transcript(
     const reached = found.at(-1)?.position ?? Infinity
     next = cut.find((item) => item.position > reached)
   }
+  // Its status can still be running while it waits on a question.
+  const requestId = before === null ? state?.pendingQuestionRequestIds?.[0] : undefined
   return {
     items: items.flatMap((item): TranscriptItem[] => {
       const place = { id: item.itemId, at: item.position }
@@ -71,9 +74,45 @@ export async function t3Transcript(
       return doing ? [{ ...place, type: 'step', kind: stepKind(item), text: doing }] : []
     }),
     earlier: from || null,
-    ended: ENDED[status ?? ''] ?? null,
+    ended: ENDED[state?.status ?? ''] ?? null,
+    waiting: state?.status === 'waiting' || (state?.pendingRequestCount ?? 0) > 0,
+    // The conversation is worth showing even when its question cannot be read.
+    asks: requestId ? await asked(thread, requestId, tool).catch(() => null) : null,
   }
 }
+
+async function asked(thread: Thread, requestId: string, tool: Tool): Promise<Asked | null> {
+  const { questions = [] } = await tool<Partial<Asked>>('t3_pending_request', { ...at(thread), action: 'read', requestId }, TIMEOUT_MS)
+  return questions.length > 0 ? { requestId, questions } : null
+}
+
+export async function answerT3(thread: Thread, requestId: string, answers: Answers, tool: Tool = t3Tool): Promise<void> {
+  await write(tool, 't3_pending_request', { ...at(thread), action: 'respond', requestId, answers })
+}
+
+/** Sends a thread a message: read between its steps while it is at work, and otherwise its next turn. `sendId` keeps a second try from sending it twice. */
+export async function messageT3(thread: Thread, message: string, sendId: string, tool: Tool = t3Tool): Promise<void> {
+  await write(tool, 't3_thread_send', { ...at(thread), message, mode: 'auto', clientRequestId: sendId })
+}
+
+/** T3 Code takes nothing for a thread that has more access than PR Dash was given when it was connected. */
+async function write(tool: Tool, name: string, args: Record<string, unknown>): Promise<void> {
+  try {
+    await tool(name, args, TIMEOUT_MS)
+  } catch (error) {
+    if (!(error instanceof T3ToolError) || error.code !== 'runtime_mode_escalation_denied') throw error
+    if (error.message.includes('environment link')) {
+      throw new Refused('T3 Code’s link to that machine allows less access than this session has. Link it again in T3 Code with more access.', 403)
+    }
+    throw new Refused(
+      'This session has more access than PR Dash was given in T3 Code. Connect again under Agents in Settings, and pick Full access on T3 Code’s page.',
+      403,
+      T3_ACCESS,
+    )
+  }
+}
+
+const at = ({ environmentId, threadId }: Thread) => ({ ...(environmentId ? { environmentId } : {}), threadId })
 
 /** The entries of a read, oldest first. */
 const placed = ({ items = [] }: Shown): Item[] =>

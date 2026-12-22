@@ -19,7 +19,8 @@ import { fetchPullFeedback } from '../github-feedback.ts'
 import { installedOrcaAgents, openOrcaWorktree, orcaEnvironments, replyToOrcaAgent } from '../orca.ts'
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
 import { t3Origins } from '../t3-remotes.ts'
-import { t3Transcript } from '../t3-transcript.ts'
+import type { Answers } from '../../shared/transcript.ts'
+import { answerT3, messageT3, t3Transcript } from '../t3-transcript.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes, tagged } from './http.ts'
 
@@ -81,6 +82,33 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
     if (before !== undefined && !/^\d+$/.test(before)) throw new Refused('That is not a place in a conversation.')
     const transcript = await t3Transcript({ threadId: thread, environmentId: environment || null, before: before === undefined ? null : Number(before) })
     return tagged(c, JSON.stringify(transcript))
+  })
+
+  /** The thread a message or an answer is for. It can set an agent to work, so like reading one it is only for a dashboard here. */
+  const threadOf = ({ thread, environment }: { thread?: unknown; environment?: unknown }) => {
+    if (!loopbackOnly) throw new Refused('Sessions are only answered when the dashboard runs on this machine.', 403)
+    if (typeof thread !== 'string' || !thread) throw new Refused('Say which session this is for.')
+    return { threadId: thread, environmentId: typeof environment === 'string' && environment ? environment : null }
+  }
+
+  app.post('/api/agents/session/message', async (c) => {
+    const body = await read<{ thread: unknown; environment: unknown; text: unknown; sendId: unknown }>(c)
+    const thread = threadOf(body)
+    const text = typeof body.text === 'string' ? body.text.trim() : ''
+    if (!text) throw new Refused('Write a message first.')
+    if (text.length > PROMPT_LIMIT) throw new Refused(`Keep the message under ${PROMPT_LIMIT} characters.`)
+    if (typeof body.sendId !== 'string' || !body.sendId) throw new Refused('The message has no id.')
+    await messageT3(thread, text, body.sendId)
+    return c.json({ sent: true })
+  })
+
+  app.post('/api/agents/session/answer', async (c) => {
+    const body = await read<{ thread: unknown; environment: unknown; requestId: unknown; answers: unknown }>(c)
+    const thread = threadOf(body)
+    if (typeof body.requestId !== 'string' || !body.requestId) throw new Refused('Say which question this answers.')
+    if (!isAnswers(body.answers)) throw new Refused('Pick or write an answer first.')
+    await answerT3(thread, body.requestId, body.answers)
+    return c.json({ sent: true })
   })
 
   app.post('/api/agents', async (c) => {
@@ -237,3 +265,10 @@ function openThread(threads: ThreadFix[], id: string): ThreadFix {
   if (!thread) throw new Refused('That review thread is resolved, or GitHub no longer lists it.', 409)
   return thread
 }
+
+const isAnswers = (value: unknown): value is Answers =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).length > 0 &&
+  Object.values(value).every((answer) => typeof answer === 'string' || (Array.isArray(answer) && answer.every((part) => typeof part === 'string')))
