@@ -1,11 +1,9 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { onDesktopEvent } from '../shared/desktop-events.ts'
+import { type ReactNode, useState } from 'react'
 import type { MachineListing, MachinePowerAction, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
 import { type Level, type MachineState, memoryLines, worstState } from '../shared/machines.ts'
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
-import { type MachineFeed, setAlerting, TRACE_MS, useMachineFeed } from './machine-feed.ts'
-import { ClickCard, CloseButton, PopBody, useMenuClose } from './menus.tsx'
+import { type MachineFeed, TRACE_MS, useMachineFeed } from './machine-feed.ts'
 import { Fold } from './motion.tsx'
 import { fold } from './sounds.ts'
 import { toastError } from './toasts.tsx'
@@ -26,116 +24,23 @@ export function stateWord(state: MachineState): string | null {
   return STATE_WORDS[state] ?? null
 }
 
-/** The pip on the top bar's button: the state most in need of a look, or none while every machine is fine or stopped. */
-export function buttonState(states: MachineState[]): MachineState | null {
+/** The state most in need of a look, or none while every machine is fine or stopped. */
+export function worthALook(states: MachineState[]): MachineState | null {
   const worst = worstState(states)
   return worst === 'fine' || worst === 'stopped' ? null : worst
 }
 
-/** Only machines added here get the button, so nobody has a new icon in the top bar until they set one up. */
-export function wantsMachinesButton(machines: MachineListing[] | null): boolean {
+/** Machines are on the rail and in the status bar only once one is added, so nobody has a new icon until they set one up. */
+export function wantsMachines(machines: MachineListing[] | null): boolean {
   return machines?.some((machine) => !machine.host) ?? false
 }
 
-/** The top bar's Machines button and its popover. */
-export function MachinesButton({
-  machines,
-  onMachines,
-  onAllMachines,
-}: {
-  machines: MachineListing[]
-  onMachines: (machines: MachineListing[]) => void
-  onAllMachines: () => void
-}) {
-  const feed = useMachineFeed(true)
-  useEffect(() => setAlerting(machines), [machines])
-  const shown = machines.filter((machine) => machine.shown)
-  const states = shown.flatMap((machine) => feed.ticks.get(machine.id)?.state ?? [])
-  const pip = buttonState(states)
-  const label = pip ? `Machines · ${stateWord(pip)}` : 'Machines'
-  const button = useRef<HTMLButtonElement>(null)
-  // The desktop app's sidebar reads this off the page, to link to the machines while this button is here and to show its pip.
-  useEffect(() => {
-    document.documentElement.dataset.machines = pip ?? 'fine'
-  }, [pip])
-  useEffect(
-    () => () => {
-      delete document.documentElement.dataset.machines
-    },
-    [],
-  )
-  // The sidebar's link opens the list. One already open stays, as it may have been left open behind another tab.
-  useEffect(
-    () =>
-      onDesktopEvent(window, 'pr-dash:machines', () => {
-        if (button.current?.getAttribute('aria-expanded') !== 'true') button.current?.click()
-      }),
-    [],
-  )
-  return (
-    <ClickCard
-      buttonRef={button}
-      id="machines"
-      className="tool-btn machines-tool"
-      ariaLabel={label}
-      align="end"
-      panelClassName="machines-pop"
-      label={
-        <>
-          <Icon name="machines" />
-          {pip ? <span className="pip machine-pip" data-state={pip} /> : null}
-        </>
-      }
-    >
-      <MachinesPanel machines={shown} feed={feed} onMachines={onMachines} onAllMachines={onAllMachines} />
-    </ClickCard>
-  )
-}
-
-export function MachinesPanel({
-  machines,
-  feed,
-  onMachines,
-  onAllMachines,
-}: {
-  machines: MachineListing[]
-  feed: MachineFeed
-  onMachines: (machines: MachineListing[]) => void
-  onAllMachines: () => void
-}) {
-  const close = useMenuClose()
-  return (
-    <>
-      <header className="pop-head machines-head">
-        <div className="pop-title">
-          <h3>Machines</h3>
-        </div>
-        <button
-          type="button"
-          className="text-btn"
-          onClick={() => {
-            close()
-            onAllMachines()
-          }}
-        >
-          All machines
-        </button>
-        <CloseButton onClose={close} />
-      </header>
-      <PopBody list className="machines-list">
-        {machines.map((machine) => (
-          <MachineRow
-            key={machine.id}
-            machine={machine}
-            tick={feed.ticks.get(machine.id) ?? null}
-            readings={feed.readings.get(machine.id) ?? []}
-            sessions={feed.sessions.get(machine.id) ?? []}
-            onMachines={onMachines}
-          />
-        ))}
-      </PopBody>
-    </>
-  )
+/** The state of each machine that is shown and has been heard from. */
+export function shownStates(machines: MachineListing[], ticks: MachineFeed['ticks']): { name: string; state: MachineState }[] {
+  return machines.flatMap((machine) => {
+    const state = machine.shown ? ticks.get(machine.id)?.state : undefined
+    return state ? [{ name: machine.name, state }] : []
+  })
 }
 
 /** What the machines have cost today between them, or null when none says, or they are not all in one currency. */
@@ -200,7 +105,6 @@ export function MachinesPage({
           tick={feed.ticks.get(machine.id) ?? null}
           readings={feed.readings.get(machine.id) ?? []}
           sessions={feed.sessions.get(machine.id) ?? []}
-          startOpen
           onMachines={onMachines}
         />
       ))}
@@ -221,15 +125,12 @@ export function MachineRow({
   tick,
   readings,
   sessions = [],
-  startOpen = false,
   onMachines,
 }: {
   machine: MachineListing
   tick: MachineTick | null
   readings: MachineReading[]
   sessions?: MachineSession[]
-  /** What runs on it is open until folded, as on the page, where there is room. */
-  startOpen?: boolean
   onMachines: (machines: MachineListing[]) => void
 }) {
   const [confirming, setConfirming] = useState(false)
@@ -286,7 +187,7 @@ export function MachineRow({
       {!quiet && reading ? (
         <>
           <Stats machine={machine} tick={tick!} readings={readings} />
-          <Sessions sessions={sessions} state={state} startOpen={startOpen} />
+          <Sessions sessions={sessions} state={state} />
         </>
       ) : null}
     </section>
@@ -423,11 +324,10 @@ export function sessionCount(sessions: MachineSession[]): string {
   return paused === sessions.length ? `${paused} paused` : `${sessions.length - paused} running`
 }
 
-/** The fold under a machine's resources. Shut until opened, unless `startOpen` or the machine is struggling, which opens it by itself. */
-export function Sessions({ sessions, state, startOpen = false }: { sessions: MachineSession[]; state: MachineState; startOpen?: boolean }) {
-  const [chosen, setChosen] = useState<boolean | null>(null)
+/** The fold under a machine's resources. Open until folded. */
+export function Sessions({ sessions, state }: { sessions: MachineSession[]; state: MachineState }) {
+  const [open, setOpen] = useState(true)
   if (sessions.length === 0) return <p className="machine-none">Nothing running</p>
-  const open = chosen ?? (startOpen || state === 'struggling')
   const red = heaviest(sessions, state)
   return (
     <>
@@ -437,7 +337,7 @@ export function Sessions({ sessions, state, startOpen = false }: { sessions: Mac
         aria-expanded={open}
         onClick={() => {
           fold(!open)
-          setChosen(!open)
+          setOpen(!open)
         }}
       >
         <Icon name="fold" />

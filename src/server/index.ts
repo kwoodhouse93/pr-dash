@@ -31,7 +31,7 @@ const db = openDatabase()
 const port = Number(process.env.PORT ?? 4317)
 const hostname = process.env.HOST ?? '127.0.0.1'
 const machines = createMachines(db)
-// One reader for the Machines popover and the Agents page, so each environment is asked once for both.
+// One reader for the Machines page and the Agents page, so each environment is asked once for both.
 const t3Threads = createT3Threads()
 let read = { writes: -1, pulls: [] as PullRequest[] }
 /** Every pull request on the lists. Reading them all takes a tenth of a second, so it is done again only after a write. */

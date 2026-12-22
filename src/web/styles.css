@@ -39,11 +39,47 @@ a:hover { text-decoration: underline; }
   flex-direction: column;
 }
 
+/* The pages down the left edge, beside the page itself, with the status bar under both. */
+.app-body { flex: 1; min-height: 0; display: flex; }
+.app-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.page-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 48px;
+  padding: 8px 6px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+}
+.page-rail hr { width: 24px; margin: 5px auto; border: 0; border-top: 1px solid var(--line); }
+.page-btn {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+}
+.page-btn svg { width: 18px; height: 18px; }
+.page-btn:hover { background: var(--bg-hover); color: var(--text); }
+.page-btn[aria-current] { background: var(--bg-raised); color: var(--text); box-shadow: inset 2px 0 var(--accent); }
+.page-last { margin-top: auto; }
+.page-dot { position: absolute; top: 6px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+.page-dot[data-tone="bad"] { background: var(--red); }
+
 .top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
+  flex: none;
+  min-height: 44px;
   padding: 0 22px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
@@ -53,7 +89,8 @@ a:hover { text-decoration: underline; }
   align-items: center;
   gap: 10px;
 }
-.top-tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.top h1 { margin: 0; font-size: 18px; font-weight: 400; }
+.top-tools { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: auto; }
 .tool-btn {
   position: relative;
   display: inline-flex;
@@ -139,10 +176,8 @@ a:hover { text-decoration: underline; }
 }
 .tool-btn:hover .pip { box-shadow: 0 0 0 2px var(--bg-hover); }
 .tool-btn[aria-pressed="true"] .pip { box-shadow: 0 0 0 2px var(--bg-raised); }
-.tool-btn .pip.held { background: var(--red); }
-.tool-btn .pip.waiting { background: var(--yellow); }
 /* The agents or queue button as a task lands on it. */
-.tool-btn.caught { animation: caught 520ms var(--ease); }
+.page-btn.caught { animation: caught 520ms var(--ease); }
 @keyframes caught {
   30% { transform: scale(1.14); box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 35%, transparent); }
   to { box-shadow: 0 0 0 10px transparent; }
@@ -746,25 +781,6 @@ button.pill.queue { cursor: help; }
 .pill.queue.merged, .pill.queue.restacked, .pill.queue.done { color: var(--green); }
 .pill.queue.failed { color: var(--red); }
 .pill.queue.cancelled { color: var(--faint); }
-.nav { display: flex; gap: 24px; margin: 0; align-self: flex-end; }
-.nav .tab {
-  margin-bottom: -1px;
-  padding: 14px 2px 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 20px;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.nav .tab:hover { color: var(--text); }
-.nav .tab[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
-.nav-count {
-  margin-left: 6px;
-  color: var(--accent);
-}
-
 .queue-page { padding: 20px 22px 40px; max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
 .queue-page .empty { padding: 0; }
 .queue-page .empty h2 { margin: 0 0 8px; }
@@ -1215,10 +1231,7 @@ div.agent-scan { padding-left: 20px; }
 .machine-other { margin-left: auto; }
 .agent-health-state { color: var(--muted); font-size: 14px; }
 
-/* The Machines popover: a row for each shown machine, its name, state, cost and power, then its resources. */
-.popover.machines-pop { width: min(470px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 24px)); }
-.machines-head .text-btn { padding: 3px 8px; font-size: 13px; }
-.pop-body.machines-list { padding: 0; }
+/* The Machines page: a card for each shown machine, its name, state, cost and power, then its resources. */
 .machines-page { gap: 14px; }
 .machines-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--muted); font-size: 14px; }
 .machines-page .machine-trace { height: 44px; background: var(--bg); }
@@ -1232,22 +1245,21 @@ div.agent-scan { padding-left: 20px; }
 .machine[data-state="stopped"] .machine-name { color: var(--muted); }
 .machine-state { font-size: 13px; white-space: nowrap; }
 .machine-cost { margin-left: auto; color: var(--muted); font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
-/* A machine's state, by its name and on the top bar's button. Grey while nothing is known yet. */
+/* A machine's state, by its name. Grey while nothing is known yet. */
 .machine-dot { width: 9px; height: 9px; flex: none; border: 1.5px solid var(--line-strong); border-radius: 50%; }
 .machine-dot[data-state="fine"] { background: var(--green); border-color: var(--green); }
 .machine-dot[data-state="stopped"] { background: var(--faint); border-color: var(--faint); }
-:is(.machine-dot, .machine-pip)[data-state="busy"] { background: var(--amber); border-color: var(--amber); color: var(--amber); }
-:is(.machine-dot, .machine-pip)[data-state="struggling"] { background: var(--red); border-color: var(--red); color: var(--red); }
-:is(.machine-dot, .machine-pip)[data-state="unreachable"] { background: var(--red); border-color: var(--red); }
-:is(.machine-dot, .machine-pip):is([data-state="starting"], [data-state="stopping"]) { background: var(--blue); border-color: var(--blue); }
+.machine-dot[data-state="busy"] { background: var(--amber); border-color: var(--amber); color: var(--amber); }
+.machine-dot[data-state="struggling"] { background: var(--red); border-color: var(--red); color: var(--red); }
+.machine-dot[data-state="unreachable"] { background: var(--red); border-color: var(--red); }
+.machine-dot:is([data-state="starting"], [data-state="stopping"]) { background: var(--blue); border-color: var(--blue); }
 .machine[data-state="busy"] .machine-state { color: var(--amber); }
 .machine:is([data-state="struggling"], [data-state="unreachable"]) .machine-state { color: var(--red); }
 .machine:is([data-state="starting"], [data-state="stopping"]) .machine-state { color: var(--blue); }
 .machine[data-state="stopped"] .machine-state { color: var(--faint); }
 /* Only a machine in trouble pulses, so the eye goes to it. */
 .machine-dot[data-state="struggling"] { position: relative; isolation: isolate; }
-.tool-btn .machine-pip[data-state="struggling"] { isolation: isolate; }
-:is(.machine-dot, .machine-pip)[data-state="struggling"]::after {
+.machine-dot[data-state="struggling"]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -2718,15 +2730,6 @@ tbody td { transition: background-color 110ms; }
 
 /* Merges that landed today: a tick for each, then the count. */
 /* Agents started today are counted beside them, and each half opens its own side of Activity. */
-.tally { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; color: var(--muted); font-size: 14px; white-space: nowrap; }
-.tally button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 6px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; }
-.tally button:hover { background: var(--bg-hover); }
-.tally > span { padding: 0 6px 0 2px; }
-.tally-part { display: inline-flex; align-items: center; gap: 6px; }
-.tally-part.reviewed .ticks i { background: var(--blue); }
-.tally-part.agents .ticks i { background: var(--amber); }
-.ticks { display: inline-flex; gap: 2px; }
-.ticks i { width: 3px; height: 11px; border-radius: 2px; background: var(--green); opacity: 0.8; animation: tick 500ms var(--ease) both; }
 @keyframes tick { from { transform: scaleY(0) translateY(6px); opacity: 0; } 60% { transform: scaleY(1.5); opacity: 1; } }
 .landed-pile { display: grid; gap: 3px; width: 22px; margin-top: 2px; }
 .landed-pile i { height: 4px; border-radius: 2px; background: var(--green); animation: drop 400ms var(--ease) both; }

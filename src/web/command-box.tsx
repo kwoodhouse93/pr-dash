@@ -7,10 +7,11 @@ import { needsAttention } from '../shared/view.ts'
 import { type AgentItem, agentLines } from './agent-lines.ts'
 import { type CommandItem, rankItems } from './command-items.ts'
 import { Icon } from './icons.tsx'
-import { wantsMachinesButton } from './machines.tsx'
+import { wantsMachines } from './machines.tsx'
 import { askDesktopPermission } from './notifications.ts'
 import { OpenReviewContext, prHref } from './pr-links.tsx'
-import type { Preferences } from './prefs.ts'
+import { PAGE_ICONS, PAGE_NAMES } from './page-rail.tsx'
+import type { DashboardPage, Preferences } from './prefs.ts'
 import { type SettingEntry, searchSettings } from './settings-search.ts'
 import { type SettingsTab, TAB_NAMES } from './settings.tsx'
 import { dismiss } from './sounds.ts'
@@ -202,19 +203,19 @@ function useCommandItems(props: CommandBoxProps): (typed: string) => CommandItem
     reviewPage.close()
     onGo(patch)
   }
-  const page = (label: string, icon: CommandItem['icon'], patch: Partial<Preferences>, ...keywords: string[]): CommandItem => ({
-    id: `page:${patch.page}`,
+  const page = (name: DashboardPage, patch: Partial<Preferences> = {}, ...keywords: string[]): CommandItem => ({
+    id: `page:${name}`,
     group: 'Go to',
-    icon,
-    label,
+    icon: PAGE_ICONS[name],
+    label: PAGE_NAMES[name],
     keywords,
-    run: go(patch),
+    run: go({ page: name, ...patch }),
   })
   /** Opened the way its title in the list is. */
   const pull = (pr: PullRequest, group: string, why?: string): CommandItem => ({
     id: `pull:${pr.key}`,
     group,
-    icon: 'merge',
+    icon: 'pull',
     label: pr.title,
     detail: `${why ? `${why} · ` : ''}${pr.repoName} #${pr.number}`,
     keywords: [`#${pr.number}`, String(pr.number), pr.key, ...pr.linearIssues.map((issue) => issue.identifier)],
@@ -224,22 +225,22 @@ function useCommandItems(props: CommandBoxProps): (typed: string) => CommandItem
     },
   })
   const pages = (): CommandItem[] => [
-    page('My PRs', 'merge', { page: 'mine' }, 'my pull requests'),
-    page('Review', 'tick', { page: 'review' }, 'pull requests to review'),
-    page('Activity', 'activity', { page: 'activity' }),
-    page('Agents', 'agents', { page: 'agents', agentsView: 'now', agentsSession: null }, 'sessions threads'),
+    page('mine', {}, 'my pull requests'),
+    page('review', {}, 'pull requests to review'),
+    page('activity'),
+    page('agents', { agentsView: 'now', agentsSession: null }, 'sessions threads'),
     ...(releases ? [releasesPage()] : []),
-    page('Merge queue', 'queue', { page: 'queue' }),
-    ...(machines && wantsMachinesButton(machines) ? [page('Machines', 'machines', { page: 'machines' }, 'devbox devboxes')] : []),
-    page('Settings', 'settings', { page: 'settings', ...(wantedTab ? { settingsTab: wantedTab } : {}) }, 'preferences'),
+    page('queue'),
+    ...(machines && wantsMachines(machines) ? [page('machines', {}, 'devbox devboxes')] : []),
+    page('settings', wantedTab ? { settingsTab: wantedTab } : {}, 'preferences'),
     { id: 'shortcuts', group: 'Go to', icon: 'keyboard', label: 'Keyboard shortcuts', keywords: ['keys help'], run: onShortcuts },
   ]
   const releasesPage = (): CommandItem => {
-    const item = page('Releases', 'train', { page: 'releases' }, 'release trains deploys')
+    const item = page('releases', {}, 'release trains deploys')
     return {
       ...item,
       run: () => {
-        // As its button in the top bar does: browsers want to be asked on a press.
+        // As its button on the rail does: browsers want to be asked on a press.
         if (prefs.notifications.liveDesktop) void askDesktopPermission()
         item.run()
       },

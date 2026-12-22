@@ -187,7 +187,7 @@ function MachineCard({ machine, onMachines }: { machine: MachineListing; onMachi
           <span className="agent-summary machine-summary">{summary(machine)}</span>
         </button>
         <Switch
-          label={`Show ${machine.name} in the Machines popover`}
+          label={`Show ${machine.name} on the Machines page`}
           on={machine.shown}
           disabled={busy}
           onChange={(shown) => void act(() => api.setMachineSwitches(machine.id, { shown }), 'Could not change that')}

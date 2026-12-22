@@ -6,8 +6,7 @@ import { machines as demoMachines } from '../src/demo/data.ts'
 import type { MachineTick } from '../src/shared/machine-list.ts'
 import type { MachineState } from '../src/shared/machines.ts'
 import { ALERT_EVERY_MS, newlyStruggling } from '../src/web/machine-feed.ts'
-import { MachinesButton } from '../src/web/machines.tsx'
-import { MenuProvider } from '../src/web/menus.tsx'
+import { MachinesPageButton } from '../src/web/page-rail.tsx'
 import { notificationsOf, setNotifications } from '../src/web/notifications.ts'
 import { FakeEventSource } from './support/event-source.ts'
 
@@ -88,13 +87,7 @@ describe('the notification', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
-    act(() =>
-      root.render(
-        <MenuProvider>
-          <MachinesButton machines={listed} onMachines={() => {}} onAllMachines={() => {}} />
-        </MenuProvider>,
-      ),
-    )
+    act(() => root.render(<MachinesPageButton machines={listed} page="machines" current={false} onPage={() => {}} />))
     const say = async (ada: MachineState, milton: MachineState) => {
       act(() => FakeEventSource.last.emit('tick', { machines: [tick('devbox-ada', ada), tick('devbox-milton', milton)] }))
       await settle()

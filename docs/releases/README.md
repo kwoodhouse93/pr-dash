@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### Pages down the left edge
+
+The tabs and buttons along the top are now icons down the left edge, in the same place on every page. My PRs and Review each have their own, and hovering an icon names it. An amber dot means something there waits on you, and a red one means something has failed; the status bar says the rest in words. Keyboard shortcuts are at the bottom of the menu in Settings, or press `?`. Today's counts of merges, reviews and agents are on the Activity page.
+
+![My PRs, with the pages down the left edge and the status bar along the bottom](media/2026-12-22/page-rail.png)
+
 ### A status bar
 
 A line along the bottom of every page says how your agents, releases, merge queue and machines are doing. It is dim when nothing is going on, amber when something waits on you and red when something has failed. Click one to open its page. The refresh button has moved to its right-hand end.
@@ -12,7 +18,7 @@ A line along the bottom of every page says how your agents, releases, merge queu
 
 ### A page for your machines
 
-Machines has a page of its own, with what runs on each machine already open and what they have cost today between them. Start and stop a machine from it as you do from the popover. Press the Machines button in the top bar, then All machines.
+Machines has a page of its own, with what runs on each machine already open and what they have cost today between them. Start and stop a machine from it. It is on the rail at the left once you add a devbox in Settings, and it replaces the Machines popup.
 
 ![The Machines page, with a busy devbox, a stopped one and what runs on each](media/2026-12-22/machines-page.png)
 
@@ -36,7 +42,7 @@ Click a line on the Agents page to open the session, with the others listed besi
 
 ### Machines in the desktop app's sidebar
 
-Once you add a devbox in Settings, the desktop app's sidebar has a Machines link at the bottom, between Merge queue and Settings. It opens the same list as the Machines button in the top bar, and shows the same dot when a machine wants a look. The sidebar is part of the app itself, so the app has to be installed again to get it.
+Once you add a devbox in Settings, the desktop app's sidebar has a Machines link at the bottom, between Merge queue and Settings. It opens the Machines page, and shows a dot when a machine wants a look. The sidebar is part of the app itself, so the app has to be installed again to get it.
 
 ![The foot of the sidebar, with a red dot by Machines](media/2026-12-22/sidebar-machines.png)
 

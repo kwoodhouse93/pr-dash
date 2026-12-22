@@ -1,15 +1,15 @@
 /**
- * A task leaving for where it will be listed: what was pressed folds into a parcel and flies to a button in
- * the top bar, with a rush on the way and a note as it lands. Nothing flies with animations off.
+ * A task leaving for where it will be listed: what was pressed folds into a parcel and flies to a page's
+ * button on the rail, with a rush on the way and a note as it lands. Nothing flies with animations off.
  */
 
 import { reducedMotion } from './animations.ts'
 import { flyParcel, markCaught, shownBox, type Box } from './flight.ts'
 import { landed, whoosh } from './sounds.ts'
 
-/** The button in the top bar that counts agents. */
+/** The Agents page's button on the rail. */
 export const AGENTS_BUTTON = '.agents-tool'
-/** The button in the top bar that counts the merge queue. */
+/** The merge queue's button on the rail. */
 export const QUEUE_BUTTON = '.queue-tool'
 
 // Where the last press landed. A send-off always follows a press, and what was pressed may be gone by the

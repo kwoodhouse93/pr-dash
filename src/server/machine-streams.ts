@@ -5,7 +5,7 @@ import { cpuLevel, diskLevel, diskUse, machineLevel, machineState, memoryLevel, 
 import { createBuffer, createSampler, createSessionSampler, createWorktreeSampler, type SampleBuffer } from '../station/index.ts'
 import { createSseParser } from './sse.ts'
 
-/** How much of each machine is kept, which is what the popover's traces cover. */
+/** How much of each machine is kept, which is what the page's traces cover. */
 export const HISTORY_MS = 2 * 60_000
 export const TICK_MS = 1000
 const WORKTREES_MS = 5000
@@ -52,7 +52,7 @@ export type MachineStreams = {
 }
 
 /**
- * Follows every machine shown in the popover: the one PR Dash runs on by sampling it here, and every other by
+ * Follows every machine shown on the Machines page: the one PR Dash runs on by sampling it here, and every other by
  * holding its station's stream open. Machines are looked at again every tick, so one added, removed, shown,
  * hidden or stopped is picked up within a second without anything having to say so.
  */

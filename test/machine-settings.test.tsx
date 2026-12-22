@@ -102,11 +102,11 @@ describe('machine settings', () => {
     expect(cards().map((item) => item.querySelector('.agent-health-name')?.textContent)).toEqual(['devbox-ada', 'devbox-milton', 'This Mac'])
   })
 
-  it('switches a machine out of the popover', async () => {
+  it('switches a machine off the page', async () => {
     await render()
     const listed = demoMachines().map((machine) => (machine.id === 'devbox-ada' ? { ...machine, shown: false } : machine))
     vi.mocked(api.setMachineSwitches).mockResolvedValue({ machines: listed })
-    await act(async () => card('devbox-ada').querySelector<HTMLButtonElement>('[aria-label="Show devbox-ada in the Machines popover"]')!.click())
+    await act(async () => card('devbox-ada').querySelector<HTMLButtonElement>('[aria-label="Show devbox-ada on the Machines page"]')!.click())
     expect(api.setMachineSwitches).toHaveBeenCalledWith('devbox-ada', { shown: false })
     expect(card('devbox-ada').querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false')
   })

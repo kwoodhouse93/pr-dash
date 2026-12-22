@@ -45,6 +45,28 @@ const ICONS = {
   alert: { draw: lines('M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z', 'M8 4.8v3.6M8 11v.2') },
   link: { draw: lines('M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8', 'M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.300 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8') },
   tag: { draw: lines('M2 2.5h5.5l6.2 6.2-5 5L2.5 7.5Z', 'M6.2 5.3a.9.9 0 1 1-1.8 0a.9.9 0 0 1 1.8 0Z') },
+  pull: {
+    box: 24,
+    width: 2,
+    draw: (
+      <>
+        <circle cx="6" cy="5" r="2.4" />
+        <circle cx="6" cy="19" r="2.4" />
+        <circle cx="18" cy="19" r="2.4" />
+        <path d="M6 7.5v9M18 16.5V11a4 4 0 0 0-4-4h-3M13.5 4 10.5 7l3 3" />
+      </>
+    ),
+  },
+  review: {
+    box: 24,
+    width: 2,
+    draw: (
+      <>
+        <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+        <circle cx="12" cy="12" r="2.8" />
+      </>
+    ),
+  },
   activity: { draw: lines('M1.8 8.5h2.7l2-5 3 9 2-4h2.7') },
   // Arrows and marks.
   fold: { width: 1.6, draw: lines('M6 3.5 11 8 6 12.5') },
@@ -62,7 +84,7 @@ const ICONS = {
       </>
     ),
   },
-  // The header.
+  // Pages and what is by them.
   sync: {
     box: 24,
     width: 2,

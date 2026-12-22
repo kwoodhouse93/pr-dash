@@ -7,18 +7,8 @@ import type { MachineListing, MachineReading, MachineSession, MachineTick } from
 import type { MachineState } from '../src/shared/machines.ts'
 import { api } from '../src/web/api.ts'
 import { feedAfter, EMPTY_FEED } from '../src/web/machine-feed.ts'
-import {
-  buttonState,
-  costToday,
-  MachineRow,
-  MachinesButton,
-  MachinesPage,
-  sessionCount,
-  Sessions,
-  stateWord,
-  wantsMachinesButton,
-} from '../src/web/machines.tsx'
-import { MenuProvider } from '../src/web/menus.tsx'
+import { worthALook, costToday, MachineRow, MachinesPage, sessionCount, stateWord, wantsMachines } from '../src/web/machines.tsx'
+import { MachinesPageButton } from '../src/web/page-rail.tsx'
 import { FakeEventSource } from './support/event-source.ts'
 
 vi.mock('../src/web/api.ts', () => ({ api: { machinePower: vi.fn() } }))
@@ -65,64 +55,50 @@ describe('the machines button', () => {
     vi.clearAllMocks()
   })
 
-  function render(node: React.ReactNode) {
+  function render() {
+    const onPage = vi.fn()
     const container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    act(() => root?.render(<MenuProvider>{node}</MenuProvider>))
+    act(() => root?.render(<MachinesPageButton machines={demoMachines()} page="machines" current={false} onPage={onPage} />))
+    return { onPage, button: () => container.querySelector('button')! }
   }
 
   it('shows only once a machine other than this one is added', () => {
-    expect(wantsMachinesButton(null)).toBe(false)
-    expect(wantsMachinesButton([machine('local')])).toBe(false)
-    expect(wantsMachinesButton(demoMachines())).toBe(true)
+    expect(wantsMachines(null)).toBe(false)
+    expect(wantsMachines([machine('local')])).toBe(false)
+    expect(wantsMachines(demoMachines())).toBe(true)
   })
 
   it('takes the state most in need of a look, and says nothing while all are fine or stopped', () => {
-    expect(buttonState(['fine', 'stopped'])).toBeNull()
-    expect(buttonState([])).toBeNull()
-    expect(buttonState(['fine', 'starting', 'busy'])).toBe('busy')
-    expect(buttonState(['busy', 'struggling', 'unreachable'])).toBe('struggling')
+    expect(worthALook(['fine', 'stopped'])).toBeNull()
+    expect(worthALook([])).toBeNull()
+    expect(worthALook(['fine', 'starting', 'busy'])).toBe('busy')
+    expect(worthALook(['busy', 'struggling', 'unreachable'])).toBe('struggling')
   })
 
-  it('draws its pip from the stream, and hides it when every machine is fine', () => {
-    render(<MachinesButton machines={demoMachines()} onMachines={() => {}} onAllMachines={() => {}} />)
-    const pip = () => document.querySelector<HTMLElement>('.machines-tool .machine-pip')
+  it('takes its dot from the stream, for what has failed and nothing less', () => {
+    const { button } = render()
     act(() =>
       FakeEventSource.last.emit('tick', {
         machines: [tick('devbox-ada', 'struggling'), tick('devbox-spare', 'stopped'), tick('devbox-milton', 'busy'), tick('local', 'fine')],
       }),
     )
-    expect(pip()?.dataset.state).toBe('struggling')
-    expect(document.querySelector('.machines-tool')?.getAttribute('aria-label')).toBe('Machines · Struggling')
-    act(() => FakeEventSource.last.emit('tick', { machines: [tick('devbox-ada', 'fine'), tick('devbox-spare', 'stopped'), tick('local', 'fine')] }))
-    expect(pip()).toBeNull()
+    expect(button().querySelector<HTMLElement>('.page-dot')?.dataset.tone).toBe('bad')
+    expect(button().getAttribute('aria-label')).toBe('Machines · devbox-ada struggling')
+    act(() => FakeEventSource.last.emit('tick', { machines: [tick('devbox-ada', 'busy'), tick('local', 'fine')] }))
+    expect(button().querySelector('.page-dot')).toBeNull()
   })
 
-  it('opens a row for each shown machine, and leads to Settings', () => {
-    const onAllMachines = vi.fn()
-    const listed = demoMachines().map((item) => (item.id === 'devbox-milton' ? { ...item, shown: false } : item))
-    render(<MachinesButton machines={listed} onMachines={() => {}} onAllMachines={onAllMachines} />)
-    act(() => FakeEventSource.last.emit('tick', { machines: [tick('devbox-ada', 'busy'), tick('devbox-spare', 'stopped'), tick('local', 'fine')] }))
-    act(() => document.querySelector<HTMLButtonElement>('.machines-tool')!.click())
-    expect([...document.querySelectorAll('.machine-name')].map((name) => name.textContent)).toEqual(['devbox-ada', 'devbox-spare', 'This Mac'])
-    act(() => [...document.querySelectorAll('button')].find((button) => button.textContent === 'All machines')!.click())
-    expect(onAllMachines).toHaveBeenCalledOnce()
-  })
-
-  it('tells the desktop app its state, and opens when the sidebar asks', () => {
+  it('tells the desktop app its state, and opens the page when the sidebar asks', () => {
     const { dataset } = document.documentElement
-    render(<MachinesButton machines={demoMachines()} onMachines={() => {}} onAllMachines={() => {}} />)
+    const { onPage } = render()
     act(() => FakeEventSource.last.emit('tick', { machines: [tick('devbox-ada', 'fine')] }))
     expect(dataset.machines).toBe('fine')
     act(() => FakeEventSource.last.emit('tick', { machines: [tick('devbox-ada', 'busy')] }))
     expect(dataset.machines).toBe('busy')
-    const ask = () => act(() => void window.dispatchEvent(new CustomEvent('pr-dash:machines', { detail: null })))
-    ask()
-    expect(document.querySelector('.machines-pop')).not.toBeNull()
-    // Asked again, it stays open.
-    ask()
-    expect(document.querySelector('.machines-pop')).not.toBeNull()
+    act(() => void window.dispatchEvent(new CustomEvent('pr-dash:machines', { detail: null })))
+    expect(onPage).toHaveBeenCalledWith('machines')
     act(() => root?.unmount())
     root = null
     expect(dataset.machines).toBeUndefined()
@@ -182,7 +158,7 @@ describe('the machines page', () => {
   })
 })
 
-describe('a machine in the popover', () => {
+describe('a machine on the page', () => {
   let root: Root | null = null
 
   afterEach(() => {
@@ -276,12 +252,10 @@ describe('a machine in the popover', () => {
   const rows = () => [...document.querySelectorAll<HTMLElement>('.machine-session:not(.head)')]
   const fold = () => document.querySelector<HTMLButtonElement>('.machine-fold')
 
-  it('keeps what runs folded shut on a machine that is coping, until opened', () => {
+  it('shows what runs on it until folded', () => {
     render(machine('devbox-ada'), tick('devbox-ada', 'busy'), [], vi.fn(), sessions)
     expect(fold()?.textContent).toBe('4 running')
-    expect(fold()?.getAttribute('aria-expanded')).toBe('false')
-    expect(rows()).toHaveLength(0)
-    act(() => fold()!.click())
+    expect(fold()?.getAttribute('aria-expanded')).toBe('true')
     expect(
       rows().map((row) => [
         row.querySelector<HTMLElement>('.machine-session-dot')?.dataset.status,
@@ -295,24 +269,8 @@ describe('a machine in the popover', () => {
       ['other', '#77', 'Faster tests · worktree', ['1.0 GB', '2%']],
       ['other', '', 'Docker', ['3.0 GB', '5%']],
     ])
-  })
-
-  it('has what runs open from the start on the page', () => {
-    const container = document.createElement('div')
-    document.body.appendChild(container)
-    root = createRoot(container)
-    const sessions = [{ kind: 'docker', title: 'Docker', number: null, memoryBytes: null, cpu: null, status: 'other' }] as unknown as MachineSession[]
-    act(() => root?.render(<Sessions sessions={sessions} state="fine" startOpen />))
-    const button = document.querySelector<HTMLButtonElement>('.machine-fold')!
-    expect(button.getAttribute('aria-expanded')).toBe('true')
-    act(() => button.click())
-    expect(button.getAttribute('aria-expanded')).toBe('false')
-  })
-
-  it('opens what runs by itself on a struggling machine', () => {
-    render(machine('devbox-ada'), tick('devbox-ada', 'struggling'), [], vi.fn(), sessions)
-    expect(fold()?.getAttribute('aria-expanded')).toBe('true')
-    expect(rows()).toHaveLength(4)
+    act(() => fold()!.click())
+    expect(fold()?.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('marks in red the session holding the most memory, only while the machine is short of room', () => {
@@ -321,7 +279,6 @@ describe('a machine in the popover', () => {
     expect(document.querySelector('[data-heaviest]')?.textContent).toBe('9.0 GB')
     act(() => root?.unmount())
     render(machine('devbox-ada'), tick('devbox-ada', 'fine'), [], vi.fn(), sessions)
-    act(() => fold()!.click())
     expect(document.querySelectorAll('[data-heaviest]')).toHaveLength(0)
   })
 

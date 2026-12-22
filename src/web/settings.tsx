@@ -111,6 +111,7 @@ export function SettingsPage({
   christmas = null,
   seek = null,
   onSeek,
+  onShortcuts,
   mergeUnapproved = false,
   stackMethod = 'one-at-a-time',
   onStackMethod,
@@ -169,6 +170,7 @@ export function SettingsPage({
   /** A setting the command box led to, to mark as a search result is. `onSeek` says it was taken. */
   seek?: SettingEntry | null
   onSeek?: () => void
+  onShortcuts?: () => void
   /** Whether decorations are offered for the time of year. */
   seasonal?: boolean
   onSeasonal?: (on: boolean) => void
@@ -411,6 +413,13 @@ export function SettingsPage({
             ))}
           </div>
         ))}
+        {onShortcuts ? (
+          <div className="rail-group">
+            <button type="button" aria-keyshortcuts="?" title="Keyboard shortcuts (?)" onClick={onShortcuts}>
+              <span className="rail-name">Keyboard shortcuts</span>
+            </button>
+          </div>
+        ) : null}
       </nav>
       {searching ? (
         <div className="settings-main">

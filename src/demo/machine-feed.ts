@@ -2,7 +2,7 @@ import type { Connect } from '../server/machine-streams.ts'
 import { HISTORY_MS } from '../server/machine-streams.ts'
 import type { ModelTokens, OpenSession, Sample, WorktreeUsage } from '../shared/machines.ts'
 
-// Invented readings for the demo's machines, so the Machines popover moves as a real one would.
+// Invented readings for the demo's machines, so the Machines page moves as a real one would.
 // devbox-ada climbs towards struggling over a minute, stays there a while and falls back; the rest are calm.
 
 const GB = 1024 ** 3

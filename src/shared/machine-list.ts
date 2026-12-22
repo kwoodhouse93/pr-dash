@@ -12,7 +12,7 @@ export type MachineListing = {
   host: boolean
   manifest: MachineManifest | null
   stationUrl: string | null
-  /** Shown in the Machines popover. */
+  /** Shown on the Machines page and in the status bar. */
   shown: boolean
   /** Raise an alert when it is struggling. */
   alert: boolean
@@ -29,7 +29,7 @@ export type MachineSuggestion = { name: string; online: boolean }
 
 export type MachinePowerAction = 'start' | 'stop'
 
-/** One second of a machine, cut down to what the Machines popover draws. `cpu` and `disk` are shares; `disk` is the fullest. */
+/** One second of a machine, cut down to what the Machines page draws. `cpu` and `disk` are shares; `disk` is the fullest. */
 export type MachineReading = { at: number; cpu: number; memoryUsed: number; memoryTotal: number; disk: number }
 
 /** A machine as `/api/machines/stream` says it is, once a second. */
@@ -37,7 +37,7 @@ export type MachineTick = {
   id: string
   state: MachineState
   level: Level
-  /** How each resource the popover draws is coping, which colours its trace. */
+  /** How each resource the page draws is coping, which colours its trace. */
   levels: { cpu: Level; memory: Level; disk: Level }
   /** Null while nothing current is known: it is stopped, starting or not answering. */
   reading: MachineReading | null
