@@ -65,6 +65,26 @@ const ready = true
     ])
   })
 
+  it('reads an attachment link alone on a line as a video, as GitHub shows it', () => {
+    const video = 'https://github.com/user-attachments/assets/d88d0ef2-9a09-48c0-8d22-61ec576c0ad6'
+    const older = 'https://github.com/acme/web/assets/9270205/d88d0ef2-9a09-48c0-8d22-61ec576c0ad6'
+    expect(parseMarkdown(`Before and after:\n\n${video}\n\n  ${older}  `)).toEqual([
+      { type: 'paragraph', children: [{ type: 'text', text: 'Before and after:' }] },
+      { type: 'video', src: video },
+      { type: 'video', src: older },
+    ])
+    expect(parseMarkdown(`See ${video}`)).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', text: 'See ' },
+          { type: 'link', href: video, children: [{ type: 'text', text: video }] },
+        ],
+      },
+    ])
+    expect(parseMarkdown('https://github.com/user-attachments/files/123/report.pdf')[0]?.type).toBe('paragraph')
+  })
+
   it('leaves unsafe links as text', () => {
     expect(parseMarkdown('[click](javascript:alert(1))')).toEqual([{ type: 'paragraph', children: [{ type: 'text', text: '[click](javascript:alert(1))' }] }])
   })

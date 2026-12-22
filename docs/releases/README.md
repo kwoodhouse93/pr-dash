@@ -2,6 +2,14 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 22 December 2026
+
+### Videos in descriptions play
+
+A video dropped into a pull request description on GitHub now plays in the description on the review page, with the usual play, seek and full-screen controls, instead of showing as a bare link. If it can't be loaded, its link is shown as before.
+
+![A pull request description with a video player under its testing steps](media/2026-12-22/description-video.png)
+
 ## 21 December 2026
 
 ### Releases in the desktop app's sidebar

@@ -387,6 +387,10 @@ app.get('/api/diff/file', (c) => {
 })
 // Every demo stack starts on the trunk, so there is nothing below one to find.
 app.get('/api/stack/below', (c) => c.json({ below: [] }))
+// Every video in the demo's descriptions plays the same short clip.
+app.get('/api/attachment', (c) =>
+  c.body(readFileSync(path.resolve('src/demo/media/checkout.mp4')), 200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' }),
+)
 // A review is taken and forgotten: the demo shows the drawer, and GitHub hears nothing.
 app.post('/api/review', (c) => c.json({ ok: true }))
 

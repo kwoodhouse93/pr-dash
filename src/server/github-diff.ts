@@ -70,6 +70,19 @@ export async function fetchFileText(token: string, repo: string, path: string, r
   return text
 }
 
+/**
+ * Where a file dropped into a comment can be read for the next few minutes. GitHub only hands a private repository's
+ * attachments to a signed-in reader, and answers that reader with a short-lived signed link.
+ */
+export async function fetchAttachmentLink(token: string, url: string): Promise<string> {
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual' })
+  const location = response.headers.get('location')
+  await response.body?.cancel()
+  if (response.status >= 300 && response.status < 400 && location) return location
+  if (response.status === 404) throw new Refused('GitHub has no such attachment, or this token cannot see it.', 404)
+  throw new Error(`GitHub ${response.status} for an attachment.`)
+}
+
 type RawPull = { number: number; title: string; html_url: string; draft: boolean; user: { login: string } | null; base: { ref: string }; head: { ref: string } }
 
 /**

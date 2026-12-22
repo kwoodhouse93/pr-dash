@@ -1,4 +1,4 @@
-import { createContext, Fragment, type ReactNode, useContext } from 'react'
+import { createContext, Fragment, type ReactNode, useContext, useState } from 'react'
 import { type Alert, parseMarkdown, type Block, type Inline } from '../shared/markdown.ts'
 import { hasShortcode, useEmoji, withEmoji } from './emoji.ts'
 
@@ -114,7 +114,34 @@ function renderBlock(block: Block, key: number): ReactNode {
       return <hr key={key} />
     case 'details':
       return <DetailsBlock key={key} block={block} />
+    case 'video':
+      return <Video key={key} src={block.src} />
   }
+}
+
+/** A video attached on GitHub. It plays through the server, which can sign in to GitHub; if it won't load, its link is shown instead. */
+function Video({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) {
+    return (
+      <p>
+        <a className="external" href={src} target="_blank" rel="noreferrer">
+          {src}
+        </a>
+      </p>
+    )
+  }
+  return (
+    // biome-ignore lint/a11y/useMediaCaption: GitHub attachments come with no captions to show
+    <video
+      className="md-video"
+      src={`/api/attachment?url=${encodeURIComponent(src)}`}
+      controls
+      playsInline
+      preload="metadata"
+      onError={() => setFailed(true)}
+    />
+  )
 }
 
 const ALERT_TITLES: Record<Alert, string> = { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' }
