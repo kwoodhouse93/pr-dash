@@ -349,7 +349,20 @@ function Section({
 
 /** What a session opens to: its prompt, `about` it, how it is getting on, its reply, and what can be done with it. */
 export function SessionDetail({ item, waiting, about }: { item: AgentItem; waiting: boolean; about: ReactNode }) {
-  const { session } = item
+  return (
+    <>
+      <SessionReport item={item} waiting={waiting} about={about} />
+      <div className="agent-links">
+        <TryAgain item={item} />
+        <SessionLinks session={item.session} />
+        <CopyReply session={item.session} />
+      </div>
+    </>
+  )
+}
+
+/** What a session was asked, what it is doing and what it answered. */
+export function SessionReport({ item: { session }, waiting, about }: { item: AgentItem; waiting: boolean; about?: ReactNode }) {
   return (
     <>
       {session.prompt ? <p className="agent-prompt">{session.prompt}</p> : null}
@@ -362,21 +375,20 @@ export function SessionDetail({ item, waiting, about }: { item: AgentItem; waiti
       ) : null}
       {session.result ? <Markdown className="agent-reply" text={session.result} /> : null}
       {session.provider === 'orca' && waiting && !isStartingSession(session) ? <OrcaReply agentId={session.agentId} /> : null}
-      <div className="agent-links">
-        <TryAgain item={item} />
-        <SessionLinks session={session} />
-        {session.result ? (
-          <button type="button" onClick={() => void copyReply(session.result ?? '')}>
-            Copy reply
-          </button>
-        ) : null}
-      </div>
     </>
   )
 }
 
+export function CopyReply({ session: { result } }: { session: AgentSession }) {
+  return result ? (
+    <button type="button" onClick={() => void copyReply(result)}>
+      Copy reply
+    </button>
+  ) : null
+}
+
 /** Starts a failed run's work afresh, with the chosen fallback. */
-function TryAgain({ item: { pr, session } }: { item: AgentItem }) {
+export function TryAgain({ item: { pr, session } }: { item: AgentItem }) {
   const { launch, pending } = useAgentLaunch()
   const provider = useAgainProvider(pr.repo, session.provider)
   const request = againRequest(pr, session)

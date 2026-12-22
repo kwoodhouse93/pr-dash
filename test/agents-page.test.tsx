@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentsSummary } from '../src/shared/agents.ts'
@@ -8,7 +8,8 @@ import { AgentProvider, type StartAgent } from '../src/web/agent-launch.tsx'
 import type { AgentThread } from '../src/shared/agent-threads.ts'
 import type { AgentsGroup } from '../src/web/agent-lines.ts'
 import { agentItems, agentStatuses } from '../src/web/agents.tsx'
-import { AgentsPage } from '../src/web/agents-page.tsx'
+import { AgentsPage as Page } from '../src/web/agents-page.tsx'
+import { api } from '../src/web/api.ts'
 import { keepUnread } from '../src/web/use-agent-threads.ts'
 import { loadPreferences, locationSearch, withLocation } from '../src/web/prefs.ts'
 import { pullRequest } from './support/pull.ts'
@@ -98,6 +99,12 @@ describe('threads started in T3 Code', () => {
   })
 })
 
+/** The page with its open session kept, as the app keeps it. */
+function AgentsPage(props: Omit<Parameters<typeof Page>[0], 'open' | 'onOpen'>) {
+  const [open, setOpen] = useState<string | null>(null)
+  return <Page {...props} open={open} onOpen={setOpen} />
+}
+
 describe('agents page', () => {
   let root: Root | null = null
 
@@ -105,6 +112,7 @@ describe('agents page', () => {
     act(() => root?.unmount())
     root = null
     document.body.innerHTML = ''
+    vi.restoreAllMocks()
   })
 
   function show(prs: PullRequest[], threads: AgentThread[] = [], group: AgentsGroup = 'state') {
@@ -132,13 +140,14 @@ describe('agents page', () => {
 
   it('opens a line to its prompt and its pull request', () => {
     const host = show([pull(4, [session({ kind: 'prompt', prompt: 'Tidy the imports' })])])
-    expect(host.querySelector('.agent-detail')).toBeNull()
+    expect(host.querySelector('.session-desk')).toBeNull()
     act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
     expect(host.querySelector('.agent-prompt')?.textContent).toBe('Tidy the imports')
-    expect(host.querySelector<HTMLAnchorElement>('.agent-detail a')?.textContent).toBe('acme/app#4 Pull 4')
+    expect(host.querySelector<HTMLAnchorElement>('.session-head a')?.textContent).toBe('app #4')
   })
 
-  it('lists the threads started in T3 Code, with their machine, pull requests and link', () => {
+  it('lists the threads started in T3 Code, with their machine, pull requests and link', async () => {
+    vi.spyOn(api, 'agentSession').mockResolvedValue({ items: [], earlier: null, ended: null })
     const host = show(
       [pull(1, [session({ agentId: 'cloud' })])],
       [
@@ -152,8 +161,8 @@ describe('agents page', () => {
       'Cloud',
       'This Mac',
     ])
-    act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
-    expect([...host.querySelectorAll<HTMLAnchorElement>('.agent-detail a')].map((link) => link.href)).toEqual([
+    await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    expect([...host.querySelectorAll<HTMLAnchorElement>('.session-head a')].map((link) => link.href)).toEqual([
       'https://github.com/acme/app/pull/9',
       'https://app.t3.codes/threads/home/thread-1',
     ])
@@ -164,8 +173,8 @@ describe('agents page', () => {
     expect(host.querySelector('.agent-line:not(.agent-heads) .agent-where')?.textContent).toBe('devbox-adaClaude Code')
     expect(host.querySelector('.agent-says')?.textContent).toBe('Between turns: Between turns')
     act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
-    expect(host.querySelector('.agent-detail')?.textContent).toContain('Started')
-    expect(host.querySelector('.agent-links')).toBeNull()
+    expect(host.querySelector('.session-log')?.textContent).toBe('This conversation is in its terminal on devbox-ada.')
+    expect(host.querySelector('.agent-links')?.childElementCount).toBe(0)
   })
 
   it('says how long a cloud session took and what it cost, on its own line and on one started here', () => {
@@ -230,12 +239,47 @@ describe('agents page', () => {
         </AgentProvider>,
       ),
     )
-    act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    vi.spyOn(api, 'agentSession').mockRejectedValue(new Error('T3 Code is not connected'))
+    await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    expect(host.querySelector('.session-error')?.textContent).toBe('T3 Code is not connected')
+    expect(host.querySelector('.agent-prompt')?.textContent).toBe('Tidy the imports')
     const button = host.querySelector<HTMLButtonElement>('.agent-links button')!
     expect(button.textContent).toBe('Try again with Inspect')
     await act(async () => button.click())
     expect(start).toHaveBeenCalledWith('acme/app#4', { kind: 'prompt', prompt: 'Tidy the imports' }, 'inspect')
-    vi.restoreAllMocks()
+  })
+
+  it('shows a conversation with its steps folded, reads further back, and keeps it when the thread ends', async () => {
+    const read = vi.spyOn(api, 'agentSession').mockImplementation(async (_thread, _environment, before) =>
+      before === undefined
+        ? {
+            items: [
+              { id: 'b', at: 5, type: 'user', text: 'Read both', cut: false },
+              { id: 'c', at: 6, type: 'step', kind: 'run', text: 'Running `npm test`' },
+              { id: 'd', at: 7, type: 'step', kind: 'edit', text: 'Editing `a.ts`' },
+              { id: 'e', at: 8, type: 'agent', text: 'Both are read.', cut: true },
+            ],
+            earlier: 5,
+            ended: 'failed',
+          }
+        : { items: [{ id: 'a', at: 0, type: 'user', text: 'Import it', cut: false }], earlier: null, ended: null },
+    )
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const draw = (threads: AgentThread[]) => <AgentsPage items={[]} running={{ threads, machines: {}, unread: [] }} />
+    act(() => root!.render(draw([thread({ environmentId: 'env' })])))
+    await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    expect(read).toHaveBeenCalledWith('thread-1', 'env')
+    expect(host.querySelector('.session-steps summary')?.textContent).toBe('Ran 1 command, edited 1 time')
+    expect(host.querySelector('.session-reply')?.textContent).toContain('The rest is too long')
+    // So short a stretch has the one before it read without being asked.
+    expect(read).toHaveBeenLastCalledWith('thread-1', 'env', 5)
+    expect([...host.querySelectorAll('.session-said')].map((said) => said.textContent)).toEqual(['Import it', 'Read both'])
+    expect(host.querySelector('.session-earlier')).toBeNull()
+    await act(async () => root!.render(draw([])))
+    expect(host.querySelector('.session-head .agent-dot')?.className).toContain('failed')
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(host.querySelector('.session-desk')).toBeNull()
   })
 
   it('says how to start one when there are none', () => {
@@ -246,5 +290,8 @@ describe('agents page', () => {
     const opened = withLocation(loadPreferences(), '?view=agents')
     expect(opened.page).toBe('agents')
     expect(locationSearch(opened)).toBe('?view=agents')
+    const session = locationSearch({ ...opened, agentsSession: 't3:env:thread 1' })
+    expect(withLocation(loadPreferences(), session).agentsSession).toBe('t3:env:thread 1')
+    expect(withLocation(loadPreferences(), '?view=agents').agentsSession).toBeNull()
   })
 })

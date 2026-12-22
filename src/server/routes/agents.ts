@@ -19,8 +19,9 @@ import { fetchPullFeedback } from '../github-feedback.ts'
 import { installedOrcaAgents, openOrcaWorktree, orcaEnvironments, replyToOrcaAgent } from '../orca.ts'
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
 import { t3Origins } from '../t3-remotes.ts'
+import { t3Transcript } from '../t3-transcript.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
-import { listedPull, read, repoNamed, type Routes } from './http.ts'
+import { listedPull, read, repoNamed, type Routes, tagged } from './http.ts'
 
 /** How far back the Agents page is told what each session was doing. */
 const RECENT_MS = 24 * 60 * 60_000
@@ -70,6 +71,16 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
       { activity: shown },
     )
     return c.json(shown && history ? { ...answer, recent: history.recent(Date.now() - RECENT_MS) } : answer)
+  })
+
+  app.get('/api/agents/session', async (c) => {
+    // A conversation can hold anything the agent read, so it is only given to a dashboard on this machine.
+    if (!loopbackOnly) throw new Refused('Conversations are only shown when the dashboard runs on this machine.', 403)
+    const { thread, environment, before } = c.req.query()
+    if (!thread) throw new Refused('Say which session to read.')
+    if (before !== undefined && !/^\d+$/.test(before)) throw new Refused('That is not a place in a conversation.')
+    const transcript = await t3Transcript({ threadId: thread, environmentId: environment || null, before: before === undefined ? null : Number(before) })
+    return tagged(c, JSON.stringify(transcript))
   })
 
   app.post('/api/agents', async (c) => {

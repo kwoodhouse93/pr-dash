@@ -39,6 +39,7 @@ import {
 } from './data.ts'
 import { demoHistoryDay, demoHistoryDays, demoRecent } from './history.ts'
 import { demoStations } from './machine-feed.ts'
+import { demoTranscript } from './transcripts.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
 // it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
@@ -498,6 +499,10 @@ app.get('/api/agents/threads', (c) =>
     ),
   }),
 )
+app.get('/api/agents/session', (c) => {
+  const transcript = demoTranscript(c.req.query('thread') ?? '')
+  return transcript ? c.json(transcript) : c.json({ error: 'T3 Code has no such thread.' }, 404)
+})
 app.get('/api/history', (c) => c.json(demoHistoryDays(Date.now())))
 app.get('/api/history/:day', (c) => c.json(demoHistoryDay(c.req.param('day'), machines, Date.now())))
 const machineStreams = createMachineStreams(() => machines, {

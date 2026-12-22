@@ -23,6 +23,8 @@ export type AgentsGroup = 'state' | 'machine' | 'pull'
 /** A line of the Agents page: a session started here, with what its provider's own list says of it, or one that only its provider lists. */
 export type AgentLine = {
   id: string
+  /** Its `sessionKey`, which stays the same wherever it is listed. */
+  key: string
   title: string
   status: ShownStatus
   source: AgentThread['provider']
@@ -113,6 +115,7 @@ export function agentLines(items: AgentItem[], { threads, machines, recent = {} 
     const key = sessionKey(session.provider, session.environmentId, session.agentId)
     return {
       id: `${pr.key}:${session.provider}:${session.agentId}`,
+      key,
       title: sessionTitle(session),
       status,
       source: session.provider,
@@ -136,6 +139,7 @@ export function agentLines(items: AgentItem[], { threads, machines, recent = {} 
     const key = sessionKey(thread.provider, thread.environmentId, thread.threadId)
     return {
       id: `thread:${sourceOf(thread)}:${thread.threadId}`,
+      key,
       title: thread.title,
       status,
       source: thread.provider,
