@@ -33,7 +33,7 @@ Routes:
 | `GET /samples?since=<ms>` | `{ "samples": [...] }`: readings newer than `since`, oldest first, from the last 15 minutes. Without `since`, all of them |
 | `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, starting with the latest |
 
-Any other route is 404. Every route allows any origin, since only the tailnet can reach a station.
+Any other route is 404. A station sends no CORS headers and refuses any request carrying an `Origin` header with 403: only PR Dash's server reads it, and refusing browsers stops a website open on a tailnet device from reading the wake URL. `/stream` takes at most 8 readers at once and answers 503 beyond that.
 
 ## The manifest
 

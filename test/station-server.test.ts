@@ -83,12 +83,26 @@ describe('station server', () => {
     await reader.cancel()
   })
 
-  it('answers a CORS preflight, and 404 for anything else', async () => {
+  it('refuses a request from a browser page, and gives it no CORS headers', async () => {
     const { base } = await serve()
-    const preflight = await fetch(`${base}/samples`, { method: 'OPTIONS' })
-    expect(preflight.status).toBe(204)
-    expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+    const fromPage = await fetch(`${base}/manifest`, { headers: { origin: 'https://evil.example' } })
+    expect(fromPage.status).toBe(403)
+    expect(fromPage.headers.get('access-control-allow-origin')).toBeNull()
+    expect((await fetch(`${base}/samples`, { method: 'OPTIONS', headers: { origin: 'https://evil.example' } })).status).toBe(403)
+  })
+
+  it('turns away readers past its cap on streams', async () => {
+    const { base } = await serve()
+    const open = await Promise.all([...Array(8)].map(() => fetch(`${base}/stream`)))
+    expect(open.every((response) => response.status === 200)).toBe(true)
+    expect((await fetch(`${base}/stream`)).status).toBe(503)
+    await Promise.all(open.map((response) => response.body?.cancel()))
+  })
+
+  it('answers 404 for anything else', async () => {
+    const { base } = await serve()
     expect((await fetch(`${base}/nothing`)).status).toBe(404)
+    expect((await fetch(`${base}/samples`, { method: 'OPTIONS' })).status).toBe(404)
     expect((await fetch(`${base}/samples`, { method: 'POST' })).status).toBe(404)
   })
 
