@@ -3,14 +3,16 @@ import { parseRepoName } from '../../shared/repos.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import type { DashboardDb } from '../db.ts'
 import { messageOf, pullGone, Refused } from '../errors.ts'
+import type { MachineStreams } from '../machine-streams.ts'
 import type { Machines } from '../machines.ts'
 import { tagOf } from '../tag.ts'
 
 /**
  * `loopbackOnly` is true when the dashboard serves this machine alone. `address` is where this server answers, such as `http://127.0.0.1:4317`.
- * `machines` is the one whose power checks run in the background, so the routes report what they found.
+ * `machines` is the one whose power checks run in the background, so the routes report what they found, and
+ * `machineStreams` the one following each machine's station.
  */
-export type RouteOptions = { loopbackOnly: boolean; address: string; machines?: Machines }
+export type RouteOptions = { loopbackOnly: boolean; address: string; machines?: Machines; machineStreams?: MachineStreams }
 
 /** What each group of routes is handed. */
 export type Routes = (app: Hono, db: DashboardDb, options: RouteOptions) => void

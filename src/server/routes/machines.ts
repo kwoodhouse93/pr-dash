@@ -1,5 +1,6 @@
 import type { MachinePowerAction } from '../../shared/machine-list.ts'
 import { Refused } from '../errors.ts'
+import { createMachineStreams, machineStream } from '../machine-streams.ts'
 import { createMachines } from '../machines.ts'
 import { read, type Routes } from './http.ts'
 
@@ -7,6 +8,9 @@ export const machineRoutes: Routes = (app, db, options) => {
   const machines = options.machines ?? createMachines(db)
 
   app.get('/api/machines', (c) => c.json({ machines: machines.list() }))
+
+  // Without one handed in, as in tests, nothing is followed and the stream sends what little is known.
+  app.get('/api/machines/stream', machineStream(options.machineStreams ?? createMachineStreams(() => machines.list())))
 
   app.get('/api/machines/suggestions', async (c) => c.json({ suggestions: await machines.suggestions() }))
 

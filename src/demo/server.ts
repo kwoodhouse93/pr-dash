@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { createChangeFeed } from '../server/change-feed.ts'
+import { createMachineStreams, machineStream } from '../server/machine-streams.ts'
 import { tagOf } from '../server/tag.ts'
 import { parseAgentRequest, providerFor, sessionNote } from '../shared/agents.ts'
 import { stackMethodOf, type MergeEntry, type StackMethod } from '../shared/queue.ts'
@@ -31,6 +32,7 @@ import {
   machines as demoMachines,
   VIEWER,
 } from './data.ts'
+import { demoStations } from './machine-feed.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
 // it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
@@ -398,6 +400,9 @@ app.get('/api/attachment', (c) =>
 app.post('/api/review', (c) => c.json({ ok: true }))
 
 app.get('/api/machines', (c) => c.json({ machines }))
+const machineStreams = createMachineStreams(() => machines, { connect: demoStations(Date.now()) })
+machineStreams.start()
+app.get('/api/machines/stream', machineStream(machineStreams))
 app.get('/api/machines/suggestions', (c) =>
   c.json({
     suggestions: [
