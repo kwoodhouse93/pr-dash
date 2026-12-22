@@ -15,7 +15,7 @@ const RULES: [selector: string, sound: Sound][] = [
   // Moving between views: the page tabs, the queue, settings and shortcuts, and what a drawer shows.
   ['.refresh-tool', 'halo-hard'],
   [
-    '.tab, .tally, .tool-btn, .feedback-filters button, .feedback-hit, .agent-all, .pop-back, ' +
+    '.tab, .tally, .tool-btn, .status-slot, .feedback-filters button, .feedback-hit, .agent-all, .pop-back, ' +
       '.settings-rail button, .settings-results button, ' +
       '.dv-tabs [role="tab"], .dv-panel-toggle, .dv-stack-pr',
     'halo-shift',
