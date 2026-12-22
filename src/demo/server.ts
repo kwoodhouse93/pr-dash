@@ -36,6 +36,7 @@ import {
   machines as demoMachines,
   VIEWER,
 } from './data.ts'
+import { demoHistoryDay, demoHistoryDays } from './history.ts'
 import { demoStations } from './machine-feed.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
@@ -459,6 +460,8 @@ app.get('/api/agents/threads', (c) =>
     ),
   ),
 )
+app.get('/api/history', (c) => c.json(demoHistoryDays(Date.now())))
+app.get('/api/history/:day', (c) => c.json(demoHistoryDay(c.req.param('day'), machines, Date.now())))
 const machineStreams = createMachineStreams(() => machines, {
   connect: demoStations(Date.now()),
   sessions: (shown, worktrees, open) =>

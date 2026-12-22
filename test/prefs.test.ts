@@ -95,6 +95,13 @@ describe('dashboard preferences', () => {
     expect(withLocation(prefs, '?view=activity').activityView).toBe('pulls')
   })
 
+  it('keeps which side of Agents is open in the address', () => {
+    const history = withLocation(loadPreferences(), '?view=agents&of=history')
+    expect(history).toMatchObject({ page: 'agents', agentsView: 'history' })
+    expect(locationSearch(history)).toBe('?view=agents&of=history')
+    expect(withLocation(history, '?view=agents').agentsView).toBe('now')
+  })
+
   it('opens the list an address describes, whatever was saved', () => {
     const saved = loadPreferences()
     saved.page = 'queue'

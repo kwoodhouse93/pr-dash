@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp } from '../src/server/app.ts'
+import { openDatabase } from '../src/server/db.ts'
 import { dayOf, type History, MINUTE_MS, MINUTES_KEPT_MS, openHistory, type SessionMoment } from '../src/server/history.ts'
 import { ANSWER_MS, BEAT_AT_MS, CLOUD_EVERY, machinesInMinute, type Now, sessionsNow, startHistory } from '../src/server/history-recorder.ts'
 import { type AgentThread, NO_THREADS } from '../src/shared/agent-threads.ts'
@@ -150,6 +152,66 @@ describe('the history file', () => {
     expect(rows('SELECT * FROM machine_days')).toHaveLength(1)
   })
 
+  it('gives the last 30 days, with today as it stands before anything is added up', () => {
+    expect(history.days(NOON).since).toBeNull()
+    history.record(NOON - DAY, [moment()], [])
+    history.record(NOON, [moment(), moment({ key: 't3::b', doing: 'waiting' }), moment({ key: 't3::c', doing: 'idle' })], [])
+    const { since, days } = history.days(NOON)
+    expect(since).toBe('2026-11-29')
+    expect(days).toHaveLength(30)
+    expect(days.slice(-3)).toEqual([
+      { day: '2026-11-28', sessions: 0, working: 0, waiting: 0 },
+      { day: '2026-11-29', sessions: 1, working: 1, waiting: 0 },
+      { day: '2026-11-30', sessions: 3, working: 1, waiting: 1 },
+    ])
+    // Adding them up for good changes nothing.
+    history.tidy(NOON)
+    expect(history.days(NOON).days).toEqual(days)
+  })
+
+  it('gives a day as stretches of the same thing, carrying on over a missed minute but not a longer gap', () => {
+    const doing = ['working', 'working', null, 'working', 'waiting', null, null, null, null, 'waiting'] as const
+    doing.forEach((what, index) => {
+      if (what) history.record(NOON + index * MINUTE_MS, [moment({ doing: what })], [])
+    })
+    const [session] = history.day('2026-11-30').sessions
+    const at = (minute: number) => NOON + minute * MINUTE_MS
+    expect(session!.spans).toEqual([
+      { from: at(0), to: at(4), doing: 'working' },
+      { from: at(4), to: at(5), doing: 'waiting' },
+      { from: at(9), to: at(10), doing: 'waiting' },
+    ])
+    expect(session).toMatchObject({ key: 't3::a', machine: 'local', working: 3, waiting: 2 })
+    expect(history.day('2026-11-29').sessions).toEqual([])
+  })
+
+  it('gives a cloud session the time its provider says it took, and a machine every five minutes', () => {
+    history.record(NOON, [moment({ key: 'inspect::x', source: 'inspect', machine: null, doing: null, tookMs: 20 * MINUTE_MS, reportedCostUsd: 1.5 })], [])
+    for (let index = 0; index < 10; index += 1) history.record(NOON, [], [machineMinute(NOON + index * MINUTE_MS, { cpu: index < 5 ? 0.2 : 0.4 })])
+    const day = history.day('2026-11-30')
+    expect(day.sessions).toMatchObject([
+      { working: 20, waiting: 0, reportedCostUsd: 1.5, spans: [{ from: NOON, to: NOON + 20 * MINUTE_MS, doing: 'working' }] },
+    ])
+    expect(day.usage.get('local')).toEqual([
+      { at: NOON, cpu: 0.2, memory: 0.25 },
+      { at: NOON + 5 * MINUTE_MS, cpu: 0.4, memory: 0.25 },
+    ])
+  })
+
+  it('is read over the API, which refuses what is not a day and says when there is no file', async () => {
+    const answer = async (route: string, kept?: History) => {
+      const db = openDatabase(path.join(dir, 'db.sqlite'))
+      const app = createApp(db, { loopbackOnly: true, address: 'http://127.0.0.1:4317', history: kept })
+      return app.request(route, { headers: { host: '127.0.0.1:4317' } })
+    }
+    history.record(NOON, [moment()], [machineMinute(NOON)])
+    const day = await answer('/api/history/2026-11-30', history)
+    expect(((await day.json()) as { places: { sessions: unknown[] }[] }).places[0]!.sessions).toHaveLength(1)
+    expect((await answer('/api/history', history)).status).toBe(200)
+    expect((await answer('/api/history/yesterday', history)).status).toBe(400)
+    expect((await answer('/api/history')).status).toBe(503)
+  })
+
   it('names days where PR Dash runs', () => {
     expect(dayOf(new Date(2026, 0, 5, 0, 1).getTime())).toBe('2026-01-05')
   })
@@ -265,7 +327,7 @@ describe('recording', () => {
   const nothing: Now = { machines: [], ticks: [], readings: [], threads: NO_THREADS, pulls: [] }
 
   it('asks, waits for the answer and writes once in each minute, asking the cloud less often', async () => {
-    const history = { record: vi.fn(), tidy: vi.fn(), close: vi.fn() }
+    const history = { record: vi.fn(), tidy: vi.fn() }
     const look = vi.fn((_options: { cloud: boolean }) => nothing)
     const stop = startHistory(history, look)
     await vi.advanceTimersByTimeAsync(30_000 + BEAT_AT_MS)
@@ -288,7 +350,7 @@ describe('recording', () => {
     const record = vi.fn().mockImplementationOnce(() => {
       throw new Error('disk full')
     })
-    const stop = startHistory({ record, tidy: vi.fn(), close: vi.fn() }, () => nothing)
+    const stop = startHistory({ record, tidy: vi.fn() }, () => nothing)
     await vi.advanceTimersByTimeAsync(3 * MINUTE_MS)
     expect(record.mock.calls.length).toBeGreaterThan(1)
     expect(quiet).toHaveBeenCalledTimes(1)

@@ -38,6 +38,12 @@ Claude Code and Codex sessions you start yourself in a terminal now show on the 
 
 ![A Claude Code session waiting for an answer and a Codex one at work, both in terminals on a devbox](media/2026-12-22/terminal-sessions.png)
 
+### History on the Agents page
+
+The Agents page has a History side, with how long agents worked and waited for you on each of the last 30 days. Pick a day to see its timeline: what ran on each machine and in the cloud, and how busy the machine was meanwhile. Point anywhere along it to read everything at that moment. It is recorded once a minute while PR Dash is running, so it starts from when you get this version, and time while PR Dash is closed is left blank.
+
+![A day of agents on two devboxes, a Mac and in the cloud, under a chart of the last 30 days](media/2026-12-22/history.png)
+
 ### Machines in Settings
 
 Settings has a Machines page under Workspace, after Agents, for the devboxes your agents run on. Add a devbox by its name on your tailnet, or pick one PR Dash finds there, and each machine gets a card showing what it supports, whether it alerts you when it's struggling, and when its manifest was last read. The Mac PR Dash runs on is always listed.

@@ -7,6 +7,7 @@ import { changeRoutes } from './routes/changes.ts'
 import { diffRoutes } from './routes/diff.ts'
 import type { RouteOptions } from './routes/http.ts'
 import { feedbackRoutes } from './routes/feedback.ts'
+import { historyRoutes } from './routes/history.ts'
 import { initiativeRoutes } from './routes/initiatives.ts'
 import { linearRoutes } from './routes/linear.ts'
 import { machineRoutes } from './routes/machines.ts'
@@ -43,6 +44,7 @@ export function createApp(db: DashboardDb, options: RouteOptions): Hono {
     agentRoutes,
     trainRoutes,
     machineRoutes,
+    historyRoutes,
   ]) {
     routes(app, db, options)
   }
