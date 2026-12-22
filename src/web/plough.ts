@@ -1,10 +1,10 @@
 /**
- * The snowplough: a small truck that drives along the bottom of the window from left to right, its blade clearing
+ * The snowplough: a small truck that drives along the ground from left to right, its blade clearing
  * the snow that has settled there and throwing it on ahead. Driven by the button by the snow, one at a time.
  */
 
 import { reducedMotion } from './animations.ts'
-import { plough } from './snow.ts'
+import { groundLevel, plough } from './snow.ts'
 
 /** How fast it drives, in pixels a second, and how wide it is drawn. */
 const SPEED = 240
@@ -28,7 +28,7 @@ const ART = `<svg class="xmas-plough-art" viewBox="0 0 96 48" aria-hidden="true"
 
 let driving: Promise<void> | null = null
 
-/** Drives the plough across the bottom of the window, clearing the snow there. Settles once it has gone. */
+/** Drives the plough across the window, clearing the snow there. Settles once it has gone. */
 export function driveSnowplough(): Promise<void> {
   if (driving) return driving
   if (reducedMotion() || typeof document.body.animate !== 'function') return Promise.resolve()
@@ -36,6 +36,7 @@ export function driveSnowplough(): Promise<void> {
   truck.className = 'xmas-plough'
   truck.setAttribute('aria-hidden', 'true')
   truck.innerHTML = ART
+  truck.style.bottom = `${window.innerHeight - groundLevel()}px`
   document.body.append(truck)
 
   const end = window.innerWidth + 20

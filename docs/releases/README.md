@@ -106,6 +106,7 @@ Settings has a Machines page under Workspace, after Agents, for the devboxes you
 
 ### Also
 
+- Christmas snow settles on top of the status bar, and the snowplough drives along it.
 - A devbox's readings, sessions and start and stop link are given only to the devbox's owner on Tailscale, once its station is updated. To let someone else watch it, add their Tailscale login to `STATION_ALLOW` on the devbox.
 - Connecting to T3 Code with Full access works. T3 Code used to turn down the pairing code PR Dash gives you for it.
 - The Releases page opens straight away with the trains as they were last read, and says how old that is until GitHub answers.
