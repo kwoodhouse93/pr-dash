@@ -232,3 +232,15 @@ function ratio(value: unknown): value is number {
 function section<T>(value: unknown, read: (value: Record<string, unknown>) => T | null): T | null {
   return isRecord(value) ? read(value) : null
 }
+
+/**
+ * What one git worktree's processes use on a machine, or Docker's containers taken together. `cpu` is a
+ * share of the whole machine, as `Sample.cpu` is.
+ */
+export type WorktreeUsage = {
+  path: string | null
+  branch: string | null
+  kind: 'worktree' | 'docker'
+  memoryBytes: number
+  cpu: number
+}
