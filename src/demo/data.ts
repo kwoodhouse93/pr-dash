@@ -133,7 +133,7 @@ function session(over: Partial<AgentSession> & Pick<AgentSession, 'agentId' | 'k
     url: null,
     unreachableSince: null,
     createdAt: ago(hoursAgo),
-    updatedAt: ago(hoursAgo / 2),
+    updatedAt: ago(Math.max(hoursAgo - 0.3, hoursAgo / 2)),
     ...over,
   }
 }

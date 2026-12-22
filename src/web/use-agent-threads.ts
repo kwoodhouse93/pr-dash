@@ -25,12 +25,14 @@ export function useAgentThreads(shown: boolean): AgentThreads {
   useEffect(() => {
     let timer = 0
     let stopped = false
+    // What each thread is doing is read once the page asks, so the first answer has none of it yet.
+    let first = shown
     const read = async () => {
       window.clearTimeout(timer)
       if (!hearing()) return
       let wait = shown ? SHOWN_MS : ELSEWHERE_MS
       try {
-        const answer = await api.agentThreads()
+        const answer = await api.agentThreads(shown)
         if (stopped) return
         const next = keepUnread(last.current, answer)
         // The same answer is not a change, so nothing is drawn again for it.
@@ -38,7 +40,8 @@ export function useAgentThreads(shown: boolean): AgentThreads {
           last.current = next
           setThreads(next)
         }
-        if (answer.unread.length > 0) wait = UNREAD_MS
+        if (answer.unread.length > 0 || first) wait = UNREAD_MS
+        first = false
       } catch {
         // What is shown stands until the next read.
       }

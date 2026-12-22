@@ -1,6 +1,7 @@
 import { type DayRecord, dayOf } from '../server/history.ts'
 import { historyDay } from '../server/routes/history.ts'
-import type { HistoryDay, HistoryDays, HistorySession, HistorySpan } from '../shared/history.ts'
+import { sessionKey } from '../shared/agent-threads.ts'
+import type { Doing, HistoryDay, HistoryDays, HistorySession, HistorySpan } from '../shared/history.ts'
 import { USAGE_STEP_MS } from '../shared/history.ts'
 import type { MachineListing } from '../shared/machine-list.ts'
 import { demoTokens } from './machine-feed.ts'
@@ -174,3 +175,53 @@ export function demoHistoryDays(now: number): HistoryDays {
 }
 
 export const demoHistoryDay = (day: string, machines: MachineListing[], now: number): HistoryDay => historyDay(day, recordOf(day, now), machines)
+
+/** What the sessions going now were doing over the last hours, as `/api/agents/threads` gives it: each stretch in minutes, the last one ending now. */
+export function demoRecent(at: number): Record<string, HistorySpan[]> {
+  const stretches: Record<string, [Doing, number][]> = {
+    [sessionKey('t3', 'env-studio', 'demo-ledger')]: [
+      ['working', 17],
+      ['idle', 5],
+      ['working', 12],
+      ['waiting', 6],
+    ],
+    [sessionKey('t3', 'env-studio', 'demo-confirmation')]: [
+      ['working', 21],
+      ['waiting', 9],
+      ['working', 14],
+      ['idle', 11],
+      ['working', 19],
+    ],
+    [sessionKey('t3', null, 'demo-watch')]: [
+      ['working', 38],
+      ['idle', 52],
+      ['working', 7],
+      ['idle', 34],
+      ['working', 5],
+      ['idle', 44],
+    ],
+    [sessionKey('t3', 'env-studio', 'agent-conflict-1290')]: [
+      ['working', 12],
+      ['waiting', 78],
+    ],
+    [sessionKey('t3', null, 'agent-ci-806')]: [['working', 24]],
+    [sessionKey('claude', null, 'demo-claude')]: [
+      ['working', 9],
+      ['idle', 13],
+      ['working', 23],
+      ['waiting', 3],
+    ],
+    [sessionKey('codex', null, 'demo-codex')]: [['working', 11]],
+  }
+  return Object.fromEntries(
+    Object.entries(stretches).map(([key, list]) => {
+      let to = at - list.reduce((sum, [, minutes]) => sum + minutes, 0) * MINUTE
+      const spans = list.map(([doing, minutes]): HistorySpan => {
+        const from = to
+        to += minutes * MINUTE
+        return { from, to, doing }
+      })
+      return [key, spans]
+    }),
+  )
+}

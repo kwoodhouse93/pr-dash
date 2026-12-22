@@ -10,6 +10,12 @@ Once you add a devbox in Settings, the desktop app's sidebar has a Machines link
 
 ![The foot of the sidebar, with a red dot by Machines](media/2026-12-22/sidebar-machines.png)
 
+### The Agents page, a line for each session
+
+Each session on the Agents page is one line: what it is doing now or asking you, its pull request and checks, a strip of its last two hours, where it runs, how long it has been at it, and its tokens. Group the lines by state, machine or pull request with the buttons at the top right. Click a line for the rest.
+
+![The Agents page, with sessions waiting, running and between turns on several machines](media/2026-12-22/agents-rows.png)
+
 ### Cut a train now
 
 You can cut a release train from the Releases page instead of waiting for the next slot. Open a repository's card and press Cut train now: it lists what is ready and says if it replaces a train that is waiting for approval. The new train still needs approval before it deploys. If nothing could ship, a line at the top says so and links to the run that says why.

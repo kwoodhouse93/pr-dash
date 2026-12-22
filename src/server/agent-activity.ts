@@ -25,6 +25,8 @@ export type T3ActivityItem = {
   runId?: string | null
   title?: string | null
   text?: string | null
+  /** What a command is for, in the agent's words. */
+  commandDescription?: string | null
 }
 
 /** The run's newest note, and what it has done since, from a T3 Code thread's newest items. */
@@ -48,7 +50,7 @@ export function t3Doing(item: T3ActivityItem): string | null {
   const text = item.text ?? ''
   switch (item.type) {
     case 'command_execution':
-      return commandDoing(text)
+      return item.commandDescription ? clip(item.commandDescription, DOING_CHARS) : commandDoing(text)
     case 'dynamic_tool':
     case 'mcp_tool_call': {
       // The read cuts long text short, so the fields are picked out one at a time, not parsed as a whole.

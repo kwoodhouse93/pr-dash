@@ -26,7 +26,8 @@ import { ReviewPageProvider } from './review-page.tsx'
 import { MergeQueuePage } from './queue.tsx'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
 import { AgentsTabs, HistoryPage } from './history.tsx'
-import { agentItems, agentStatuses, AgentsPage } from './agents.tsx'
+import { agentItems, agentStatuses } from './agents.tsx'
+import { AgentsGroups, AgentsPage } from './agents-page.tsx'
 import { useAgentThreads } from './use-agent-threads.ts'
 import { SETTINGS_TABS, SettingsPage, settingsAttention } from './settings.tsx'
 import { fold, setSoundsEnabled } from './sounds.ts'
@@ -775,8 +776,14 @@ export function App() {
                     ) : null}
                     {page === 'agents' ? (
                       <AgentProvider start={startAgent} routing={data?.agents} t3Origin={prefs.t3Origin}>
-                        <AgentsTabs view={prefs.agentsView} onView={(agentsView) => setPrefs((current) => ({ ...current, agentsView }))} />
-                        {prefs.agentsView === 'history' ? <HistoryPage /> : <AgentsPage items={agents} running={threads} />}
+                        <AgentsTabs view={prefs.agentsView} onView={(agentsView) => setPrefs((current) => ({ ...current, agentsView }))}>
+                          <AgentsGroups group={prefs.agentsGroup} onGroup={(agentsGroup) => setPrefs((current) => ({ ...current, agentsGroup }))} />
+                        </AgentsTabs>
+                        {prefs.agentsView === 'history' ? (
+                          <HistoryPage />
+                        ) : (
+                          <AgentsPage items={agents} pulls={[...mine, ...review]} running={threads} group={prefs.agentsGroup} now={now} />
+                        )}
                       </AgentProvider>
                     ) : null}
                     {page === 'releases' ? (

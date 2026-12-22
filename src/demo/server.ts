@@ -37,7 +37,7 @@ import {
   machines as demoMachines,
   VIEWER,
 } from './data.ts'
-import { demoHistoryDay, demoHistoryDays } from './history.ts'
+import { demoHistoryDay, demoHistoryDays, demoRecent } from './history.ts'
 import { demoStations } from './machine-feed.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
@@ -428,7 +428,7 @@ app.post('/api/review', (c) => c.json({ ok: true }))
 app.get('/api/machines', (c) => c.json({ machines }))
 // T3 Code's demo environment is devbox-ada, so the sessions started there are listed under it.
 const t3Origins = () => ({ 'env-studio': machines.find((machine) => machine.id === 'devbox-ada')?.stationUrl ?? '' })
-// Threads ada started in T3 Code itself: one on work that has no pull request yet, and one watching a pull request.
+// Threads ada started in T3 Code itself: one on work that has no pull request yet, one at work on a pull request, and one watching another.
 const t3Threads: T3LiveThread[] = [
   {
     threadId: 'demo-ledger',
@@ -437,8 +437,21 @@ const t3Threads: T3LiveThread[] = [
     status: 'waiting',
     pulls: [],
     worktree: '/home/ada/worktrees/ledger/import',
+    branch: 'feat/ledger-import',
+    activity: { note: 'Two of the columns hold dates in different formats. Should I reject the file, or read both?', doing: null },
     url: 'https://t3.example/threads/env-studio/demo-ledger',
     createdAt: new Date(Date.now() - 40 * 60_000).toISOString(),
+  },
+  {
+    threadId: 'demo-confirmation',
+    environmentId: 'env-studio',
+    title: 'Answer the review of the confirmation page',
+    status: 'working',
+    pulls: snap.pullRequests.filter((pr) => pr.number === 814).map(({ repo, number }) => ({ repo, number })),
+    worktree: '/home/ada/worktrees/web/confirmation',
+    activity: { note: 'The order number is there now. Checking it on a narrow screen.', doing: 'Running `npm test -- confirmation`' },
+    url: 'https://t3.example/threads/env-studio/demo-confirmation',
+    createdAt: new Date(Date.now() - 74 * 60_000).toISOString(),
   },
   {
     threadId: 'demo-watch',
@@ -447,6 +460,7 @@ const t3Threads: T3LiveThread[] = [
     status: 'paused',
     pulls: snap.pullRequests.filter((pr) => pr.number === 812).map(({ repo, number }) => ({ repo, number })),
     worktree: null,
+    activity: { note: 'The checks are green. Waiting for a review.', doing: null },
     url: 'https://t3.example/threads/local/demo-watch',
     createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
   },
@@ -469,8 +483,9 @@ const cloudSessions: AgentThread[] = [
 ]
 const sessionTokens = createSessionTokens()
 app.get('/api/agents/threads', (c) =>
-  c.json(
-    agentThreads(
+  c.json({
+    recent: demoRecent(Date.now()),
+    ...agentThreads(
       {
         t3: { going: () => t3Threads, unread: () => [], listed: (environments) => environments },
         cloud: { recent: () => cloudSessions, unread: () => [] },
@@ -481,7 +496,7 @@ app.get('/api/agents/threads', (c) =>
       t3Origins(),
       machines,
     ),
-  ),
+  }),
 )
 app.get('/api/history', (c) => c.json(demoHistoryDays(Date.now())))
 app.get('/api/history/:day', (c) => c.json(demoHistoryDay(c.req.param('day'), machines, Date.now())))
