@@ -13,6 +13,9 @@ type DesktopShell = {
 
 const shell = () => (window as { prDashShell?: DesktopShell }).prDashShell
 
+/** Whether this is a desktop app that keeps the rail beside its tabs, and so lists no agents of its own. */
+export const railStays = () => shell() !== undefined
+
 let covered = false
 const watchers = new Set<() => void>()
 

@@ -259,7 +259,22 @@ describe('starting an agent', () => {
     expect(tool.classList.contains('caught')).toBe(true)
   })
 
-  it('in the desktop app, tells the window where the task was started and flies to where the window lists it', async () => {
+  it('in a desktop app that keeps the rail beside its tabs, flies the task to the rail', async () => {
+    instantAnimations()
+    const page = window as { prDashDesktop?: boolean; prDashShell?: unknown }
+    page.prDashDesktop = true
+    page.prDashShell = { frame: () => {}, front: () => {} }
+    vi.spyOn(window, 'open').mockReturnValue({ location: { replace: vi.fn() }, close: vi.fn(), opener: null } as unknown as Window)
+    const { button, tool } = await show(async () => ({ url: 'http://127.0.0.1:3773/threads/abc' }), 'http://127.0.0.1:3773')
+    await act(async () => {
+      button.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      button.click()
+    })
+    expect(tool.classList.contains('caught')).toBe(true)
+    delete page.prDashShell
+  })
+
+  it('in an older desktop app, tells the window where the task was started and flies to where the window lists it', async () => {
     const animate = instantAnimations()
     ;(window as { prDashDesktop?: boolean }).prDashDesktop = true
     const tab = { location: { replace: vi.fn() }, close: vi.fn(), opener: null }

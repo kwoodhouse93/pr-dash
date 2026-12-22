@@ -6,11 +6,7 @@ import {
   linearRef,
   linearStayUrl,
   prRef,
-  pruneAgentState,
-  runsShownAt,
-  unreadRuns,
   shareUrl,
-  type AgentState,
   type Grouping,
   type SidebarNode,
   type TabInfo,
@@ -102,8 +98,7 @@ function tab(id: number, url: string, over: Partial<TabInfo> = {}): TabInfo {
   return { id, pinned: false, url, placedUrl: url, title: `Page ${id}`, favicon: null, loading: false, parent: null, ...over }
 }
 
-const HOME = tab(0, 'http://127.0.0.1:4318/', { pinned: true, title: 'Pull requests' })
-const QUIET: AgentState = { since: '2026-11-01T00:00:00Z', seen: {}, dismissed: [] }
+const HOME = tab(0, 'http://127.0.0.1:4318/', { pinned: true, title: 'Dashboard' })
 
 function build(
   tabs: TabInfo[],
@@ -112,9 +107,7 @@ function build(
     grouping?: Grouping
     activeId?: number
     collapsed?: string[]
-    agentState?: AgentState
     flat?: string[]
-    held?: string[]
     linearByProject?: boolean
   } = {},
 ) {
@@ -126,9 +119,6 @@ function build(
     prefs: { mineFlat: over.flat ?? [], reviewFlat: over.flat ?? [] },
     collapsed: over.collapsed ?? [],
     linearByProject: over.linearByProject,
-    agentState: over.agentState ?? QUIET,
-    held: over.held,
-    now: NOW,
   })
 }
 
@@ -437,117 +427,57 @@ describe('stack rails', () => {
   })
 })
 
-describe('sidebar agents', () => {
+describe('tabs on an agent', () => {
   const running = session('bc-run')
-  const done = session('bc-done', { kind: 'conflict', status: 'finished', updatedAt: '2026-11-19T10:00:00Z' })
-  const failed = session('bc-fail', { kind: 'thread', prompt: 'src/deals/invite.ts:88\n\nUse the list', status: 'failed', updatedAt: '2026-11-19T11:00:00Z' })
-  const old = session('bc-old', { status: 'finished', updatedAt: '2026-10-01T00:00:00Z' })
-  const data = snapshot([pr(1, { agentSessions: [running, done] }), pr(2, { agentSessions: [failed, old] })])
+  const done = session('bc-done', { kind: 'conflict', status: 'finished' })
+  const failed = session('bc-fail', { kind: 'thread', prompt: 'src/deals/invite.ts:88\n\nUse the list', status: 'failed' })
+  const data = snapshot([pr(1, { agentSessions: [running, done] }), pr(2, { agentSessions: [failed] })])
+  const rows = (tabs: TabInfo[], from = data) =>
+    build(tabs, from).nodes.flatMap((node) => (node.kind === 'tab' ? [[node.depth, node.row.title, node.row.number, node.row.working]] : []))
 
-  it('lists running agents, then unread ones, and folds the rest away', () => {
-    const model = build([], data)
-    expect(model.agents.map((row) => [row.label, row.number, row.mark, row.age])).toEqual([
-      ['CI failure', 1, 'running', '4m'],
-      ['invite.ts:88', 2, 'failed', '1h'],
-      ['Merge conflict', 1, 'unread', '2h'],
+  it('go under a tab on the pull request the agent works on, by what it was asked, with a mark while it works', () => {
+    const tabs = [tab(7, 'https://cursor.com/agents/bc-run'), tab(8, 'https://github.com/acme/app/pull/1'), tab(9, 'https://cursor.com/agents/bc-done')]
+    expect(rows(tabs)).toEqual([
+      [1, 'Change 1', 1, false],
+      [2, 'CI failure', 1, true],
+      [2, 'Merge conflict', 1, false],
     ])
-    expect(model.earlier.map((row) => row.key)).toEqual(['bc-old:run-1'])
-    expect([model.running, model.unread]).toEqual([1, 2])
   })
 
-  it('names an agent of a kind this app does not know by what was asked', () => {
-    const newer = session('bc-new', { kind: 'later-kind' as AgentSession['kind'], prompt: '3 unresolved threads across 2 pull requests' })
-    const bare = session('bc-bare', { kind: 'later-kind' as AgentSession['kind'], prompt: null })
-    const model = build([], snapshot([pr(1, { agentSessions: [newer, bare] })]))
-    expect(model.agents.map((row) => row.label).sort()).toEqual(['3 unresolved threads across 2 pull requests', 'Agent'])
+  it('go in the group of that pull request when it has no tab', () => {
+    expect(outline(build([tab(7, 'https://cursor.com/agents/bc-fail')], data).nodes)).toEqual(['group:Ungrouped', '  #2'])
+    expect(rows([tab(7, 'https://cursor.com/agents/bc-fail')])).toEqual([[1, 'invite.ts:88', 2, false]])
   })
 
-  it('moves an agent that was looked at, or dismissed, to earlier', () => {
-    const state: AgentState = { ...QUIET, seen: { 'bc-done:run-1': '2026-11-19T10:30:00Z' }, dismissed: ['bc-run:run-1'] }
-    const model = build([], data, { agentState: state })
-    expect(model.agents.map((row) => row.key)).toEqual(['bc-fail:run-1'])
-    expect(model.earlier.map((row) => row.key)).toEqual(['bc-run:run-1', 'bc-done:run-1', 'bc-old:run-1'])
-  })
-
-  it('counts an agent settled or snoozed in T3 Code as read, and leaves out one archived there', () => {
-    const filed = (settled: boolean, snoozed: boolean, archived: boolean) => ({ settled, snoozed, archived })
-    const settled = session('t3-settled', { provider: 't3', status: 'finished', updatedAt: '2026-11-19T10:00:00Z', organized: filed(true, false, false) })
-    const snoozed = session('t3-snoozed', { provider: 't3', status: 'failed', updatedAt: '2026-11-19T10:00:00Z', organized: filed(false, true, false) })
-    const archived = session('t3-archived', { provider: 't3', status: 'finished', updatedAt: '2026-11-19T10:00:00Z', organized: filed(true, false, true) })
-    const open = session('t3-open', { provider: 't3', status: 'finished', updatedAt: '2026-11-19T10:00:00Z', organized: filed(false, false, false) })
-    const filedData = snapshot([pr(1, { agentSessions: [settled, snoozed, archived, open] })])
-    const model = build([], filedData)
-    expect(model.agents.map((row) => [row.key, row.mark])).toEqual([['t3-open:run-1', 'unread']])
-    expect(model.earlier.map((row) => row.key).sort()).toEqual(['t3-settled:run-1', 't3-snoozed:run-1'])
-    expect(unreadRuns(filedData, QUIET)).toEqual(['t3-open:run-1'])
-  })
-
-  it('keeps an agent read in the open tab in its row until another tab is chosen', () => {
-    const state: AgentState = { ...QUIET, seen: { 'bc-done:run-1': '2026-11-19T10:30:00Z' } }
-    const model = build([], data, { agentState: state, held: ['bc-done:run-1'] })
-    expect(model.agents.map((row) => [row.key, row.mark])).toEqual([
-      ['bc-run:run-1', 'running'],
-      ['bc-fail:run-1', 'failed'],
-      ['bc-done:run-1', 'read'],
-    ])
-    expect(model.unread).toBe(1)
-    expect(model.earlier.map((row) => row.key)).toEqual(['bc-old:run-1'])
-  })
-
-  it('keeps an agent tab out of the tab list and ties it to its row', () => {
+  it('are in the strip and the tab order with every other tab', () => {
     const model = build([tab(7, 'https://cursor.com/agents/bc-run'), tab(8, 'https://github.com/acme/app/pull/1')], data, { activeId: 7 })
-    expect(outline(model.nodes)).toEqual(['group:Ungrouped', '  #1'])
-    expect(model.agents[0]).toMatchObject({ key: 'bc-run:run-1', tabId: 7 })
-    expect(model.order).toEqual([7, 8])
-    expect(model.crumb).toEqual(['Agents', 'CI failure · #1'])
-    expect(model.strip.find((item) => item.id === 7)).toMatchObject({ title: 'CI failure', agent: 'running' })
-    expect(model.nodes.flatMap((node) => (node.kind === 'tab' ? [node.row.agent] : []))).toEqual([true])
-  })
-
-  it('keeps an agent tab out of the strip unless it is the one being looked at', () => {
-    const tabs = [
-      tab(7, 'https://cursor.com/agents/bc-done'),
-      tab(8, 'https://github.com/acme/app/pull/1'),
-      tab(9, 'about:blank', { starting: { key: 'acme/app#2', kind: 'prompt', prompt: 'Tidy' } }),
-    ]
-    expect(build(tabs, data, { activeId: 8 }).strip.map((item) => item.id)).toEqual([0, 8])
-    expect(build(tabs, data, { activeId: 7 }).strip.map((item) => item.id)).toEqual([0, 7, 8])
-  })
-
-  it('lists a tab opened for an agent that is still starting with the agents, under its pull request', () => {
-    const starting = { key: 'acme/app#2', kind: 'prompt' as const, prompt: 'Tidy the imports' }
-    const model = build([tab(7, 'about:blank', { starting })], data, { activeId: 7 })
-    expect(outline(model.nodes)).toEqual([])
-    expect(model.agents[0]).toMatchObject({ key: 'starting:7', label: 'Tidy the imports', number: 2, mark: 'running', tabId: 7 })
-    expect(model.running).toBe(2)
-    expect(model.crumb).toEqual(['Agents', 'Tidy the imports · #2'])
-    expect(model.strip.find((item) => item.id === 7)).toMatchObject({ title: 'Tidy the imports', agent: 'running' })
-  })
-
-  it('gives that tab to the run once the run is known, before the tab has reached its page', () => {
-    const started = session('bc-new', { kind: 'prompt', prompt: 'Tidy the imports\n\nAll of them.', createdAt: '2026-11-19T11:59:00Z' })
-    const next = snapshot([pr(1, { agentSessions: [running] }), pr(2, { agentSessions: [started] })])
-    const model = build([tab(7, 'about:blank', { starting: { key: 'acme/app#2', kind: 'prompt', prompt: 'Tidy the imports' } })], next)
-    expect(model.agents.map((row) => [row.key, row.tabId])).toEqual([
-      ['bc-new:run-1', 7],
-      ['bc-run:run-1', null],
+    expect(model.strip.map((item) => [item.id, item.title, item.working])).toEqual([
+      [0, 'Dashboard', false],
+      [7, 'CI failure', true],
+      [8, '#1 Change 1', false],
     ])
+    expect(model.order).toEqual([8, 7])
+    expect(model.crumb).toEqual(['Ungrouped', 'CI failure · #1'])
   })
 
-  it('files such a tab as any other when its pull request is not listed', () => {
+  it('stand for an agent that is still starting', () => {
+    const starting = { key: 'acme/app#2', kind: 'prompt' as const, prompt: 'Tidy the imports' }
+    expect(rows([tab(7, 'about:blank', { starting })])).toEqual([[1, 'Tidy the imports', 2, true]])
+    // Its pull request is marked as being worked on too.
+    const model = build([tab(7, 'about:blank', { starting }), tab(8, 'https://github.com/acme/app/pull/2')], data)
+    expect(model.nodes.flatMap((node) => (node.kind === 'tab' ? [node.row.agent] : []))).toEqual([true, false])
+  })
+
+  it('are filed as any other when the pull request is not listed', () => {
     const model = build([tab(7, 'about:blank', { starting: { key: 'acme/app#9', kind: 'ci', prompt: null } })], data)
     expect(outline(model.nodes)).toEqual(['Page 7'])
   })
 
-  it('finds the unread runs a tab is showing', () => {
-    expect(runsShownAt('https://cursor.com/agents/bc-done', data, QUIET)).toEqual(['bc-done:run-1'])
-    expect(runsShownAt('https://cursor.com/agents/bc-run', data, QUIET)).toEqual([])
-    expect(runsShownAt('https://example.com/bc-done', data, QUIET)).toEqual([])
-  })
-
-  it('forgets runs the snapshot no longer has', () => {
-    const state: AgentState = { ...QUIET, seen: { 'bc-done:run-1': 'x', 'gone:run-1': 'x' }, dismissed: ['gone:run-1', 'bc-run:run-1'] }
-    expect(pruneAgentState(state, data)).toEqual({ ...QUIET, seen: { 'bc-done:run-1': 'x' }, dismissed: ['bc-run:run-1'] })
+  it('name an agent of a kind this app does not know by what was asked', () => {
+    const later = (id: string, prompt: string | null) => session(id, { kind: 'later-kind' as AgentSession['kind'], prompt })
+    const from = snapshot([pr(1, { agentSessions: [later('bc-new', '3 unresolved threads'), later('bc-bare', null)] })])
+    const tabs = [tab(7, 'https://cursor.com/agents/bc-new'), tab(8, 'https://cursor.com/agents/bc-bare')]
+    expect(rows(tabs, from).map(([, title]) => title)).toEqual(['3 unresolved threads', 'Agent'])
   })
 })
 
@@ -593,11 +523,5 @@ describe('pull requests that merged or closed', () => {
       [null, null, null],
     ])
     expect(model.strip.map((item) => item.gone)).toEqual([null, 'merged', null, 'closed', null])
-  })
-
-  it('keeps their agents under earlier, and what was read about them', () => {
-    expect(build([], data).earlier.map((row) => [row.key, row.number])).toEqual([['bc-old:run-1', 2]])
-    const state: AgentState = { ...QUIET, seen: { 'bc-old:run-1': 'x' } }
-    expect(pruneAgentState(state, data)).toEqual(state)
   })
 })

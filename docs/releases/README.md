@@ -18,7 +18,9 @@ The tabs and buttons along the top are now icons down the left edge, in the same
 
 ### The rail stays beside your tabs
 
-In the desktop app, a GitHub or Linear tab opens inside the rail and the status bar, so both stay in view and up to date. Press an icon to go straight to that page. This is part of the app itself, so the app has to be installed again to get it.
+In the desktop app, a GitHub or Linear tab opens inside the rail and the status bar, so both stay in view and up to date. The sidebar has moved to the right and lists open tabs only, agents' tabs among them; its links and its list of agents are on the rail and the Agents page now. The button at the top right swaps it for tabs along the top. This is part of the app itself, so the app has to be installed again to get it.
+
+![The desktop app, with the pages at the left and the open tabs at the right](media/2026-12-22/desktop-tabs.png)
 
 ### A status bar
 
@@ -49,12 +51,6 @@ Press ⌘K, or Ctrl+K off a Mac, to open a box that goes to a page, a pull reque
 Click a line on the Agents page to open the session, with the others listed beside it. A T3 Code thread shows its conversation as it happens: your messages, the agent's replies, and the commands and edits between them. Esc goes back to the list.
 
 ![An open session, with its conversation and the other sessions beside it](media/2026-12-22/open-session.png)
-
-### Machines in the desktop app's sidebar
-
-Once you add a devbox in Settings, the desktop app's sidebar has a Machines link at the bottom, between Merge queue and Settings. It opens the Machines page, and shows a dot when a machine wants a look. The sidebar is part of the app itself, so the app has to be installed again to get it.
-
-![The foot of the sidebar, with a red dot by Machines](media/2026-12-22/sidebar-machines.png)
 
 ### The Agents page, a line for each session
 

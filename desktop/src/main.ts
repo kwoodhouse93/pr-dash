@@ -94,7 +94,7 @@ function openWindow() {
     trafficLightPosition: { x: 14, y: 12 },
     backgroundColor: themeOf(saved.theme).bg,
   })
-  tabs = new Tabs(win, pages, serverOrigin(serverOptions), { sidebar: saved.sidebar, agentFile: path.join(userData, 'agents.json'), theme: saved.theme })
+  tabs = new Tabs(win, pages, serverOrigin(serverOptions), { sidebar: saved.sidebar, theme: saved.theme })
   tabs.restore(saved.tabs ?? null)
   let saveTimer: NodeJS.Timeout | null = null
   tabs.onChange = () => {
