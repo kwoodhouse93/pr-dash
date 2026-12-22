@@ -1,0 +1,91 @@
+# Machines
+
+PR Dash can watch the machines your agents run on: a devbox, a teammate's box, the laptop PR Dash itself runs on. For each machine it shows live CPU, memory and disk, and starts and stops the machines that support it.
+
+Each machine runs a **station**: a small program that measures the machine every second and serves the readings over HTTP. A machine says what else it supports in a **manifest**, which its station serves. This file is the contract between PR Dash and whatever sets a machine up, such as [joinodin/devbox](https://github.com/joinodin/devbox).
+
+The code is `src/shared/machines.ts` (format and rules) and `src/station` (the station).
+
+## The station
+
+- One file, `station.mjs`, built from `src/station` with no npm dependencies. It needs Node 22 or later. CI attaches it to the repository's rolling `payload` release, next to the desktop app's payload.
+- It listens on port **7311**. On a devbox, serve it to the tailnet with `tailscale serve`; nothing outside the tailnet should reach it.
+- It runs as an ordinary user. On Linux it reads `/proc`, `/sys/fs/cgroup` and `statfs`, and needs no root.
+- On the laptop, PR Dash's own server runs the station's sampler inside itself, so nothing extra is installed.
+
+Settings, as environment variables:
+
+| Variable | Default | |
+|---|---|---|
+| `PORT` | `7311` | Port to listen on |
+| `HOST` | `127.0.0.1` | Address to listen on. `tailscale serve` reaches it there |
+| `STATION_MANIFEST` | none | Path of the manifest file to serve |
+| `STATION_DISKS` | `/` | Comma-separated mount points to measure, such as `/,/data` |
+| `STATION_AGENTS_CGROUP` | `agents.slice` | The cgroup holding the agents, under `/sys/fs/cgroup`, if any |
+
+Routes:
+
+| Route | |
+|---|---|
+| `GET /manifest` | The manifest file as it is. 404 when there is none |
+| `GET /samples?since=<ms>` | Readings newer than `since`, oldest first, from the last 15 minutes |
+| `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading |
+
+## The manifest
+
+A JSON file. Everything but `format` and `name` is optional. Each section a machine includes switches on what it describes, and a section PR Dash cannot read is ignored, so the rest still works. Unknown sections are ignored too, so a manifest can carry more than this version reads.
+
+```json
+{
+  "format": "pr-dash.machine/1",
+  "name": "devbox-kieron",
+  "kind": "devbox",
+  "station": "https://devbox-kieron.tailae7780.ts.net:7311",
+  "power": { "wakeUrl": "https://….lambda-url.eu-west-2.on.aws/?token=…" },
+  "cost": { "perHour": 0.47, "currency": "USD", "instance": "m7i.2xlarge" },
+  "autoStop": { "idleMinutes": 60 },
+  "limits": { "agentsSlowedAt": 0.8, "agentsKilledAt": 0.85 },
+  "harnesses": { "t3": {}, "orca": {}, "claude": {}, "codex": {} }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | Always `pr-dash.machine/1` for this version |
+| `name` | The machine's name, as PR Dash shows it |
+| `kind` | A word for what it is, shown as a tag, such as `devbox` |
+| `station` | The URL its station answers at, from the tailnet. Without it PR Dash can show nothing about the machine's resources |
+| `power.wakeUrl` | A URL that starts and stops it (below) |
+| `cost.perHour` | What an hour of running costs, in `currency`. `instance` is shown beside it |
+| `autoStop.idleMinutes` | The machine stops itself after this long with nothing to do. Shown, not enforced |
+| `limits` | Where the agents' memory limit slows them (`agentsSlowedAt`) and kills them (`agentsKilledAt`), as shares of all memory. On a devbox these are `agents.slice`'s `MemoryHigh` and `MemoryMax` |
+| `harnesses` | The agent harnesses installed: any of `t3`, `orca`, `orchestrator`, `claude`, `codex`, each an object (empty for now) |
+
+PR Dash keeps a copy of the manifest, so it can start a machine whose station is down because the machine is stopped. **Read again** in Settings fetches it afresh, and PR Dash does so by itself when a wake URL is refused.
+
+The wake URL is a secret of sorts: anyone with it can start and stop the machine. The station serves it to the tailnet only.
+
+### The wake URL
+
+PR Dash appends `&action=start`, `&action=stop` or `&action=status`, and `&format=text`, and reads a one-line answer, as `bin/devbox` in joinodin/devbox does:
+
+| Answer | Meaning |
+|---|---|
+| 200 | Done. The text names the state where it is asked, such as `The box is running.` |
+| 409 on start | Still shutting down: try again shortly |
+| 403 | The token is out of date: read the manifest again |
+
+## When a machine needs attention
+
+A machine is **struggling** when any of these hold, and **busy** at the lower line:
+
+| | Busy | Struggling |
+|---|---|---|
+| CPU, over the last 10 seconds | 80% | 95% |
+| Agents' memory, with `limits` | 10 points below `agentsSlowedAt` | `agentsSlowedAt` |
+| All memory | 85% | 95% |
+| Time stalled on memory (pressure) | 5% | 20% |
+| Time stalled on disk (pressure) | 25% | 50% |
+| Fullest disk, by space or inodes | 80% | 90% |
+
+Without `limits`, the agents' memory is all memory, judged at 85% and 95%.
