@@ -44,6 +44,12 @@ The Agents page has a History side, with how long agents worked and waited for y
 
 ![A day of agents on two devboxes, a Mac and in the cloud, under a chart of the last 30 days](media/2026-12-22/history.png)
 
+### Tokens for each session
+
+Claude Code and Codex sessions, and T3 Code threads running them, show how many tokens they have used, subagents included, on both sides of the Agents page. Open one to see how much was read for the first time, read again from the cache and written, and by which model. It is a count and not a cost, since a subscription may cover it. A thread that shares its worktree with another shows none, and a devbox shows them once its station is updated.
+
+![A T3 Code thread opened to show the tokens it has used](media/2026-12-22/session-tokens.png)
+
 ### Machines in Settings
 
 Settings has a Machines page under Workspace, after Agents, for the devboxes your agents run on. Add a devbox by its name on your tailnet, or pick one PR Dash finds there, and each machine gets a card showing what it supports, whether it alerts you when it's struggling, and when its manifest was last read. The Mac PR Dash runs on is always listed.

@@ -22,7 +22,7 @@ import { t3Origins } from '../t3-remotes.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes } from './http.ts'
 
-export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, t3Threads, cloudSessions, machineStreams }) => {
+export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, t3Threads, cloudSessions, machineStreams, sessionTokens }) => {
   app.post('/api/pulls/agents', async (c) => {
     const body = await read<{ key: string; provider: unknown }>(c)
     const parsed = parseAgentRequest(body)
@@ -57,7 +57,9 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
     const open = machineStreams?.open()
     const snap = open?.size ? db.snapshot() : null
     const pulls = snap ? [...snap.pullRequests, ...snap.reviewPullRequests] : []
-    return c.json(agentThreads({ t3: t3Threads, cloud: cloudSessions, open, pulls }, t3Origins(), machines?.list() ?? [], db.agentRouting()))
+    return c.json(
+      agentThreads({ t3: t3Threads, cloud: cloudSessions, open, pulls, tokens: sessionTokens }, t3Origins(), machines?.list() ?? [], db.agentRouting()),
+    )
   })
 
   app.post('/api/agents', async (c) => {

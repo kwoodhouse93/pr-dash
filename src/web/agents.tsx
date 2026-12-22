@@ -24,6 +24,7 @@ import {
   sessionActive,
   sessionStatusLabel,
 } from '../shared/agents.ts'
+import { formatTokens, tokensSaid, tokenTotal } from '../shared/tokens.ts'
 import type { AgentSession, PullRequest } from '../shared/types.ts'
 import { useAgainProvider, useAgentLaunch, useSessionLinks } from './agent-launch.tsx'
 import { api } from './api.ts'
@@ -427,12 +428,12 @@ async function copyReply(text: string) {
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
-/** How long a session took and what it cost, where its provider says. */
-function tookAndCost({ provider, tookMs, costUsd }: AgentThread): string {
+/** How long a session took, what it cost and what it used, where that is known. */
+function tookAndCost({ provider, tookMs, costUsd, tokens }: AgentThread): string {
   // Grok Build times each run. Inspect only says when the session started and finished.
   const took =
     tookMs === null ? null : provider === 'cursor' ? `Its last run took ${formatDuration(tookMs)}.` : `It finished ${formatDuration(tookMs)} after it started.`
-  return [took, costUsd === null ? null : `Cost so far: ${dollars.format(costUsd)}.`].filter(Boolean).join(' ')
+  return [took, costUsd === null ? null : `Cost so far: ${dollars.format(costUsd)}.`, tokens ? tokensSaid(tokens) : null].filter(Boolean).join(' ')
 }
 
 function threadDetail({ provider, status }: AgentThread): string {
@@ -471,6 +472,7 @@ function ThreadSection({ thread, place, open, onToggle }: { thread: AgentThread;
             ...pulls.map((pull) => `${pull.repo}#${pull.number}`),
             ...(thread.tookMs === null ? [] : [formatDuration(thread.tookMs)]),
             ...(thread.costUsd === null ? [] : [dollars.format(thread.costUsd)]),
+            ...(thread.tokens ? [`${formatTokens(tokenTotal(thread.tokens))} tokens`] : []),
           ].join(' · ')}
           place={place}
           at={thread.createdAt}

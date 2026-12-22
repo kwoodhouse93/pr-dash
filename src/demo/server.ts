@@ -5,6 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { createChangeFeed } from '../server/change-feed.ts'
 import { agentThreads } from '../server/agent-threads.ts'
+import { createSessionTokens } from '../server/session-tokens.ts'
 import { machineSessions, startedByHand } from '../server/machine-sessions.ts'
 import { createMachineStreams, machineStream } from '../server/machine-streams.ts'
 import type { T3LiveThread } from '../server/t3-threads.ts'
@@ -446,6 +447,7 @@ const cloudSessions: AgentThread[] = [
     costUsd: 1.36,
   },
 ]
+const sessionTokens = createSessionTokens()
 app.get('/api/agents/threads', (c) =>
   c.json(
     agentThreads(
@@ -454,6 +456,7 @@ app.get('/api/agents/threads', (c) =>
         cloud: { recent: () => cloudSessions, unread: () => [] },
         open: machineStreams.open(),
         pulls: everyPull(),
+        tokens: sessionTokens,
       },
       t3Origins(),
       machines,
@@ -465,7 +468,14 @@ app.get('/api/history/:day', (c) => c.json(demoHistoryDay(c.req.param('day'), ma
 const machineStreams = createMachineStreams(() => machines, {
   connect: demoStations(Date.now()),
   sessions: (shown, worktrees, open) =>
-    machineSessions(shown, everyPull(), worktrees, { t3Origins: t3Origins(), orcaNames: {} }, t3Threads, startedByHand(open, everyPull(), new Set())),
+    machineSessions(
+      shown,
+      everyPull(),
+      worktrees,
+      { t3Origins: t3Origins(), orcaNames: {} },
+      t3Threads,
+      startedByHand(open, everyPull(), new Set(['devbox-ada'])),
+    ),
 })
 machineStreams.start()
 app.get('/api/machines/stream', machineStream(machineStreams))

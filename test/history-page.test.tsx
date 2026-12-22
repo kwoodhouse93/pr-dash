@@ -37,6 +37,7 @@ const session = (over: Partial<Placed> = {}): Placed => ({
   ],
   startedAt: FROM + 9 * HOUR,
   reportedCostUsd: null,
+  tokens: null,
   ...over,
 })
 const idle = session({ key: 'idle', working: 0, waiting: 0, spans: [{ from: FROM, to: FROM + HOUR, doing: 'idle' }] })

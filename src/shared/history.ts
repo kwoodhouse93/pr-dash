@@ -1,4 +1,5 @@
 import type { ThreadSource } from './agent-threads.ts'
+import type { ModelTokens } from './machines.ts'
 
 /** What a session was doing in a minute. Idle is open, between turns. */
 export type Doing = 'working' | 'waiting' | 'idle'
@@ -26,6 +27,8 @@ export type HistorySession = {
   startedAt: number
   /** What its provider says the whole session cost. */
   reportedCostUsd: number | null
+  /** What the whole session had used when it was last seen, by model. Null where that is not known. */
+  tokens: ModelTokens[] | null
 }
 
 /** A machine over a few minutes, as shares of the whole. */

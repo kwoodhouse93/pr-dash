@@ -1,5 +1,5 @@
 import { LOCAL_ENVIRONMENT, providerLabel, sessionActive } from './agents.ts'
-import type { OpenSession } from './machines.ts'
+import type { ModelTokens, OpenSession } from './machines.ts'
 import type { AgentProviderId, AgentSession, AgentSessionStatus } from './types.ts'
 
 /** What lists a session: a provider PR Dash can start agents with, or a program open in a terminal, which its machine's station reports. */
@@ -34,6 +34,8 @@ export type AgentThread = {
   tookMs: number | null
   /** What it has cost in US dollars, where its provider says. */
   costUsd: number | null
+  /** What it has used, by model, where that is known. */
+  tokens?: ModelTokens[]
 }
 
 /** `/api/agents/threads`. A T3 Code environment is named by its id, or `local` for this machine. */

@@ -254,6 +254,9 @@ export type WorktreeUsage = {
   cpu: number
 }
 
+/** Tokens one model has used. `input` is what it read that was not in its cache, `cacheWrite` what it read and put there. */
+export type ModelTokens = { model: string; input: number; cacheRead: number; cacheWrite: number; output: number }
+
 /** A coding agent open on a machine, as its station reports it. No prompt or reply is ever part of it. */
 export type OpenSession = {
   /** The program it is open in. */
@@ -268,4 +271,6 @@ export type OpenSession = {
   startedAt: number
   /** T3 Code started it, so it is the engine under one of T3 Code's threads. */
   viaT3: boolean
+  /** What it and its subagents have used, by model. Left out where that is not known, and by an older station. */
+  tokens?: ModelTokens[]
 }

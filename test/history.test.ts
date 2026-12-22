@@ -28,6 +28,7 @@ const moment = (over: Partial<SessionMoment> = {}): SessionMoment => ({
   startedAt: NOON,
   tookMs: null,
   reportedCostUsd: null,
+  tokens: null,
   memoryBytes: 2 * GB,
   cpu: 0.25,
   ...over,
@@ -196,6 +197,25 @@ describe('the history file', () => {
       { at: NOON, cpu: 0.2, memory: 0.25 },
       { at: NOON + 5 * MINUTE_MS, cpu: 0.4, memory: 0.25 },
     ])
+  })
+
+  it('keeps the most a session is known to have used, and takes a file from before tokens were counted', () => {
+    const used = (output: number) => [{ model: 'claude-opus-5-6', input: 10, cacheRead: 100, cacheWrite: 5, output }]
+    history.close()
+    const old = new DatabaseSync(file)
+    old.exec('ALTER TABLE sessions DROP COLUMN tokens; ALTER TABLE sessions DROP COLUMN token_count')
+    old.close()
+    history = openHistory(file)
+    const tokens = () => history.day('2026-11-30').sessions[0]!.tokens
+    history.record(NOON, [moment()], [])
+    expect(tokens()).toBeNull()
+    history.record(NOON + MINUTE_MS, [moment({ tokens: used(50) })], [])
+    // Less, as after PR Dash starts again, and then nothing known.
+    history.record(NOON + 2 * MINUTE_MS, [moment({ tokens: used(20) })], [])
+    history.record(NOON + 3 * MINUTE_MS, [moment()], [])
+    expect(tokens()).toEqual(used(50))
+    history.record(NOON + 4 * MINUTE_MS, [moment({ tokens: used(60) })], [])
+    expect(tokens()).toEqual(used(60))
   })
 
   it('is read over the API, which refuses what is not a day and says when there is no file', async () => {
