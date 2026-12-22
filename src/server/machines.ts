@@ -93,6 +93,9 @@ export function createMachines(db: DashboardDb, overrides: Partial<MachineDeps> 
     } catch {
       throw new Refused(`Nothing answered at ${station}. Check the machine is running and its station is served to the tailnet.`, 503)
     }
+    if (response.status === 403) {
+      throw new Refused(`The station at ${station} answers only the machine's owner. They can let you in by adding your Tailscale login to STATION_ALLOW.`, 409)
+    }
     if (response.status === 404) throw new Refused(`The station at ${station} has no manifest to serve.`, 409)
     if (!response.ok) throw new Refused(`The station at ${station} answered ${response.status}.`, 503)
     const manifest = parseManifest(await response.json().catch(() => null))

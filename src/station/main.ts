@@ -4,6 +4,7 @@
  */
 import { createServer } from 'node:http'
 import { STATION_PORT } from '../shared/machines.ts'
+import { createAccess } from './access.ts'
 import { createSampler } from './sampler.ts'
 import { createSessionSampler } from './sessions.ts'
 import { createStation } from './server.ts'
@@ -18,6 +19,7 @@ const disks = (process.env.STATION_DISKS || '/')
 const agentsCgroup = process.env.STATION_AGENTS_CGROUP ?? 'agents.slice'
 
 const station = createStation({
+  access: createAccess({ allow: (process.env.STATION_ALLOW ?? '').split(',') }),
   sampler: createSampler({ disks, agentsCgroup: agentsCgroup || null }),
   manifestPath: process.env.STATION_MANIFEST || null,
   worktrees: createWorktreeSampler(),
