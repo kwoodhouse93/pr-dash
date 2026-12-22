@@ -21,7 +21,8 @@ type Shape = {
   cpu: (t: number) => number
   memory: (t: number) => number
   disk: number
-  bootedAgo: number
+  /** How long it had been up when the demo opened, or null for one that boots when it is started. */
+  bootedAgo: number | null
   worktrees?: WorktreeUsage[]
 }
 
@@ -58,6 +59,14 @@ const SHAPES: Record<string, Shape> = {
     disk: 0.44,
     bootedAgo: 26 * HOUR,
   },
+  'devbox-spare': {
+    cpus: 4,
+    memoryGb: 16,
+    cpu: (t) => 0.08 + 0.04 * wobble(t, 7),
+    memory: (t) => 0.18 + 0.01 * wobble(t, 8),
+    disk: 0.29,
+    bootedAgo: null,
+  },
   local: {
     cpus: 12,
     memoryGb: 36,
@@ -70,7 +79,7 @@ const SHAPES: Record<string, Shape> = {
 
 const clamp = (share: number) => Math.min(1, Math.max(0, share))
 
-function sampleOf(shape: Shape, at: number, started: number): Sample {
+function sampleOf(shape: Shape, at: number, started: number, bootedAt: number): Sample {
   const t = (at - started) / 1000
   const totalBytes = shape.memoryGb * GB
   const usedBytes = Math.round(clamp(shape.memory(t)) * totalBytes)
@@ -84,7 +93,7 @@ function sampleOf(shape: Shape, at: number, started: number): Sample {
     disks: [{ mount: '/', usedBytes: shape.disk * 500 * GB, totalBytes: 500 * GB, inodes: 0.2 }],
     io: null,
     oomKills: 0,
-    bootedAt: started - shape.bootedAgo,
+    bootedAt,
   }
 }
 
@@ -94,10 +103,12 @@ export function demoStations(started: number): Connect {
     const shape = SHAPES[machine.id]
     if (!shape) return { stop() {} }
     const now = Date.now()
-    for (let at = now - HISTORY_MS + 1000; at <= now; at += 1000) events.sample(sampleOf(shape, at, started))
+    const bootedAt = shape.bootedAgo === null ? now : started - shape.bootedAgo
+    const from = shape.bootedAgo === null ? now : now - HISTORY_MS + 1000
+    for (let at = from; at <= now; at += 1000) events.sample(sampleOf(shape, at, started, bootedAt))
     events.worktrees(shape.worktrees ?? [])
     const timers = [
-      setInterval(() => events.sample(sampleOf(shape, Date.now(), started)), 1000),
+      setInterval(() => events.sample(sampleOf(shape, Date.now(), started, bootedAt)), 1000),
       setInterval(() => events.worktrees(shape.worktrees ?? []), 5000),
     ]
     return { stop: () => timers.forEach(clearInterval) }

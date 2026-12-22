@@ -6,6 +6,7 @@ import type { FeedbackCounts } from '../shared/feedback.ts'
 import { ICON_FRAMES, iconState, iconSvg } from '../shared/icon.ts'
 import { pullMethodFor, queueSummary, rowMarks } from '../shared/queue.ts'
 import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
+import type { MachineListing } from '../shared/machine-list.ts'
 import { themeOf } from '../shared/themes.ts'
 import { DEFAULT_FILTERS, type AgentSession, isListName, type Filters, type ListName, type PullRequest, type SortKey } from '../shared/types.ts'
 import { type AgentChecks, providerFor, startingSession, withStartingSessions } from '../shared/agents.ts'
@@ -15,6 +16,7 @@ import { ActivityPage, type ActivityView } from './activity.tsx'
 import { api } from './api.ts'
 import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
+import { MachinesButton, wantsMachinesButton } from './machines.tsx'
 import { MenuProvider } from './menus.tsx'
 import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
 import { askDesktopPermission, markInFront, setNotifications, type NotificationKind } from './notifications.ts'
@@ -175,6 +177,21 @@ export function App() {
   }, [iconKey])
 
   const page = prefs.page
+
+  // Read on each page turn, so a machine added or shown in Settings is in the popover once you leave.
+  const [machines, setMachines] = useState<MachineListing[] | null>(null)
+  useEffect(() => {
+    let stale = false
+    api
+      .machines()
+      .then((answer) => {
+        if (!stale && Array.isArray(answer.machines)) setMachines(answer.machines)
+      })
+      .catch(() => {})
+    return () => {
+      stale = true
+    }
+  }, [page])
 
   // Each page keeps its own scroll position, so a look at the queue or
   // settings comes back to the same place in the list.
@@ -594,6 +611,13 @@ export function App() {
                         />
                       ) : null}
                       <QueueButton queue={queue} pressed={page === 'queue'} onClick={() => setPrefs((current) => ({ ...current, page: 'queue' }))} />
+                      {machines && wantsMachinesButton(machines) ? (
+                        <MachinesButton
+                          machines={machines}
+                          onMachines={setMachines}
+                          onAllMachines={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'machines' }))}
+                        />
+                      ) : null}
                       <button
                         type="button"
                         className="tool-btn"

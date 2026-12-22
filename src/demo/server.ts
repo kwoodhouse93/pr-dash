@@ -432,6 +432,22 @@ app.delete('/api/machines/:id', (c) => {
   machines = machines.filter((machine) => machine.host || machine.id !== c.req.param('id'))
   return c.json({ machines })
 })
+// A start or stop takes a few seconds, as a real box's would, so the popover shows it under way.
+app.post('/api/machines/:id/power', async (c) => {
+  const { action } = await body<{ action: string }>(c)
+  const id = c.req.param('id')
+  const set = (patch: Partial<MachineListing>) => {
+    machines = machines.map((machine) => (machine.id === id ? { ...machine, ...patch } : machine))
+  }
+  if (action === 'start') {
+    set({ power: 'starting', startedAt: Date.now() })
+    setTimeout(() => set({ power: 'running' }), 6000)
+  } else if (action === 'stop') {
+    set({ power: 'stopping' })
+    setTimeout(() => set({ power: 'stopped' }), 6000)
+  }
+  return c.json({ machines })
+})
 app.post('/api/machines/:id/manifest', (c) => {
   machines = machines.map((machine) => (machine.id === c.req.param('id') ? { ...machine, manifestReadAt: Date.now() } : machine))
   return c.json({ machines })
