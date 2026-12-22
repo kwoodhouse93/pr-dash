@@ -23,6 +23,7 @@ const STEPS: ((db: DatabaseSync) => void)[] = [
   fallbackProvider,
   sessionThread,
   providerSwitches,
+  machines,
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -345,4 +346,23 @@ function sessionThread(db: DatabaseSync) {
 /** Which agent providers are switched off, as their ids with commas between. */
 function providerSwitches(db: DatabaseSync) {
   db.exec(`ALTER TABLE agent_settings ADD COLUMN disabled_providers TEXT NOT NULL DEFAULT '';`)
+}
+
+/**
+ * The machines added in Settings, each with the copy of its manifest PR Dash keeps so it can start one whose
+ * station is down. The machine PR Dash runs on is never a row there; its switches have a row of their own.
+ */
+function machines(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE machines (
+      name TEXT PRIMARY KEY,
+      manifest TEXT NOT NULL,
+      manifest_read_at INTEGER NOT NULL,
+      station_url TEXT NOT NULL,
+      shown INTEGER NOT NULL DEFAULT 1,
+      alert INTEGER NOT NULL DEFAULT 1,
+      added_at INTEGER NOT NULL
+    );
+    CREATE TABLE host_machine (id INTEGER PRIMARY KEY CHECK (id = 1), shown INTEGER NOT NULL DEFAULT 1, alert INTEGER NOT NULL DEFAULT 1);
+  `)
 }

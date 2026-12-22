@@ -28,6 +28,7 @@ import type {
 } from '../shared/types.ts'
 import type { PathReview } from '../shared/rules.ts'
 import type { TrainSource } from '../shared/trains.ts'
+import { type MachineManifest, parseManifest } from '../shared/machines.ts'
 import { pullGone, Refused } from './errors.ts'
 import { attachQueue, type QueueStore } from './queue-store.ts'
 import { migrate, reviewLogger } from './schema.ts'
@@ -128,8 +129,28 @@ export type DashboardDb = {
   /** Where the release train config is kept, or null when none is set. */
   trainSource(): TrainSource | null
   setTrainSource(source: TrainSource | null): void
+  /** The machines added in Settings, by name. */
+  machines(): StoredMachine[]
+  /** Adds a machine, or replaces its manifest and station when it is there already. Its switches are kept. */
+  saveMachine(machine: Pick<StoredMachine, 'name' | 'manifest' | 'manifestReadAt' | 'stationUrl'>): void
+  setMachineSwitches(name: string, switches: MachineSwitches): void
+  forgetMachine(name: string): void
+  hostSwitches(): { shown: boolean; alert: boolean }
+  setHostSwitches(switches: MachineSwitches): void
   queue: QueueStore
 }
+
+export type StoredMachine = {
+  name: string
+  manifest: MachineManifest
+  manifestReadAt: number
+  stationUrl: string
+  shown: boolean
+  alert: boolean
+  addedAt: number
+}
+
+export type MachineSwitches = { shown?: boolean; alert?: boolean }
 
 export type RepoAgent = {
   /** Null follows the default. */
@@ -169,6 +190,8 @@ const RECENT_SNAPSHOTS = 5
 export function databasePath(): string {
   return process.env.DATABASE_PATH ?? path.join(process.cwd(), 'data', 'pr-dash.sqlite')
 }
+
+type MachineRow = { name: string; manifest: string; manifest_read_at: number; station_url: string; shown: number; alert: number; added_at: number }
 
 export function openDatabase(file = databasePath()): DashboardDb {
   mkdirSync(path.dirname(file), { recursive: true })
@@ -714,6 +737,38 @@ export function openDatabase(file = databasePath()): DashboardDb {
           source.repo,
           source.path,
         )
+    },
+    machines() {
+      const rows = db.prepare('SELECT * FROM machines ORDER BY name').all() as MachineRow[]
+      return rows.flatMap((row) => {
+        // A manifest stored by an older PR Dash that this one cannot read is left out, not allowed to break the list.
+        const manifest = parseManifest(JSON.parse(row.manifest))
+        if (!manifest) return []
+        const { name, manifest_read_at, station_url, shown, alert, added_at } = row
+        return [{ name, manifest, manifestReadAt: manifest_read_at, stationUrl: station_url, shown: shown === 1, alert: alert === 1, addedAt: added_at }]
+      })
+    },
+    saveMachine(machine) {
+      db.prepare(
+        `INSERT INTO machines (name, manifest, manifest_read_at, station_url, added_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(name) DO UPDATE SET manifest = excluded.manifest, manifest_read_at = excluded.manifest_read_at, station_url = excluded.station_url`,
+      ).run(machine.name, JSON.stringify(machine.manifest), machine.manifestReadAt, machine.stationUrl, Date.now())
+    },
+    setMachineSwitches(name, { shown, alert }) {
+      if (shown !== undefined) db.prepare('UPDATE machines SET shown = ? WHERE name = ?').run(shown ? 1 : 0, name)
+      if (alert !== undefined) db.prepare('UPDATE machines SET alert = ? WHERE name = ?').run(alert ? 1 : 0, name)
+    },
+    forgetMachine(name) {
+      db.prepare('DELETE FROM machines WHERE name = ?').run(name)
+    },
+    hostSwitches() {
+      const row = db.prepare('SELECT shown, alert FROM host_machine WHERE id = 1').get() as { shown: number; alert: number } | undefined
+      return { shown: (row?.shown ?? 1) === 1, alert: (row?.alert ?? 1) === 1 }
+    },
+    setHostSwitches({ shown, alert }) {
+      db.prepare('INSERT INTO host_machine (id) VALUES (1) ON CONFLICT(id) DO NOTHING').run()
+      if (shown !== undefined) db.prepare('UPDATE host_machine SET shown = ? WHERE id = 1').run(shown ? 1 : 0)
+      if (alert !== undefined) db.prepare('UPDATE host_machine SET alert = ? WHERE id = 1').run(alert ? 1 : 0)
     },
     setBotSetting(repo, bot, enabled) {
       if (enabled === null) db.prepare('DELETE FROM repo_bot_settings WHERE repo = ? AND bot = ?').run(repo, bot)
