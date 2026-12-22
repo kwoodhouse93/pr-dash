@@ -58,6 +58,8 @@ export type MachineHistory = { id: string; readings: MachineReading[] }
  * into its line.
  */
 export type MachineSession = {
+  /** Its `sessionKey`. Null for a worktree and for Docker. */
+  id: string | null
   kind: 'agent' | 'worktree' | 'docker'
   /** Working is an agent at it; waiting is an agent waiting for you; other is an agent between turns, or anything else using the machine. */
   status: 'working' | 'waiting' | 'other'

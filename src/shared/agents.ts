@@ -570,3 +570,8 @@ export function firstLine(text: string): string {
   }
   return ''
 }
+
+/** What to call a session: the first line of its prompt, or the job it was given. */
+export function sessionTitle(session: Pick<AgentSession, 'kind' | 'prompt'>): string {
+  return session.kind === 'prompt' && session.prompt ? firstLine(session.prompt) : agentKindLabel(session.kind)
+}

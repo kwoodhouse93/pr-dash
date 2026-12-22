@@ -50,8 +50,9 @@ export const NO_THREADS: AgentThreads = { threads: [], machines: {}, unread: [] 
 /** A session's status, or `paused` for one between turns, which only a list of threads can tell from waiting for an answer. */
 export type ShownStatus = AgentSessionStatus | 'paused'
 
-const threadKey = (provider: ThreadSource, environmentId: string | null, threadId: string) => `${provider}:${environmentId ?? ''}:${threadId}`
-const keyOf = (thread: AgentThread) => threadKey(thread.provider, thread.environmentId, thread.threadId)
+/** What tells one session from every other, wherever it is listed. */
+export const sessionKey = (provider: ThreadSource, environmentId: string | null, threadId: string) => `${provider}:${environmentId ?? ''}:${threadId}`
+const keyOf = (thread: AgentThread) => sessionKey(thread.provider, thread.environmentId, thread.threadId)
 
 /** Where a thread was read from, as `unread` names it. */
 export function sourceOf(thread: AgentThread): string {
@@ -60,13 +61,13 @@ export function sourceOf(thread: AgentThread): string {
 
 /** The threads PR Dash did not start. One it did start is listed as its session. */
 export function otherThreads(threads: AgentThread[], sessions: AgentSession[]): AgentThread[] {
-  const own = new Set(sessions.map((session) => threadKey(session.provider, session.environmentId, session.agentId)))
+  const own = new Set(sessions.map((session) => sessionKey(session.provider, session.environmentId, session.agentId)))
   return threads.filter((thread) => !own.has(keyOf(thread)))
 }
 
 /** What its provider's own list says of a session PR Dash started, when it is there. */
 export function threadOf(session: AgentSession, threads: AgentThread[]): AgentThread | null {
-  const key = threadKey(session.provider, session.environmentId, session.agentId)
+  const key = sessionKey(session.provider, session.environmentId, session.agentId)
   return threads.find((thread) => keyOf(thread) === key) ?? null
 }
 

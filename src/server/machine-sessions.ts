@@ -1,5 +1,5 @@
-import { agentKindLabel, firstLine, isCloudProvider, providerLabel, sessionActive } from '../shared/agents.ts'
-import { sourceLabel } from '../shared/agent-threads.ts'
+import { isCloudProvider, providerLabel, sessionActive, sessionTitle } from '../shared/agents.ts'
+import { sessionKey, sourceLabel } from '../shared/agent-threads.ts'
 import type { MachineListing, MachineSession } from '../shared/machine-list.ts'
 import type { OpenSession, WorktreeUsage } from '../shared/machines.ts'
 import type { PlaceSessions } from './machine-streams.ts'
@@ -48,10 +48,6 @@ export function machineOf(session: Pick<AgentSession, 'provider' | 'environmentI
 /** The machines these T3 Code environments are on. */
 export function t3Machines(environments: (string | null)[], machines: MachineListing[], t3Origins: Record<string, string>): Set<string> {
   return new Set(environments.flatMap((environmentId) => machineOf({ provider: 't3', environmentId }, machines, { t3Origins, orcaNames: {} }) ?? []))
-}
-
-function titleOf(session: AgentSession): string {
-  return session.kind === 'prompt' && session.prompt ? firstLine(session.prompt) : agentKindLabel(session.kind)
 }
 
 /** The pull request a worktree has checked out: by branch, and by repository where the worktree's path names one. */
@@ -128,11 +124,12 @@ export function machineSessions(
       if (thread) unclaimed.delete(key)
       place(machineOf(session, machines, places), {
         line: {
+          id: sessionKey(session.provider, session.environmentId, session.agentId),
           kind: 'agent',
           // T3 Code tells a thread waiting for you from one between turns, which a session's status does not.
           status: thread ? lineStatus(thread) : session.status === 'waiting' ? 'waiting' : 'working',
           number: pr.number,
-          title: titleOf(session),
+          title: sessionTitle(session),
           harness: providerLabel(session.provider),
         },
         worktree: thread?.worktree ?? null,
@@ -144,6 +141,7 @@ export function machineSessions(
   for (const thread of unclaimed.values()) {
     place(machineOf({ provider: 't3', environmentId: thread.environmentId }, machines, places), {
       line: {
+        id: sessionKey('t3', thread.environmentId, thread.threadId),
         kind: 'agent',
         status: lineStatus(thread),
         number: null,
@@ -159,6 +157,7 @@ export function machineSessions(
   for (const { machine, session, pull } of open) {
     place(machine, {
       line: {
+        id: sessionKey(session.harness, null, session.id),
         kind: 'agent',
         status: session.status === 'idle' ? 'other' : session.status,
         number: pull?.number ?? null,
@@ -209,6 +208,7 @@ export function machineSessions(
       if (claimed.has(item)) continue
       const pr = item.kind === 'worktree' ? pullFor(item, pulls) : null
       lines.push({
+        id: null,
         kind: item.kind,
         status: 'other',
         number: pr?.number ?? null,
