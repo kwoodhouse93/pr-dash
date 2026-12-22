@@ -138,7 +138,7 @@ function Facts({ line, now }: { line: AgentLine; now: number }) {
       usedBy(line),
       `${formatTokens(parts.read)} read, ${formatTokens(parts.cached)} from the cache, ${formatTokens(parts.written)} written`,
     ])
-    facts.push([parts.models.length > 1 ? 'Models' : 'Model', parts.models.join(', ')])
+    if (parts.models.length > 0) facts.push([parts.models.length > 1 ? 'Models' : 'Model', parts.models.join(', ')])
   }
   if (costUsd !== null) facts.push(['Cost', dollars(costUsd)])
   if (branch) facts.push(['Branch', <code key="branch">{branch}</code>])

@@ -44,7 +44,7 @@ export function formatTokens(count: number): string {
 /** What a session used, in a sentence. This says nothing of what it cost, which a subscription may cover. */
 export function tokensSaid(tokens: ModelTokens[]): string {
   const { read, cached, written, models } = tokenParts(tokens)
-  return `${formatTokens(tokenTotal(tokens))} tokens so far: ${formatTokens(read)} read for the first time, ${formatTokens(cached)} read again from the cache and ${formatTokens(written)} written, with ${models.join(' and ')}.`
+  return `${formatTokens(tokenTotal(tokens))} tokens so far: ${formatTokens(read)} read for the first time, ${formatTokens(cached)} read again from the cache and ${formatTokens(written)} written${models.length > 0 ? `, with ${models.join(' and ')}` : ''}.`
 }
 
 /** What was read for the first time, read again from the cache and written, and the models, the one that used most first. */
@@ -54,6 +54,6 @@ export function tokenParts(tokens: ModelTokens[]): { read: number; cached: numbe
     read: sum((item) => item.input + item.cacheWrite),
     cached: sum((item) => item.cacheRead),
     written: sum((item) => item.output),
-    models: [...tokens].sort((left, right) => tokenTotal([right]) - tokenTotal([left])).map((item) => item.model),
+    models: [...tokens].sort((left, right) => tokenTotal([right]) - tokenTotal([left])).flatMap((item) => item.model || []),
   }
 }
