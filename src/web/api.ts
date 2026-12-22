@@ -1,5 +1,5 @@
 import type { Activity } from '../shared/activity.ts'
-import type { Answers, Transcript } from '../shared/transcript.ts'
+import type { Answers, SessionRef, Transcript } from '../shared/transcript.ts'
 import type { AgentThreads } from '../shared/agent-threads.ts'
 import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
@@ -68,6 +68,8 @@ function post<T>(path: string, payload: unknown): Promise<T> {
 
 export type { FeedbackLoad, SyncHistoryEntry, SyncJob, SyncKind, SyncStatus } from '../shared/sync.ts'
 
+const named = ({ provider, threadId, environmentId }: SessionRef) => ({ provider, thread: threadId, environment: environmentId })
+
 export const api = {
   snapshot: readSnapshot,
   status: () => request<SyncStatus>('/api/status'),
@@ -117,8 +119,8 @@ export const api = {
   history: () => request<HistoryDays>('/api/history'),
   historyDay: (day: string) => request<HistoryDay>(`/api/history/${day}`),
   agentThreads: (shown: boolean) => request<AgentThreads>(`/api/agents/threads${shown ? '?shown=1' : ''}`),
-  agentSession: (threadId: string, environmentId: string | null, before: number | null = null) => {
-    const params = new URLSearchParams({ thread: threadId })
+  agentSession: ({ provider, threadId, environmentId }: SessionRef, before: Transcript['earlier'] = null) => {
+    const params = new URLSearchParams({ provider, thread: threadId })
     if (environmentId) params.set('environment', environmentId)
     if (before !== null) params.set('before', String(before))
     return request<Transcript>(`/api/agents/session?${params}`)
@@ -130,11 +132,11 @@ export const api = {
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),
   disconnectT3: () => post<Snapshot>('/api/agents/t3/disconnect', {}),
   openInOrca: (agentId: string) => post<{ opened: boolean }>('/api/agents/orca/open', { agentId }),
-  messageSession: (thread: string, environment: string | null, text: string, sendId: string) =>
-    post<{ sent: boolean }>('/api/agents/session/message', { thread, environment, text, sendId }),
-  stopSession: (thread: string, environment: string | null) => post<{ stopped: boolean }>('/api/agents/session/stop', { thread, environment }),
-  answerSession: (thread: string, environment: string | null, requestId: string, answers: Answers) =>
-    post<{ sent: boolean }>('/api/agents/session/answer', { thread, environment, requestId, answers }),
+  messageSession: (session: SessionRef, text: string, sendId: string) =>
+    post<{ sent: boolean }>('/api/agents/session/message', { ...named(session), text, sendId }),
+  stopSession: (session: SessionRef) => post<{ stopped: boolean }>('/api/agents/session/stop', named(session)),
+  answerSession: (session: SessionRef, requestId: string, answers: Answers) =>
+    post<{ sent: boolean }>('/api/agents/session/answer', { ...named(session), requestId, answers }),
   replyToOrca: (agentId: string, text: string) => post<{ sent: boolean }>('/api/agents/orca/reply', { agentId, text }),
   setDefaultOrcaAgent: (defaultOrcaAgent: string | null) => post<Snapshot>('/api/agents', { defaultOrcaAgent }),
   setDefaultOrcaEnvironment: (defaultOrcaEnvironment: string | null) => post<Snapshot>('/api/agents', { defaultOrcaEnvironment }),

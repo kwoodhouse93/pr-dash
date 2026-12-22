@@ -1,3 +1,13 @@
+import type { AgentSessionStatus } from './types.ts'
+
+/** The providers whose sessions can be read, messaged and stopped from here. */
+export type TalkProvider = 't3' | 'inspect' | 'cursor'
+
+export const isTalkProvider = (value: unknown): value is TalkProvider => value === 't3' || value === 'inspect' || value === 'cursor'
+
+/** One session: its provider, its id there, and its T3 Code environment when that is on another machine. */
+export type SessionRef = { provider: TalkProvider; threadId: string; environmentId: string | null }
+
 /** What an agent did in one step, so a run of them can be counted in a line. */
 export type StepKind = 'run' | 'read' | 'edit' | 'search' | 'other'
 
@@ -10,15 +20,19 @@ export type TranscriptItem = { id: string; at: number } & (
 /** `/api/agents/session`: the newest stretch of a session's conversation, or the one before `before`. */
 export type Transcript = {
   items: TranscriptItem[]
-  /** Where to read on from for what came earlier, or null at the start. */
-  earlier: number | null
+  /** What to ask for what came earlier with, in the provider's own terms, or null at the start. */
+  earlier: number | string | null
   /** How the session ended, or null while it has not. */
-  ended: 'finished' | 'failed' | 'cancelled' | null
+  ended: 'finished' | 'failed' | 'cancelled' | 'expired' | null
   /** It has stopped for something: an answer, or anything else it waits on. */
   waiting: boolean
   /** What it asks and can be answered here. Null as well while it waits for a permission, which cannot be given from here. */
   asks: Asked | null
 }
+
+/** How a session with this status ended, or null while it has not. */
+export const endedAs = (status: AgentSessionStatus): Transcript['ended'] =>
+  status === 'finished' || status === 'failed' || status === 'cancelled' || status === 'expired' ? status : null
 
 /** The refusal's code when PR Dash's sign-in to T3 Code allows less than the thread has. */
 export const T3_ACCESS = 'T3_ACCESS'

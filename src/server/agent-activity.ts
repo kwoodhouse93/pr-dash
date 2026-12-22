@@ -87,8 +87,10 @@ export function stepKind(item: T3ActivityItem): StepKind {
   if (item.type === 'command_execution') return 'run'
   if (item.type === 'file_change') return 'edit'
   if (item.type === 'web_search') return 'search'
-  return TOOL_KINDS[field(item.text ?? '', 'toolName')?.toLowerCase() ?? ''] ?? 'other'
+  return toolKind(field(item.text ?? '', 'toolName') ?? '')
 }
+
+export const toolKind = (tool: string): StepKind => TOOL_KINDS[tool.toLowerCase()] ?? 'other'
 
 function commandDoing(text: string): string {
   const command = text
