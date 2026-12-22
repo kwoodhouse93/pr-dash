@@ -111,6 +111,10 @@ export function SessionPage({
  */
 function lineNow(line: AgentLine, listed: boolean, transcript: Transcript | null, now: number): AgentLine {
   if (transcript?.asks) return { ...line, status: 'waiting' }
+  // A message has started it again, and the list has yet to say so.
+  if (transcript?.ended === null && !going(line.status)) {
+    return { ...line, status: transcript.waiting ? 'paused' : 'running', says: transcript.waiting ? 'Between turns' : 'Working', endedAt: null }
+  }
   if (transcript?.ended === null && !transcript.waiting && (!listed || line.status === 'waiting')) return { ...line, status: 'running', says: 'Working' }
   if (listed && !(transcript?.ended && going(line.status))) return line
   return { ...line, status: transcript?.ended ?? 'finished', endedAt: line.endedAt ?? line.spans.at(-1)?.to ?? now }

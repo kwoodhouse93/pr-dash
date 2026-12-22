@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createT3Threads, liveThreads, LOOKED_MS, READ_MS, RETRY_MS, STALE_MS } from '../src/server/t3-threads.ts'
+import { createT3Threads, liveThreads, LOOKED_MS, READ_MS, RETRY_MS, STALE_MS, STOPPED_KEPT_MS, STOPPED_READ_MS } from '../src/server/t3-threads.ts'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -43,9 +43,9 @@ describe('reading threads', () => {
   function reader(answer: (name: string, args: Record<string, unknown>) => unknown) {
     const clock = { now: 0 }
     const tool = vi.fn(async (name: string, args: Record<string, unknown>) => answer(name, args))
-    const { going: threads, unread, listed } = createT3Threads(tool as never, () => clock.now)
+    const { going: threads, stopped, unread, listed } = createT3Threads(tool as never, () => clock.now)
     const calls = (name: string) => tool.mock.calls.filter(([called]) => called === name).length
-    return { clock, threads, unread, listed, calls }
+    return { clock, threads, stopped, unread, listed, calls }
   }
 
   it('answers with what it knows, and reads each worktree once', async () => {
@@ -61,6 +61,81 @@ describe('reading threads', () => {
     await settle()
     expect(calls('t3_thread_list')).toBe(2)
     expect(calls('t3_thread_read')).toBe(1)
+  })
+
+  it('gives the threads that stopped lately by when they last did something, and only once someone looks', async () => {
+    const at = (ms: number) => new Date(ms).toISOString()
+    const day = 24 * 60 * 60_000
+    const changed: Record<string, number> = { asked: 9 * day, tidied: 8.9 * day, old: 8.8 * day, far: 1 * day }
+    const did: Record<string, number> = { asked: 8 * day, tidied: 8.5 * day, old: 2 * day }
+    const row = (threadId: string, over = {}) => ({
+      threadId,
+      title: threadId,
+      status: 'completed',
+      latestRunId: 'r',
+      updatedAt: at(changed[threadId]!),
+      ...over,
+    })
+    const { clock, threads, stopped, calls } = reader((name, args) => {
+      if (name === 't3_thread_read') {
+        const id = String(args.threadId)
+        return {
+          thread: { branch: `feat/${id}` },
+          items: [
+            { type: 'assistant_message', runId: 'r', position: 1, text: `Did ${id}.`, updatedAt: at(did[id]!) },
+            { type: 'checkpoint', runId: null, position: 2, updatedAt: at(changed[id]!) },
+          ],
+        }
+      }
+      if ((args.statuses as string[]).includes('running')) return { threads: [] }
+      if (args.cursor === 1) return { threads: [row('tidied', { status: 'interrupted' }), row('old'), row('far')], nextCursor: 2 }
+      return { threads: [row('asked'), { ...row('asked'), threadId: 'never', latestRunId: null }], nextCursor: 1 }
+    })
+    clock.now = 9 * day
+    threads(['env'])
+    await settle()
+    expect(calls('t3_thread_list')).toBe(1)
+    clock.now += READ_MS
+    threads(['env'], { activity: true })
+    await settle()
+    // The one read last ended first, one that only changed lately ended long ago, and pages past the third day are left.
+    expect(stopped(['env']).map(({ threadId, status, endedAt }) => [threadId, status, endedAt])).toEqual([
+      ['tidied', 'cancelled', at(8.5 * day)],
+      ['asked', 'finished', at(8 * day)],
+    ])
+    expect(stopped(['env'])[0]).toMatchObject({ branch: 'feat/tidied', activity: { note: 'Did tidied.' } })
+    expect([calls('t3_thread_list'), calls('t3_thread_read')]).toEqual([4, 3])
+    clock.now += STOPPED_READ_MS
+    threads(['env'], { activity: true })
+    await settle()
+    // Nothing changed, so none is read again.
+    expect([calls('t3_thread_list'), calls('t3_thread_read')]).toEqual([7, 3])
+    expect(STOPPED_KEPT_MS).toBe(3 * day)
+  })
+
+  it('moves a thread that stops straight to the stopped ones, and back once it is going again', async () => {
+    let going = true
+    const { clock, threads, stopped } = reader((name, args) => {
+      if (name === 't3_thread_read') return { thread: {}, items: [] }
+      const live = (args.statuses as string[]).includes('running')
+      return {
+        threads: live === going ? [{ threadId: 'a', status: going ? 'running' : 'completed', latestRunId: 'r', updatedAt: new Date(0).toISOString() }] : [],
+      }
+    })
+    const now = () => [threads([null], { activity: true }).length, stopped([null]).length]
+    now()
+    await settle()
+    expect(now()).toEqual([1, 0])
+    for (const [goes, seen] of [
+      [false, [0, 1]],
+      [true, [1, 0]],
+    ] as const) {
+      going = goes
+      clock.now += READ_MS
+      now()
+      await settle()
+      expect(now()).toEqual(seen)
+    }
   })
 
   it('says which environments are still being read with nothing recent known', async () => {

@@ -8,7 +8,7 @@ import { agentThreads } from '../server/agent-threads.ts'
 import { createSessionTokens } from '../server/session-tokens.ts'
 import { machineSessions, startedByHand } from '../server/machine-sessions.ts'
 import { createMachineStreams, machineStream } from '../server/machine-streams.ts'
-import type { T3LiveThread } from '../server/t3-threads.ts'
+import type { T3LiveThread, T3StoppedThread } from '../server/t3-threads.ts'
 import { tagOf } from '../server/tag.ts'
 import type { AgentThread } from '../shared/agent-threads.ts'
 import { parseAgentRequest, providerFor, sessionNote } from '../shared/agents.ts'
@@ -467,6 +467,46 @@ const t3Threads: T3LiveThread[] = [
     createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
   },
 ]
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+// Ones that have stopped, the last to stop first.
+const t3Stopped: T3StoppedThread[] = [
+  {
+    threadId: 'demo-rounding',
+    environmentId: 'env-studio',
+    title: 'Why do two invoices round differently?',
+    status: 'finished',
+    pulls: [],
+    branch: null,
+    activity: { note: 'One rounds each line and the other rounds the total. `invoiceTotal` should do the rounding for both.', doing: null },
+    url: 'https://t3.example/threads/env-studio/demo-rounding',
+    createdAt: minutesAgo(94),
+    endedAt: minutesAgo(68),
+  },
+  {
+    threadId: 'demo-fonts',
+    environmentId: null,
+    title: 'Load the fonts from our own server',
+    status: 'cancelled',
+    pulls: [],
+    branch: 'chore/self-host-fonts',
+    activity: { note: 'The fonts are copied over. Two pages still ask for the old address.', doing: null },
+    url: 'https://t3.example/threads/local/demo-fonts',
+    createdAt: minutesAgo(7 * 60),
+    endedAt: minutesAgo(6 * 60 + 12),
+  },
+  {
+    threadId: 'demo-seeds',
+    environmentId: 'env-studio',
+    title: 'Speed up seeding the test database',
+    status: 'finished',
+    pulls: [],
+    branch: 'chore/faster-seeds',
+    activity: { note: 'Seeding takes 4 seconds, down from 31. The rows go in together now.', doing: null },
+    url: 'https://t3.example/threads/env-studio/demo-seeds',
+    createdAt: minutesAgo(27 * 60),
+    endedAt: minutesAgo(26 * 60),
+  },
+]
 // One started in Inspect itself.
 const cloudSessions: AgentThread[] = [
   {
@@ -489,7 +529,12 @@ app.get('/api/agents/threads', (c) =>
     recent: demoRecent(Date.now()),
     ...agentThreads(
       {
-        t3: { going: () => t3Threads, unread: () => [], listed: (environments) => environments },
+        t3: {
+          going: () => t3Threads,
+          stopped: () => t3Stopped.filter((thread) => demoTranscript(thread.threadId)?.ended),
+          unread: () => [],
+          listed: (environments) => environments,
+        },
         cloud: { recent: () => cloudSessions, unread: () => [] },
         open: machineStreams.open(),
         pulls: everyPull(),
@@ -497,6 +542,8 @@ app.get('/api/agents/threads', (c) =>
       },
       t3Origins(),
       machines,
+      null,
+      { activity: true },
     ),
   }),
 )

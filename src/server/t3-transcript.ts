@@ -2,6 +2,7 @@ import { type Answers, type Asked, T3_ACCESS, type Transcript, type TranscriptIt
 import { stepKind, t3Doing, type T3ActivityItem } from './agent-activity.ts'
 import { Refused } from './errors.ts'
 import { T3ToolError, t3Tool } from './t3-mcp.ts'
+import { STOPPED } from './t3-threads.ts'
 
 type Tool = <T>(name: string, args: Record<string, unknown>, timeoutMs?: number) => Promise<T>
 type Item = T3ActivityItem & { itemId: string; position: number; textTruncated?: boolean }
@@ -17,15 +18,6 @@ const MESSAGE_CHARS = 20_000
 /** Enough of a tool call to say what it did. Its output is not wanted. */
 const STEP_CHARS = 400
 const TIMEOUT_MS = 20_000
-
-const ENDED: Record<string, Transcript['ended']> = {
-  completed: 'finished',
-  idle: 'finished',
-  failed: 'failed',
-  interrupted: 'cancelled',
-  cancelled: 'cancelled',
-  rolled_back: 'cancelled',
-}
 
 /** How many reads one answer may take. T3 Code also stops a read at a size, which is often about thirty entries. */
 const EARLIER_READS = 4
@@ -74,7 +66,7 @@ export async function t3Transcript({ before, ...thread }: Thread & { before: num
       return doing ? [{ ...place, type: 'step', kind: stepKind(item), text: doing }] : []
     }),
     earlier: from || null,
-    ended: ENDED[state?.status ?? ''] ?? null,
+    ended: STOPPED[state?.status ?? ''] ?? null,
     waiting: state?.status === 'waiting' || (state?.pendingRequestCount ?? 0) > 0,
     // The conversation is worth showing even when its question cannot be read.
     asks: requestId ? await asked(thread, requestId, tool).catch(() => null) : null,

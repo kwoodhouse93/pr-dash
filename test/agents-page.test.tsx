@@ -85,6 +85,8 @@ describe('threads started in T3 Code', () => {
     const next = keepUnread(before, { threads: [thread({ threadId: 'new' })], machines: {}, unread: ['env'] })
     expect(next.threads.map((item) => item.threadId)).toEqual(['new', 'far'])
     expect(keepUnread(before, { threads: [], machines: {}, unread: [] }).threads).toEqual([])
+    const stopped = keepUnread({ ...before, stopped: before.threads }, { threads: [], stopped: [], machines: {}, unread: ['env'] }).stopped
+    expect(stopped?.map((item) => item.threadId)).toEqual(['far'])
   })
 
   it('counts them once each, and one between turns as neither running nor waiting', () => {
@@ -117,10 +119,10 @@ describe('agents page', () => {
     vi.restoreAllMocks()
   })
 
-  function show(prs: PullRequest[], threads: AgentThread[] = [], group: AgentsGroup = 'state') {
+  function show(prs: PullRequest[], threads: AgentThread[] = [], group: AgentsGroup = 'state', stopped: AgentThread[] = []) {
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
-    const running = { threads, machines: { local: 'This Mac', env: 'devbox-ada' }, unread: [] }
+    const running = { threads, stopped, machines: { local: 'This Mac', env: 'devbox-ada' }, unread: [] }
     act(() => root!.render(<AgentsPage items={agentItems(prs)} running={running} group={group} />))
     return host
   }
@@ -226,6 +228,33 @@ describe('agents page', () => {
     expect(heads('machine')).toEqual(['devbox-ada1', 'This Mac1', 'Machine not known1'])
     act(() => root?.unmount())
     expect(heads('pull')).toEqual(['app #41', 'No pull request2'])
+  })
+
+  it('puts T3 Code threads that stopped under Recent, last to stop first, whatever it is grouped by', async () => {
+    const ended = (threadId: string, hours: number, patch: Partial<AgentThread> = {}) =>
+      thread({ threadId, title: threadId, status: 'finished', createdAt: '2026-10-20T10:00:00Z', tookMs: hours * 60 * 60_000, ...patch })
+    const stopped = [
+      ended('first', 1, { status: 'failed', place: 'devbox-ada' }),
+      ended('last', 2, { activity: { note: 'All done.', doing: null } }),
+      ended('bc-1', 3, { provider: 'cursor' }),
+    ]
+    for (const group of ['state', 'machine', 'pull'] as const) {
+      const host = show([pull(1, [session({})])], [], group, stopped)
+      const sections = [...host.querySelectorAll('section')]
+      expect(sections.at(-1)?.querySelector('h2')?.textContent).toBe('Recent2')
+      expect([...sections.at(-1)!.querySelectorAll('.agent-open')].map((open) => open.textContent)).toEqual(['last', 'first'])
+      expect(sections.at(-1)?.querySelector('.agent-says')?.textContent).toBe('Finished: All done.')
+      if (group !== 'pull') act(() => root?.unmount())
+    }
+    // Once it has started again, the page says so before the list does.
+    const talk = { items: [], earlier: null, ended: 'finished' as const, waiting: false, asks: null }
+    const read = vi.spyOn(api, 'agentSession').mockResolvedValue(talk)
+    const host = document.body.lastElementChild!
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.agent-open')].find((open) => open.textContent === 'last')!.click())
+    expect(host.querySelector('.session-head .agent-dot')?.className).toContain('finished')
+    read.mockResolvedValue({ ...talk, ended: null })
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(host.querySelector('.session-head .agent-dot')?.className).toContain('running')
   })
 
   it('tries a failed run again with the chosen fallback', async () => {

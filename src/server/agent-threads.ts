@@ -22,7 +22,7 @@ function nameOf(environmentId: string | null, machines: MachineListing[], t3Orig
  * What each provider lists as the user's, for the Agents page: every thread going in this machine's T3 Code and in
  * each linked one PR Dash knows the address of, the sessions open in a terminal on each machine, and the recent sessions
  * at the cloud providers that are switched on. Unlike the Machines page's, these include threads on a machine that is
- * not in Settings.
+ * not in Settings. With `activity`, as for the page itself, the T3 Code threads that stopped lately are given too.
  */
 export function agentThreads(
   from: { t3?: T3Threads; cloud?: CloudSessions; open?: Map<string, OpenSession[]>; pulls?: PullRequest[]; tokens?: SessionTokens },
@@ -37,19 +37,29 @@ export function agentThreads(
     const name = nameOf(id, machines, t3Origins)
     return name ? [[id ?? LOCAL_ENVIRONMENT, name] as const] : []
   })
+  /** A thread where it runs. A browser paired with that machine's T3 Code shows it at its own address. */
+  const placed = (thread: { environmentId: string | null; url: string | null }) => ({
+    provider: 't3' as const,
+    place: nameOf(thread.environmentId, machines, t3Origins),
+    url: t3ThreadUrl(thread.environmentId ? t3Origins[thread.environmentId] : null, thread.url) ?? thread.url,
+    costUsd: null,
+  })
   const live = from.t3?.going(environments, { activity }) ?? []
   const used = from.tokens?.ofThreads(live, from.open ?? new Map(), machines, t3Origins)
   const going = live.map(({ worktree: _, status, ...thread }) => ({
     ...thread,
-    provider: 't3' as const,
-    place: nameOf(thread.environmentId, machines, t3Origins),
+    ...placed(thread),
     status: status === 'working' ? ('running' as const) : status,
-    // A browser paired with that machine's T3 Code shows the thread at its own address.
-    url: t3ThreadUrl(thread.environmentId ? t3Origins[thread.environmentId] : null, thread.url) ?? thread.url,
     tookMs: null,
-    costUsd: null,
     tokens: used?.get(sessionKey('t3', thread.environmentId, thread.threadId)),
   }))
+  const stopped = activity
+    ? (from.t3?.stopped(environments) ?? []).map(({ endedAt, ...thread }) => ({
+        ...thread,
+        ...placed(thread),
+        tookMs: Math.max(0, Date.parse(endedAt) - Date.parse(thread.createdAt)),
+      }))
+    : null
   const t3Listed = t3Machines(from.t3?.listed(environments) ?? [], machines, t3Origins)
   const open = startedByHand(from.open ?? new Map(), from.pulls ?? [], t3Listed).map(
     ({ machine, session, pull }): AgentThread => ({
@@ -70,6 +80,7 @@ export function agentThreads(
   )
   return {
     threads: [...going, ...open, ...(from.cloud?.recent(clouds) ?? [])],
+    ...(stopped ? { stopped } : {}),
     machines: Object.fromEntries(names),
     unread: [...(from.t3?.unread(environments) ?? []).map((id) => id ?? LOCAL_ENVIRONMENT), ...(from.cloud?.unread(clouds) ?? [])],
   }
