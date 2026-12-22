@@ -15,6 +15,9 @@ export type T3LiveThread = Pick<AgentThread, 'threadId' | 'environmentId' | 'tit
   activity?: AgentActivity | null
 }
 
+/** A T3 Code thread that has stopped, whoever started it. A message starts it again. */
+export type T3StoppedThread = Omit<T3LiveThread, 'status' | 'worktree'> & { status: 'finished' | 'failed' | 'cancelled'; endedAt: string }
+
 type ListedThread = {
   threadId?: unknown
   title?: unknown
@@ -31,6 +34,15 @@ type ListedThread = {
 type Tool = <T>(name: string, args: Record<string, unknown>, timeoutMs?: number) => Promise<T>
 
 const ACTIVE = ['preparing', 'queued', 'starting', 'running', 'waiting']
+/** T3 Code's words for a thread that is not going, and how it is shown here. */
+export const STOPPED: Record<string, T3StoppedThread['status']> = {
+  idle: 'finished',
+  completed: 'finished',
+  failed: 'failed',
+  interrupted: 'cancelled',
+  cancelled: 'cancelled',
+  rolled_back: 'cancelled',
+}
 /** Until these are past, a thread may not have its worktree yet. */
 const STARTING = new Set(['preparing', 'queued', 'starting'])
 export const READ_MS = 10_000
@@ -38,6 +50,14 @@ export const READ_MS = 10_000
 export const RETRY_MS = 60_000
 /** How long the last answer stands while T3 Code does not give another. */
 export const STALE_MS = 60_000
+/** How long a thread stays listed once it has stopped. */
+export const STOPPED_KEPT_MS = 3 * 24 * 60 * 60_000
+/** How often the stopped ones are read again, when none of the ones going has just stopped. */
+export const STOPPED_READ_MS = 60_000
+/** Enough pages for a few hundred threads, so that one long list cannot keep PR Dash reading. */
+const STOPPED_PAGES = 10
+/** How many stopped threads are read at once. */
+const STOPPED_AT_ONCE = 10
 /** How long after someone last looked the threads' activity is still read. */
 export const LOOKED_MS = 30_000
 
@@ -47,24 +67,31 @@ function pageOf(threadId: string, environmentId: string | null, link: unknown): 
   return typeof link === 'string' && link.startsWith('https://') ? link : null
 }
 
+/** What a thread that is going and one that has stopped are both listed with. */
+function listedAs(thread: ListedThread & { threadId: string }, environmentId: string | null) {
+  return {
+    threadId: thread.threadId,
+    environmentId,
+    title: typeof thread.title === 'string' && thread.title ? thread.title : 'T3 Code thread',
+    pulls: (thread.pullRequests ?? []).flatMap((pull) =>
+      pull.state === 'open' && typeof pull.repository === 'string' && typeof pull.number === 'number' ? [{ repo: pull.repository, number: pull.number }] : [],
+    ),
+    url: pageOf(thread.threadId, environmentId, thread.link),
+    createdAt: typeof thread.createdAt === 'string' ? thread.createdAt : new Date().toISOString(),
+  }
+}
+
+const hasId = (thread: ListedThread): thread is ListedThread & { threadId: string } => typeof thread.threadId === 'string'
+
 /** The threads in what `t3_thread_list` answered. A subagent works in its parent's worktree, so it is not one of its own. */
 export function liveThreads(listed: ListedThread[], environmentId: string | null): Omit<T3LiveThread, 'worktree'>[] {
   return listed.flatMap((thread) => {
-    if (typeof thread.threadId !== 'string' || typeof thread.status !== 'string') return []
+    if (!hasId(thread) || typeof thread.status !== 'string') return []
     if (!ACTIVE.includes(thread.status) || thread.relationshipToParent === 'subagent') return []
     return [
       {
-        threadId: thread.threadId,
-        environmentId,
-        title: typeof thread.title === 'string' && thread.title ? thread.title : 'T3 Code thread',
+        ...listedAs(thread, environmentId),
         status: thread.waitingForInput === true ? 'waiting' : thread.status === 'waiting' ? 'paused' : 'working',
-        pulls: (thread.pullRequests ?? []).flatMap((pull) =>
-          pull.state === 'open' && typeof pull.repository === 'string' && typeof pull.number === 'number'
-            ? [{ repo: pull.repository, number: pull.number }]
-            : [],
-        ),
-        url: pageOf(thread.threadId, environmentId, thread.link),
-        createdAt: typeof thread.createdAt === 'string' ? thread.createdAt : new Date().toISOString(),
       } satisfies Omit<T3LiveThread, 'worktree'>,
     ]
   })
@@ -82,6 +109,9 @@ type Detail = Pick<T3LiveThread, 'worktree'> & {
   activityAt: string | null
 }
 
+/** What a stopped thread's own page says, and when the thread had last changed as that was read. */
+type Ending = { changedAt: string; endedAt: string; branch: string | null; note: string | null }
+
 type Environment = {
   reading: boolean
   failed: boolean
@@ -91,11 +121,16 @@ type Environment = {
   lookedAt: number
   threads: T3LiveThread[]
   details: Map<string, Detail>
+  stopped: T3StoppedThread[]
+  stoppedAt: number
+  endings: Map<string, Ending>
 }
 
 export type T3Threads = {
   /** What is known now of the threads going in these environments, null being the one on this machine. `activity` reads what each is doing too. */
   going(environments: (string | null)[], options?: { activity?: boolean }): T3LiveThread[]
+  /** The ones that stopped in the last three days, newest first, as last read. They are read only while someone looks at what threads are doing. */
+  stopped(environments: (string | null)[]): T3StoppedThread[]
   /** Which of these are being read with nothing recent known, so that they gave no threads says nothing. */
   unread(environments: (string | null)[]): (string | null)[]
   /** Which of these have their threads listed. One T3 Code could not be asked about, as when it is not signed in to, has not. */
@@ -151,6 +186,79 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
     } satisfies Detail
   }
 
+  /** How a stopped thread ended. T3 Code moves its time of change when it is only tidied away, so the end is when it last did something. */
+  async function ending(where: object, listed: ListedThread, seen?: Ending): Promise<Ending> {
+    const changedAt = String(listed.updatedAt)
+    if (seen?.changedAt === changedAt) return seen
+    const { thread, items = [] } = await tool<{ thread?: { branch?: unknown }; items?: (T3ActivityItem & { updatedAt?: unknown })[] }>(
+      't3_thread_read',
+      { ...where, threadId: listed.threadId, view: 'activity', limit: 20, maxCharsPerItem: 400 },
+      20_000,
+    )
+    const run = String(listed.latestRunId)
+    const did = items.flatMap((item) => (item.runId === run && typeof item.updatedAt === 'string' ? [item.updatedAt] : []))
+    return {
+      changedAt,
+      endedAt: did.sort().at(-1) ?? changedAt,
+      branch: typeof thread?.branch === 'string' ? thread.branch : null,
+      note: t3Activity(items, run).note,
+    }
+  }
+
+  async function readStopped(id: string | null, environment: Environment) {
+    const where = id ? { environmentId: id } : {}
+    const since = now() - STOPPED_KEPT_MS
+    const changed = (thread: ListedThread) => Date.parse(String(thread.updatedAt))
+    environment.stoppedAt = now()
+    try {
+      const found = new Map<string, ListedThread & { threadId: string }>()
+      let cursor: number | null = null
+      for (let page = 0; page < STOPPED_PAGES; page += 1) {
+        const answer: { threads?: ListedThread[]; nextCursor?: number | null } = await tool(
+          't3_thread_list',
+          { ...where, allProjects: true, includeSubagents: false, statuses: Object.keys(STOPPED), limit: 100, ...(cursor === null ? {} : { cursor }) },
+          20_000,
+        )
+        const threads = answer.threads ?? []
+        for (const thread of threads) {
+          // One that has never run has nothing to go back to.
+          if (!hasId(thread) || !thread.latestRunId || !(String(thread.status) in STOPPED)) continue
+          if (thread.relationshipToParent !== 'subagent' && changed(thread) >= since) found.set(thread.threadId, thread)
+        }
+        cursor = answer.nextCursor ?? null
+        // They come with the last changed first.
+        if (cursor === null || threads.length === 0 || !(changed(threads.at(-1)!) >= since)) break
+      }
+      const listed = [...found.values()]
+      const endings = new Map<string, Ending>()
+      for (let at = 0; at < listed.length; at += STOPPED_AT_ONCE) {
+        await Promise.all(
+          listed.slice(at, at + STOPPED_AT_ONCE).map(async (thread) => {
+            const known = environment.endings.get(thread.threadId)
+            const end = await ending(where, thread, known).catch(() => known)
+            if (end) endings.set(thread.threadId, end)
+          }),
+        )
+      }
+      environment.endings = endings
+      environment.stopped = listed
+        .map((thread): T3StoppedThread => {
+          const end = endings.get(thread.threadId)
+          return {
+            ...listedAs(thread, id),
+            status: STOPPED[String(thread.status)] ?? 'finished',
+            endedAt: end?.endedAt ?? String(thread.updatedAt),
+            branch: end?.branch ?? null,
+            activity: end?.note ? { note: end.note, doing: null } : null,
+          }
+        })
+        .filter((thread) => Date.parse(thread.endedAt) >= since)
+        .sort((left, right) => Date.parse(right.endedAt) - Date.parse(left.endedAt))
+    } catch {
+      // What was known of them stands until the next read.
+    }
+  }
+
   async function read(id: string | null, environment: Environment) {
     const where = id ? { environmentId: id } : {}
     try {
@@ -165,6 +273,9 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
           if (found) details.set(thread.threadId, found)
         }),
       )
+      // One that has just stopped is found among the stopped before it goes from here, so it is never in neither.
+      const left = environment.threads.some((thread) => !listed.has(thread.threadId))
+      if (looked && left) await readStopped(id, environment)
       environment.details = details
       environment.threads = live.map((thread) => {
         const { worktree = null, branch = null, activity = null, asks = null } = details.get(thread.threadId) ?? {}
@@ -173,6 +284,7 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
       environment.readAt = now()
       environment.nextAt = now() + READ_MS
       environment.failed = false
+      if (looked && now() - environment.stoppedAt >= STOPPED_READ_MS) await readStopped(id, environment)
     } catch {
       environment.failed = true
       environment.nextAt = now() + RETRY_MS
@@ -194,6 +306,9 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
           lookedAt: -Infinity,
           threads: [],
           details: new Map(),
+          stopped: [],
+          stoppedAt: -Infinity,
+          endings: new Map(),
         }
         known.set(id, environment)
         if (activity) {
@@ -206,6 +321,13 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
           void read(id, environment)
         }
         return recent(environment) ? environment.threads : []
+      }),
+    stopped: (environments) =>
+      environments.flatMap((id) => {
+        const environment = known.get(id)
+        if (!environment || !recent(environment)) return []
+        const live = new Set(environment.threads.map((thread) => thread.threadId))
+        return environment.stopped.filter((thread) => !live.has(thread.threadId))
       }),
     unread: (environments) =>
       environments.filter((id) => {

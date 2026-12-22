@@ -12,6 +12,8 @@ import {
 import { threadFix } from '../../shared/feedback.ts'
 import type { AgentProviderId, PullRequest } from '../../shared/types.ts'
 import { agentThreads } from '../agent-threads.ts'
+import { STOPPED_KEPT_MS } from '../t3-threads.ts'
+import { sessionKey } from '../../shared/agent-threads.ts'
 import { agentChecks, launchAgent, wholeStackOf } from '../agents.ts'
 import { messageOf, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
@@ -71,7 +73,11 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
       db.agentRouting(),
       { activity: shown },
     )
-    return c.json(shown && history ? { ...answer, recent: history.recent(Date.now() - RECENT_MS) } : answer)
+    if (!shown || !history) return c.json(answer)
+    // A stopped thread's program is closed, so what it used is as the history last saw it.
+    const used = history.tokens(Date.now() - STOPPED_KEPT_MS)
+    const stopped = answer.stopped?.map((thread) => ({ ...thread, tokens: used[sessionKey(thread.provider, thread.environmentId, thread.threadId)] }))
+    return c.json({ ...answer, stopped, recent: history.recent(Date.now() - RECENT_MS) })
   })
 
   app.get('/api/agents/session', async (c) => {

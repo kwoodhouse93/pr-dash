@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### Recent T3 Code threads
+
+The Agents page ends with a Recent group: the T3 Code threads that stopped in the last three days, with the last thing each one said. Open one to read it, and send it a message to start it again.
+
+![The Recent group at the end of the Agents page, with three stopped threads](media/2026-12-22/recent-threads.png)
+
 ### Pages down the left edge
 
 The tabs and buttons along the top are now icons down the left edge, in the same place on every page. My PRs and Review each have their own, and hovering an icon names it. An amber dot means something there waits on you, and a red one means something has failed; the status bar says the rest in words. Keyboard shortcuts are at the bottom of the menu in Settings, or press `?`. Today's counts of merges, reviews and agents are on the Activity page.

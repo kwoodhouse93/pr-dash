@@ -198,6 +198,13 @@ describe('the history file', () => {
     })
   })
 
+  it('gives what each session seen lately had used', () => {
+    const tokens = [{ model: 'claude-opus-5-6', input: 1, cacheRead: 2, cacheWrite: 3, output: 4 }]
+    history.record(NOON, [moment({ key: 'old', tokens }), moment({ key: 'none' })], [])
+    history.record(NOON + MINUTE_MS, [moment({ key: 'used', tokens })], [])
+    expect(history.tokens(NOON + MINUTE_MS)).toEqual({ used: tokens })
+  })
+
   it('gives a cloud session the time its provider says it took, and a machine every five minutes', () => {
     history.record(NOON, [moment({ key: 'inspect::x', source: 'inspect', machine: null, doing: null, tookMs: 20 * MINUTE_MS, reportedCostUsd: 1.5 })], [])
     for (let index = 0; index < 10; index += 1) history.record(NOON, [], [machineMinute(NOON + index * MINUTE_MS, { cpu: index < 5 ? 0.2 : 0.4 })])

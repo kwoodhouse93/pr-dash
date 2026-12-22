@@ -44,6 +44,8 @@ export type AgentLine = {
   costUsd: number | null
   item: AgentItem | null
   thread: AgentThread | null
+  /** It was started in T3 Code and has stopped, so it is listed apart from what is going on. */
+  recent: boolean
 }
 
 const DAY_MS = 24 * 60 * 60_000
@@ -82,7 +84,7 @@ function saysOf(status: ShownStatus, session: AgentSession | null, thread: Agent
     case 'paused':
       return activity?.note || 'Between turns'
     default:
-      return result || statusLabel(status)
+      return result || thread?.activity?.note || statusLabel(status)
   }
 }
 
@@ -98,11 +100,9 @@ function spansOf(line: Pick<AgentLine, 'status' | 'startedAt' | 'endedAt' | 'pla
 }
 
 /** Every line of the page, newest first: the sessions started here, then the others their providers list. */
-export function agentLines(items: AgentItem[], { threads, machines, recent = {} }: AgentThreads, now: number): AgentLine[] {
-  const others = otherThreads(
-    threads,
-    items.map((item) => item.session),
-  )
+export function agentLines(items: AgentItem[], { threads, stopped = [], machines, recent = {} }: AgentThreads, now: number): AgentLine[] {
+  const sessions = items.map((item) => item.session)
+  const others = otherThreads(threads, sessions)
   const own = items.map((item): AgentLine => {
     const { pr, session } = item
     const thread = threadOf(session, threads)
@@ -130,9 +130,10 @@ export function agentLines(items: AgentItem[], { threads, machines, recent = {} 
       costUsd: thread?.costUsd ?? null,
       item,
       thread,
+      recent: false,
     }
   })
-  const listed = others.map((thread): AgentLine => {
+  const listed = (thread: AgentThread, recently: boolean): AgentLine => {
     const { status, place } = thread
     const startedAt = Date.parse(thread.createdAt)
     const endedAt = going(status) ? null : startedAt + (thread.tookMs ?? 0)
@@ -154,9 +155,12 @@ export function agentLines(items: AgentItem[], { threads, machines, recent = {} 
       costUsd: thread.costUsd,
       item: null,
       thread,
+      recent: recently,
     }
-  })
-  return [...own, ...listed].sort((left, right) => right.startedAt - left.startedAt)
+  }
+  return [...own, ...others.map((thread) => listed(thread, false)), ...otherThreads(stopped, sessions).map((thread) => listed(thread, true))].sort(
+    (left, right) => right.startedAt - left.startedAt,
+  )
 }
 
 /** When a session began what it is doing now, or null where that is not known. */
@@ -206,8 +210,20 @@ const urgency = (line: AgentLine) => STATES.findIndex((state) => state.statuses.
 /** A heading of the page and what is under it. `pull` is the pull request it stands for. */
 export type AgentGroup = { id: string; title: string; pull: AgentLine['pulls'][number] | null; lines: AgentLine[] }
 
-/** The lines under their headings. The ones most in need of you are first in each, and the headings follow the same order. */
+/**
+ * The lines under their headings. The ones most in need of you are first in each, and the headings follow the same order.
+ * The recent ones come after all of them under a heading of their own, whatever the page is grouped by, the last to stop first.
+ */
 export function groupLines(lines: AgentLine[], by: AgentsGroup): AgentGroup[] {
+  const recent = lines.filter((line) => line.recent).sort((left, right) => (right.endedAt ?? 0) - (left.endedAt ?? 0))
+  const groups = groupCurrent(
+    lines.filter((line) => !line.recent),
+    by,
+  )
+  return recent.length > 0 ? [...groups, { id: 'recent', title: 'Recent', pull: null, lines: recent }] : groups
+}
+
+function groupCurrent(lines: AgentLine[], by: AgentsGroup): AgentGroup[] {
   if (by === 'state') {
     return STATES.map(({ title, statuses }) => ({ id: title, title, pull: null, lines: lines.filter((line) => statuses.includes(line.status)) })).filter(
       (group) => group.lines.length > 0,

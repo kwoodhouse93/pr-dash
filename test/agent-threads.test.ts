@@ -25,7 +25,7 @@ describe('threads for the Agents page', () => {
       return threads
     }
     const answer = agentThreads(
-      { t3: { going, unread: () => [null], listed: (environments) => environments } },
+      { t3: { going, stopped: () => [], unread: () => [null], listed: (environments) => environments } },
       { 'env-1': 'https://devbox-ada.example.net', 'env-2': 'https://spare.example.net' },
       [machine({ id: 'local', name: 'This Mac', host: true }), machine({ id: 'devbox-ada', name: 'Ada', stationUrl: 'https://devbox-ada.example.net:7311' })],
     )

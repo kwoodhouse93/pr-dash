@@ -65,6 +65,8 @@ export type History = {
   days(at: number): HistoryDays
   /** What each session was doing from then on, by its key. A cloud session has no minutes, so it is not there. */
   recent(from: number): Record<string, HistorySpan[]>
+  /** What each session seen since then had used, by its key, where that is known. */
+  tokens(from: number): Record<string, ModelTokens[]>
   /** What ran on a day whose minutes are still kept, by when it began. */
   day(day: string): DayRecord
   close(): void
@@ -274,6 +276,7 @@ export function openHistory(file = historyPath()): History {
   const readRecent = db.prepare(`
     SELECT s.key, m.minute, m.doing FROM session_minutes m JOIN sessions s ON s.id = m.session WHERE m.minute >= ? ORDER BY m.session, m.minute
   `)
+  const readTokens = db.prepare('SELECT key, tokens FROM sessions WHERE last_seen_at >= ? AND tokens IS NOT NULL')
   const readSessions = db.prepare(`
     SELECT id, key, source, machine, title, repo, number, started_at AS startedAt, took_ms AS tookMs, reported_cost_usd AS reportedCostUsd, tokens
     FROM sessions
@@ -363,6 +366,8 @@ export function openHistory(file = historyPath()): History {
       const firsts = [...(seen === null ? [] : [dayOf(seen)]), ...(total === null ? [] : [total])]
       return { since: firsts.sort()[0] ?? null, days }
     },
+    tokens: (from) =>
+      Object.fromEntries((readTokens.all(from) as { key: string; tokens: string }[]).map(({ key, tokens }) => [key, JSON.parse(tokens) as ModelTokens[]])),
     recent(from) {
       const minutes = new Map<string, { minute: number; doing: Doing }[]>()
       for (const row of readRecent.all(Math.floor(from / MINUTE_MS)) as { key: string; minute: number; doing: Doing }[]) {

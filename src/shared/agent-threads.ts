@@ -45,6 +45,8 @@ export type AgentThread = {
 /** `/api/agents/threads`. A T3 Code environment is named by its id, or `local` for this machine. */
 export type AgentThreads = {
   threads: AgentThread[]
+  /** The T3 Code threads that stopped in the last few days, the last to stop first. Only the Agents page is given them. */
+  stopped?: AgentThread[]
   /** The name of the machine each environment is on. */
   machines: Record<string, string>
   /** The environments and cloud providers still being asked, with nothing recent known. That none of their threads are here says nothing. */

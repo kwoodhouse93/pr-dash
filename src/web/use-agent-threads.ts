@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { type AgentThreads, NO_THREADS, sourceOf } from '../shared/agent-threads.ts'
+import { type AgentThread, type AgentThreads, NO_THREADS, sourceOf } from '../shared/agent-threads.ts'
 import { api } from './api.ts'
 import { hearing } from './changes.ts'
 
@@ -12,10 +12,11 @@ const UNREAD_MS = 2_000
 export function keepUnread(before: AgentThreads, next: AgentThreads): AgentThreads {
   const unread = new Set(next.unread)
   if (unread.size === 0) return next
-  return {
-    ...next,
-    threads: [...next.threads.filter((thread) => !unread.has(sourceOf(thread))), ...before.threads.filter((thread) => unread.has(sourceOf(thread)))],
-  }
+  const kept = (known: AgentThread[] = [], now: AgentThread[] = []) => [
+    ...now.filter((thread) => !unread.has(sourceOf(thread))),
+    ...known.filter((thread) => unread.has(sourceOf(thread))),
+  ]
+  return { ...next, threads: kept(before.threads, next.threads), ...(next.stopped ? { stopped: kept(before.stopped, next.stopped) } : {}) }
 }
 
 /** The sessions T3 Code, Inspect and Grok Build list, read while the tab is in view. `shown` is whether the Agents page is open. */

@@ -37,6 +37,24 @@ const TALKS: Record<string, Said[]> = {
     ['run', 'Running `gh pr checks`'],
     ['agent', 'The checks are green. Waiting for a review.'],
   ],
+  'demo-rounding': [
+    ['user', 'Two invoices for the same order differ by a penny. Why?'],
+    ['search', 'Searching for `round(`'],
+    ['read', 'Reading `invoice-total.ts`'],
+    ['agent', 'One rounds each line and the other rounds the total. `invoiceTotal` should do the rounding for both.'],
+  ],
+  'demo-fonts': [
+    ['user', 'Load the fonts from our own server, not from the font service.'],
+    ['edit', 'Editing `fonts.css`'],
+    ['agent', 'The fonts are copied over. Two pages still ask for the old address.'],
+  ],
+  'demo-seeds': [
+    ['user', 'Seeding the test database is slow. Make it faster.'],
+    ['read', 'Reading `seed.ts`'],
+    ['edit', 'Editing `seed.ts`'],
+    ['run', 'Running `npm run seed`'],
+    ['agent', 'Seeding takes 4 seconds, down from 31. The rows go in together now.'],
+  ],
   'agent-conflict-1290': [
     ['user', 'Resolve the merge conflict on this pull request’s branch.'],
     ['run', 'Running `git merge origin/main`'],
@@ -51,11 +69,15 @@ const TALKS: Record<string, Said[]> = {
   ],
 }
 
-const stopped = new Set<string>()
+const ended = new Map<string, 'finished' | 'cancelled'>([
+  ['demo-rounding', 'finished'],
+  ['demo-fonts', 'cancelled'],
+  ['demo-seeds', 'finished'],
+])
 
 export function demoStop(threadId: string): void {
   delete ASKS[threadId]
-  stopped.add(threadId)
+  ended.set(threadId, 'cancelled')
 }
 
 const ASKS: Record<string, Asked> = {
@@ -97,12 +119,12 @@ export function demoTranscript(threadId: string): Transcript | null {
     return who === 'user' || who === 'agent' ? { ...place, type: who, cut: false } : { ...place, type: 'step', kind: who }
   })
   const asks = ASKS[threadId] ?? null
-  return { items, earlier: null, ended: stopped.has(threadId) ? 'cancelled' : null, waiting: asks !== null, asks }
+  return { items, earlier: null, ended: ended.get(threadId) ?? null, waiting: asks !== null, asks }
 }
 
 /** Puts what was sent in the thread, where it is kept until the demo stops. */
 export function demoSay(threadId: string, text: string): void {
-  stopped.delete(threadId)
+  ended.delete(threadId)
   TALKS[threadId]?.push(['user', text])
 }
 
