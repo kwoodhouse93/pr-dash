@@ -30,8 +30,10 @@ Routes:
 | Route | |
 |---|---|
 | `GET /manifest` | The manifest file as it is. 404 when there is none |
-| `GET /samples?since=<ms>` | Readings newer than `since`, oldest first, from the last 15 minutes |
-| `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading |
+| `GET /samples?since=<ms>` | `{ "samples": [...] }`: readings newer than `since`, oldest first, from the last 15 minutes. Without `since`, all of them |
+| `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, starting with the latest |
+
+Any other route is 404. Every route allows any origin, since only the tailnet can reach a station.
 
 ## The manifest
 

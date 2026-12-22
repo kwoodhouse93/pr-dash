@@ -1,0 +1,116 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Sample } from '../src/shared/machines.ts'
+import { createStation, type Station } from '../src/station/server.ts'
+
+/** A sampler whose readings are taken a second apart, starting at 1000. */
+function fakeSampler() {
+  let at = 0
+  return {
+    sample: async () => {
+      at += 1000
+      return { at, cpu: 0.5 } as Sample
+    },
+  }
+}
+
+let running: { station: Station; server: Server } | null = null
+
+afterEach(async () => {
+  if (!running) return
+  running.station.stop()
+  running.server.closeAllConnections()
+  await new Promise((done) => running?.server.close(done))
+  running = null
+})
+
+async function serve(options: { manifestPath?: string | null; intervalMs?: number } = {}) {
+  const station = createStation({ sampler: fakeSampler(), manifestPath: options.manifestPath ?? null, intervalMs: options.intervalMs ?? 10 })
+  const server = createServer(station.handle)
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  running = { station, server }
+  return { station, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
+}
+
+async function untilSampled(station: Station, count: number) {
+  while (station.buffer.since(0).length < count) await new Promise((wait) => setTimeout(wait, 5))
+}
+
+describe('station server', () => {
+  it('serves the manifest file as it is', async () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'pr-dash-station-')), 'manifest.json')
+    writeFileSync(file, '{"format":"pr-dash.machine/1","name":"devbox"}')
+    const { base } = await serve({ manifestPath: file })
+    const response = await fetch(`${base}/manifest`)
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('{"format":"pr-dash.machine/1","name":"devbox"}')
+  })
+
+  it('answers 404 when no manifest is set', async () => {
+    expect((await fetch(`${(await serve()).base}/manifest`)).status).toBe(404)
+  })
+
+  it('answers 404 for a missing manifest file', async () => {
+    const { base } = await serve({ manifestPath: '/no/such/manifest.json' })
+    expect((await fetch(`${base}/manifest`)).status).toBe(404)
+  })
+
+  it('gives samples newer than since, oldest first', async () => {
+    const { station, base } = await serve()
+    station.start()
+    await untilSampled(station, 3)
+    const { samples } = (await (await fetch(`${base}/samples?since=1000`)).json()) as { samples: Sample[] }
+    expect(samples[0].at).toBe(2000)
+    expect(samples.map((sample) => sample.at)).toEqual([...samples.map((sample) => sample.at)].sort((a, b) => a - b))
+    const all = (await (await fetch(`${base}/samples`)).json()) as { samples: Sample[] }
+    expect(all.samples[0].at).toBe(1000)
+  })
+
+  it('streams a sample event each tick', async () => {
+    const { station, base } = await serve()
+    const response = await fetch(`${base}/stream`)
+    expect(response.headers.get('content-type')).toBe('text/event-stream')
+    station.start()
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+    let text = ''
+    while ((text.match(/event: sample\n/g) ?? []).length < 2) text += (await reader.read()).value ?? ''
+    const events = text.split('\n\n').filter((event) => event.startsWith('event: sample'))
+    expect(JSON.parse(events[0].split('data: ')[1])).toMatchObject({ at: 1000, cpu: 0.5 })
+    await reader.cancel()
+  })
+
+  it('answers a CORS preflight, and 404 for anything else', async () => {
+    const { base } = await serve()
+    const preflight = await fetch(`${base}/samples`, { method: 'OPTIONS' })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+    expect((await fetch(`${base}/nothing`)).status).toBe(404)
+    expect((await fetch(`${base}/samples`, { method: 'POST' })).status).toBe(404)
+  })
+
+  it('carries on when a tick fails', async () => {
+    let calls = 0
+    const station = createStation({
+      sampler: {
+        sample: async () => {
+          calls += 1
+          if (calls === 1) throw new Error('vm_stat hung')
+          return { at: calls } as Sample
+        },
+      },
+      manifestPath: null,
+      intervalMs: 5,
+    })
+    const quiet = console.error
+    console.error = () => {}
+    station.start()
+    await untilSampled(station, 1)
+    station.stop()
+    console.error = quiet
+    expect(station.buffer.latest()?.at).toBeGreaterThan(1)
+  })
+})
