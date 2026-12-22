@@ -7,10 +7,10 @@ import { activityNote, withActivity } from './agent-activity.ts'
 import { AgentRefused, AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
 import { requestSignal } from './request-signal.ts'
 
-const CURSOR_API = 'https://api.cursor.com/v1/agents'
+export const CURSOR_API = 'https://api.cursor.com/v1/agents'
 const CURSOR_CONVERSATION = 'https://api.cursor.com/v0/agents'
 
-type CursorErrorBody = { message?: string; error?: { message?: string } | string }
+type CursorErrorBody = { message?: string; error?: { message?: string; code?: string } | string }
 
 type CursorCreateResponse = CursorErrorBody & {
   agent?: { id?: string; latestRunId?: string }
@@ -18,11 +18,11 @@ type CursorCreateResponse = CursorErrorBody & {
   id?: string
 }
 
-type CursorAgentResponse = CursorErrorBody & {
+export type CursorAgentResponse = CursorErrorBody & {
   latestRunId?: string
 }
 
-type CursorRunResponse = CursorErrorBody & {
+export type CursorRunResponse = CursorErrorBody & {
   id?: string
   status?: string
   result?: string
@@ -131,7 +131,13 @@ export function recentCursorAgents(since: number): Promise<AgentThread[]> {
   })
 }
 
-type CursorConversation = { messages?: { type?: string; text?: string }[] }
+export type CursorMessage = { id?: string; type?: string; text?: string }
+
+/** Everything said in every run of an agent, oldest first. */
+export async function cursorMessages(apiKey: string, agentId: string): Promise<CursorMessage[]> {
+  const { messages = [] } = await cursorGet<{ messages?: CursorMessage[] }>(apiKey, `${CURSOR_CONVERSATION}/${encodeURIComponent(agentId)}/conversation`)
+  return messages
+}
 
 /**
  * The agent's newest note in this run. Version 1 of Cursor's API has no way to read what an agent said but a stream
@@ -139,8 +145,7 @@ type CursorConversation = { messages?: { type?: string; text?: string }[] }
  * said, not what it ran, and holds every run, so only what came after the newest prompt counts.
  */
 async function cursorNote(apiKey: string, agentId: string): Promise<string | null> {
-  const { messages = [] } = await cursorGet<CursorConversation>(apiKey, `${CURSOR_CONVERSATION}/${encodeURIComponent(agentId)}/conversation`)
-  for (const message of [...messages].reverse()) {
+  for (const message of (await cursorMessages(apiKey, agentId)).reverse()) {
     if (message.type === 'user_message') return null
     if (message.type === 'assistant_message') {
       const note = activityNote(message.text)
@@ -151,7 +156,7 @@ async function cursorNote(apiKey: string, agentId: string): Promise<string | nul
 }
 
 /** A request Cursor never answered means Cursor is out of reach, not that the request was wrong. */
-async function reaching<T>(work: () => Promise<T>): Promise<T> {
+export async function reaching<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
@@ -162,26 +167,26 @@ async function reaching<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-function cursorKey(): string {
+export function cursorKey(): string {
   const apiKey = process.env.CURSOR_API_KEY
   if (!apiKey) throw new AgentUnavailable('unconfigured', NO_KEY)
   return apiKey
 }
 
-async function cursorPost<T>(apiKey: string, url: string, payload: unknown): Promise<T> {
+export async function cursorPost<T>(apiKey: string, url: string, payload?: unknown): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
+      ...(payload ? { 'Content-Type': 'application/json' } : {}),
     },
-    body: JSON.stringify(payload),
+    body: payload ? JSON.stringify(payload) : undefined,
     signal: requestSignal(60_000),
   })
   return readCursor<T>(response)
 }
 
-async function cursorGet<T>(apiKey: string, url: string): Promise<T> {
+export async function cursorGet<T>(apiKey: string, url: string): Promise<T> {
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
     signal: requestSignal(20_000),
@@ -193,7 +198,7 @@ async function readCursor<T>(response: Response): Promise<T> {
   const text = await response.text()
   const body = parseResponse(text)
   if (response.status >= 500) throw new AgentUnavailable('unreachable', cursorError(response.status, body))
-  if (!response.ok) throw new AgentRefused(cursorError(response.status, body))
+  if (!response.ok) throw new AgentRefused(cursorError(response.status, body), (typeof body.error === 'object' && body.error?.code) || null)
   return body as T
 }
 

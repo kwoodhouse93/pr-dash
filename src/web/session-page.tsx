@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { inTerminal, sourceLabel } from '../shared/agent-threads.ts'
 import { isStartingSession } from '../shared/agents.ts'
 import { formatTokens, tokenParts } from '../shared/tokens.ts'
-import { stepsSaid, type Transcript, type TranscriptPart, transcriptParts } from '../shared/transcript.ts'
+import { stepsSaid, isTalkProvider, type SessionRef, type Transcript, type TranscriptPart, transcriptParts } from '../shared/transcript.ts'
 import type { PullRequest } from '../shared/types.ts'
 import { type AgentGroup, type AgentLine, going, statusLabel, timeOf } from './agent-lines.ts'
 import { dollars, PullChip, usedBy } from './agent-parts.tsx'
@@ -10,7 +10,7 @@ import { CopyReply, SessionLinks, SessionReport, TryAgain, withCode } from './ag
 import { formatExact } from './format.ts'
 import { Icon } from './icons.tsx'
 import { Markdown } from './markdown.tsx'
-import { SessionTalk, StopSession, type TalkThread } from './session-talk.tsx'
+import { SessionTalk, StopSession } from './session-talk.tsx'
 import { type Conversation, useTranscript } from './use-transcript.ts'
 
 /** How near the end of a conversation counts as reading along with it. */
@@ -37,10 +37,11 @@ export function SessionPage({
   onConnect: () => void
 }) {
   const { item, thread } = seen
-  const threadOf = () => {
-    if (seen.source !== 't3') return null
-    if (thread) return { threadId: thread.threadId, environmentId: thread.environmentId }
-    return item && !isStartingSession(item.session) ? { threadId: item.session.agentId, environmentId: item.session.environmentId } : null
+  const threadOf = (): SessionRef | null => {
+    const { source: provider } = seen
+    if (!isTalkProvider(provider)) return null
+    if (thread) return { provider, threadId: thread.threadId, environmentId: thread.environmentId }
+    return item && !isStartingSession(item.session) ? { provider, threadId: item.session.agentId, environmentId: item.session.environmentId } : null
   }
   const reads = threadOf()
   const conversation = useTranscript(reads, listed && going(seen.status))
@@ -160,7 +161,7 @@ function Body({
   onConnect,
 }: {
   line: AgentLine
-  thread: TalkThread | null
+  thread: SessionRef | null
   conversation: Conversation
   onConnect: () => void
 }) {

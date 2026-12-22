@@ -549,7 +549,7 @@ app.get('/api/agents/threads', (c) =>
 )
 app.get('/api/agents/session', (c) => {
   const transcript = demoTranscript(c.req.query('thread') ?? '')
-  return transcript ? c.json(transcript) : c.json({ error: 'T3 Code has no such thread.' }, 404)
+  return transcript ? c.json(transcript) : c.json({ error: 'There is no such session.' }, 404)
 })
 app.post('/api/agents/session/message', async (c) => {
   const { thread = '', text = '' } = await body<{ thread: string; text: string }>(c)

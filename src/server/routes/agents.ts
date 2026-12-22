@@ -21,13 +21,22 @@ import { fetchPullFeedback } from '../github-feedback.ts'
 import { installedOrcaAgents, openOrcaWorktree, orcaEnvironments, replyToOrcaAgent } from '../orca.ts'
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
 import { t3Origins } from '../t3-remotes.ts'
-import type { Answers } from '../../shared/transcript.ts'
-import { answerT3, messageT3, stopT3, t3Transcript } from '../t3-transcript.ts'
+import { type Answers, isTalkProvider, type SessionRef } from '../../shared/transcript.ts'
+import { readTalk, sendTalk, stopTalk } from '../session-talk.ts'
+import { answerT3 } from '../t3-transcript.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes, tagged } from './http.ts'
 
 /** How far back the Agents page is told what each session was doing. */
 const RECENT_MS = 24 * 60 * 60_000
+
+/** How the page names a session. */
+type Named = { provider?: unknown; thread?: unknown; environment?: unknown }
+
+function sessionOf({ provider, thread, environment }: Named): SessionRef {
+  if (typeof thread !== 'string' || !thread || !isTalkProvider(provider)) throw new Refused('Say which session this is for.')
+  return { provider, threadId: thread, environmentId: typeof environment === 'string' && environment ? environment : null }
+}
 
 export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, t3Threads, cloudSessions, machineStreams, sessionTokens, history }) => {
   app.post('/api/pulls/agents', async (c) => {
@@ -83,39 +92,36 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
   app.get('/api/agents/session', async (c) => {
     // A conversation can hold anything the agent read, so it is only given to a dashboard on this machine.
     if (!loopbackOnly) throw new Refused('Conversations are only shown when the dashboard runs on this machine.', 403)
-    const { thread, environment, before } = c.req.query()
-    if (!thread) throw new Refused('Say which session to read.')
-    if (before !== undefined && !/^\d+$/.test(before)) throw new Refused('That is not a place in a conversation.')
-    const transcript = await t3Transcript({ threadId: thread, environmentId: environment || null, before: before === undefined ? null : Number(before) })
-    return tagged(c, JSON.stringify(transcript))
+    const { before, ...session } = c.req.query()
+    return tagged(c, JSON.stringify(await readTalk(sessionOf(session), before ?? null)))
   })
 
-  /** The thread a message, an answer or a stop is for. It can set an agent to work, so like reading one it is only for a dashboard here. */
-  const threadOf = ({ thread, environment }: { thread?: unknown; environment?: unknown }) => {
+  /** The session a message, an answer or a stop is for. It can set an agent to work, so like reading one it is only for a dashboard here. */
+  const talkingTo = (body: Named) => {
     if (!loopbackOnly) throw new Refused('Sessions are only answered and stopped when the dashboard runs on this machine.', 403)
-    if (typeof thread !== 'string' || !thread) throw new Refused('Say which session this is for.')
-    return { threadId: thread, environmentId: typeof environment === 'string' && environment ? environment : null }
+    return sessionOf(body)
   }
 
   app.post('/api/agents/session/message', async (c) => {
-    const body = await read<{ thread: unknown; environment: unknown; text: unknown; sendId: unknown }>(c)
-    const thread = threadOf(body)
+    const body = await read<Named & { text: unknown; sendId: unknown }>(c)
+    const session = talkingTo(body)
     const text = typeof body.text === 'string' ? body.text.trim() : ''
     if (!text) throw new Refused('Write a message first.')
     if (text.length > PROMPT_LIMIT) throw new Refused(`Keep the message under ${PROMPT_LIMIT} characters.`)
     if (typeof body.sendId !== 'string' || !body.sendId) throw new Refused('The message has no id.')
-    await messageT3(thread, text, body.sendId)
+    await sendTalk(session, text, body.sendId)
     return c.json({ sent: true })
   })
 
   app.post('/api/agents/session/stop', async (c) => {
-    await stopT3(threadOf(await read<{ thread: unknown; environment: unknown }>(c)))
+    await stopTalk(talkingTo(await read<Named>(c)))
     return c.json({ stopped: true })
   })
 
   app.post('/api/agents/session/answer', async (c) => {
-    const body = await read<{ thread: unknown; environment: unknown; requestId: unknown; answers: unknown }>(c)
-    const thread = threadOf(body)
+    const body = await read<Named & { requestId: unknown; answers: unknown }>(c)
+    const { provider, ...thread } = talkingTo(body)
+    if (provider !== 't3') throw new Refused('Only a T3 Code session asks questions that can be answered here.')
     if (typeof body.requestId !== 'string' || !body.requestId) throw new Refused('Say which question this answers.')
     if (!isAnswers(body.answers)) throw new Refused('Pick or write an answer first.')
     await answerT3(thread, body.requestId, body.answers)

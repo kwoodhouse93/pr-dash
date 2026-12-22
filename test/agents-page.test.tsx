@@ -142,10 +142,11 @@ describe('agents page', () => {
     expect(host.querySelector('.agent-pull')?.textContent).toBe('app #2')
   })
 
-  it('opens a line to its prompt and its pull request', () => {
+  it('opens a line to its pull request, and its prompt when the conversation cannot be read', async () => {
+    vi.spyOn(api, 'agentSession').mockRejectedValue(new Error('No key'))
     const host = show([pull(4, [session({ kind: 'prompt', prompt: 'Tidy the imports' })])])
     expect(host.querySelector('.session-desk')).toBeNull()
-    act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
     expect(host.querySelector('.agent-prompt')?.textContent).toBe('Tidy the imports')
     expect(host.querySelector<HTMLAnchorElement>('.session-head a')?.textContent).toBe('app #4')
   })
@@ -281,7 +282,7 @@ describe('agents page', () => {
   })
 
   it('shows a conversation with its steps folded, reads further back, and keeps it when the thread ends', async () => {
-    const read = vi.spyOn(api, 'agentSession').mockImplementation(async (_thread, _environment, before) =>
+    const read = vi.spyOn(api, 'agentSession').mockImplementation(async (_session, before) =>
       before === undefined
         ? {
             items: [
@@ -302,11 +303,11 @@ describe('agents page', () => {
     const draw = (threads: AgentThread[]) => <AgentsPage items={[]} running={{ threads, machines: {}, unread: [] }} />
     act(() => root!.render(draw([thread({ environmentId: 'env' })])))
     await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
-    expect(read).toHaveBeenCalledWith('thread-1', 'env')
+    expect(read).toHaveBeenCalledWith({ provider: 't3', threadId: 'thread-1', environmentId: 'env' })
     expect(host.querySelector('.session-steps summary')?.textContent).toBe('Ran 1 command, edited 1 time')
     expect(host.querySelector('.session-reply')?.textContent).toContain('The rest is too long')
     // So short a stretch has the one before it read without being asked.
-    expect(read).toHaveBeenLastCalledWith('thread-1', 'env', 5)
+    expect(read).toHaveBeenLastCalledWith({ provider: 't3', threadId: 'thread-1', environmentId: 'env' }, 5)
     expect([...host.querySelectorAll('.session-said')].map((said) => said.textContent)).toEqual(['Import it', 'Read both'])
     expect(host.querySelector('.session-earlier')).toBeNull()
     await act(async () => root!.render(draw([])))
@@ -334,8 +335,18 @@ describe('agents page', () => {
     act(() => host.querySelector<HTMLButtonElement>('.session-asks .ghost')!.click())
     expect(connect).toHaveBeenCalledOnce()
     await act(async () => send.click())
-    expect(answer).toHaveBeenLastCalledWith('thread-1', 'env', 'r', { c: 'Blue' })
+    expect(answer).toHaveBeenLastCalledWith({ provider: 't3', threadId: 'thread-1', environmentId: 'env' }, 'r', { c: 'Blue' })
     expect(send.disabled).toBe(true)
+  })
+
+  it('reads and messages a session in the cloud as it does one in T3 Code', async () => {
+    const talk = { items: [{ id: 'a', at: 0, type: 'agent' as const, text: 'All done.', cut: false }], earlier: null, waiting: false, asks: null }
+    const read = vi.spyOn(api, 'agentSession').mockResolvedValue({ ...talk, ended: 'finished' })
+    const host = show([], [thread({ provider: 'inspect', status: 'finished' })])
+    await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    expect(read).toHaveBeenCalledWith({ provider: 'inspect', threadId: 'thread-1', environmentId: null })
+    expect(host.querySelector('.session-reply')?.textContent).toBe('All done.')
+    expect(host.querySelector('.session-talk')).not.toBeNull()
   })
 
   it('stops a session, and shows it stopped before the list does', async () => {
@@ -348,7 +359,7 @@ describe('agents page', () => {
     expect(button.textContent).toBe('Stop')
     read.mockResolvedValue({ ...going, ended: 'cancelled' })
     await act(async () => button.click())
-    expect(stop).toHaveBeenCalledWith('thread-1', 'env')
+    expect(stop).toHaveBeenCalledWith({ provider: 't3', threadId: 'thread-1', environmentId: 'env' })
     expect(host.querySelector('.session-head .agent-dot')?.className).toContain('cancelled')
     expect(host.querySelector('.session-head .agent-links button')).toBeNull()
   })

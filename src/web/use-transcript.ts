@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { joinTranscript, type Transcript } from '../shared/transcript.ts'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { joinTranscript, type SessionRef, type Transcript } from '../shared/transcript.ts'
 import { api } from './api.ts'
 import { hearing } from './changes.ts'
 
@@ -20,8 +20,8 @@ export type Conversation = {
   refresh: () => void
 }
 
-/** A T3 Code thread's conversation, read again while it is on screen. Null reads nothing. */
-export function useTranscript(thread: { threadId: string; environmentId: string | null } | null, going: boolean): Conversation {
+/** A session's conversation, read again while it is on screen. Null reads nothing. */
+export function useTranscript(thread: SessionRef | null, going: boolean): Conversation {
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [readingEarlier, setReadingEarlier] = useState(false)
@@ -29,8 +29,9 @@ export function useTranscript(thread: { threadId: string; environmentId: string 
   const again = useRef<() => void>(() => undefined)
   const sentAt = useRef(-Infinity)
   const alive = going || transcript?.ended === null
-  const threadId = thread?.threadId ?? null
-  const environmentId = thread?.environmentId ?? null
+  // The page names it afresh each time it is drawn, so it is held for as long as it is the same one.
+  const { provider, threadId, environmentId = null } = thread ?? {}
+  const session = useMemo(() => (provider && threadId ? { provider, threadId, environmentId } : null), [provider, threadId, environmentId])
 
   useEffect(() => {
     mounted.current = true
@@ -40,14 +41,14 @@ export function useTranscript(thread: { threadId: string; environmentId: string 
   }, [])
 
   useEffect(() => {
-    if (threadId === null) return
+    if (!session) return
     let stopped = false
     let timer = 0
     const read = async () => {
       window.clearTimeout(timer)
       if (hearing()) {
         try {
-          const newest = await api.agentSession(threadId, environmentId)
+          const newest = await api.agentSession(session)
           if (stopped) return
           setTranscript((known) => {
             const next = joinTranscript(known, newest)
@@ -72,14 +73,14 @@ export function useTranscript(thread: { threadId: string; environmentId: string 
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [threadId, environmentId, alive])
+  }, [session, alive])
 
   const earlier = transcript?.earlier ?? null
   async function readEarlier() {
-    if (threadId === null || earlier === null) return
+    if (!session || earlier === null) return
     setReadingEarlier(true)
     try {
-      const before = await api.agentSession(threadId, environmentId, earlier)
+      const before = await api.agentSession(session, earlier)
       if (!mounted.current) return
       // A newer read may have dropped what this was to go before.
       setTranscript((known) => (known?.earlier === earlier ? { ...known, items: [...before.items, ...known.items], earlier: before.earlier } : known))

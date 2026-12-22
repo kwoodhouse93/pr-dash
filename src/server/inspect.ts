@@ -24,7 +24,14 @@ type InspectPart =
   | { type: 'text' | 'reasoning'; text: string }
   | { type: 'tool_call'; name: string; status: 'running' | 'completed' | 'error'; input?: Record<string, unknown> }
 
-export type InspectMessage = { role: 'user' | 'assistant'; id: string; parts: InspectPart[] }
+export type InspectMessage = {
+  role: 'user' | 'assistant'
+  id: string
+  parts: InspectPart[]
+  created_at?: string
+  /** Written by Inspect, not by the user it is from. */
+  synthetic?: boolean
+}
 
 type InspectRepository = { id: string; name?: string; organization?: string; remote?: string }
 
@@ -139,7 +146,7 @@ export function inspectSession(session: AgentSession, found: InspectSession, tur
   return withActivity(next, inspectActivity(parts))
 }
 
-function inspectStatus(found: InspectSession): AgentSessionStatus {
+export function inspectStatus(found: InspectSession): AgentSessionStatus {
   switch (found.status) {
     case 'pending':
       return 'creating'
@@ -159,15 +166,18 @@ function inspectReply(parts: InspectPart[]): string | null {
   return closing.join('\n\n') || said(parts).at(-1) || null
 }
 
+/** A tool call's input, by name, where it is text. */
+export const toolInput = (part: Extract<InspectPart, { type: 'tool_call' }>) => (name: string) => {
+  const value = part.input?.[name]
+  return typeof value === 'string' ? value : null
+}
+
 /** The newest note, and the newest thing done since. */
 function inspectActivity(parts: InspectPart[]) {
   let doing: string | null = null
   for (const part of [...parts].reverse()) {
     if (part.type === 'tool_call') {
-      doing ??= toolDoing(part.name, (name) => {
-        const value = part.input?.[name]
-        return typeof value === 'string' ? value : null
-      })
+      doing ??= toolDoing(part.name, toolInput(part))
     } else if (part.type === 'text') {
       const note = activityNote(part.text)
       if (note) return { note, doing }
@@ -188,17 +198,17 @@ async function inspectRepositories(): Promise<InspectRepository[]> {
 }
 
 /** Asks Inspect's API, with a POST when there is something to send. Throws `AgentUnavailable` when the key is no good or nothing answers. */
-async function inspect<T>(path: string, payload?: unknown): Promise<T> {
+export async function inspect<T>(path: string, payload?: unknown, method = payload ? 'POST' : 'GET'): Promise<T> {
   const apiKey = process.env.INSPECT_API_KEY
   if (!apiKey) throw new AgentUnavailable('unconfigured', NO_KEY)
   let response: Response
   let text: string
   try {
     response = await fetch(`${INSPECT_API}${path}`, {
-      method: payload ? 'POST' : 'GET',
+      method,
       headers: { Authorization: `Bearer ${apiKey}`, ...(payload ? { 'Content-Type': 'application/json' } : {}) },
       body: payload ? JSON.stringify(payload) : undefined,
-      signal: requestSignal(payload ? 60_000 : 20_000),
+      signal: requestSignal(method === 'POST' ? 60_000 : 20_000),
     })
     text = await response.text()
   } catch (error) {

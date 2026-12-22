@@ -1,6 +1,6 @@
 import type { Answers, Asked, StepKind, Transcript, TranscriptItem } from '../shared/transcript.ts'
 
-// What was said in the demo's T3 Code threads, as `/api/agents/session` gives it.
+// What was said in the demo's sessions, as `/api/agents/session` gives it.
 
 type Said = ['user' | 'agent', string] | [StepKind, string]
 
@@ -55,6 +55,29 @@ const TALKS: Record<string, Said[]> = {
     ['run', 'Running `npm run seed`'],
     ['agent', 'Seeding takes 4 seconds, down from 31. The rows go in together now.'],
   ],
+  'demo-flaky': [
+    ['user', 'The refund tests fail about one run in ten. Find out why, and say what you would change.'],
+    ['search', 'Searching for `refund`'],
+    ['read', 'Reading `refund.test.ts`'],
+    ['run', 'Running `npm test -- refund --repeat 30`'],
+    ['agent', 'They failed in 3 of 30 runs, each time in the last second of a minute. I’ll look at how the tests set the clock.'],
+    ['read', 'Reading `clock.ts`'],
+    [
+      'agent',
+      'Two tests make a refund and then read the time again to check it. When the minute turns over between the two, they differ.\n\nI would freeze the clock in `refund.test.ts`, as `invoice.test.ts` already does. Nothing in the refunds themselves is wrong.',
+    ],
+  ],
+  demo77ci: [
+    ['user', 'Find why CI fails on this pull request, and fix it.'],
+    ['run', 'Running `gh run view --log-failed`'],
+    ['edit', 'Editing `package-lock.json`'],
+    ['agent', 'The image build failed on a stale lockfile. Regenerated it on Node 22 and pushed one commit.'],
+  ],
+  'agent-prompt-77': [
+    ['user', 'Update the Dockerfiles that still pin Node 20.'],
+    ['agent', 'Three images still pin Node 20: the worker, the scheduler and the one the tests run in.'],
+    ['agent', 'Moved the three remaining images to Node 22 and pushed one commit.'],
+  ],
   'agent-conflict-1290': [
     ['user', 'Resolve the merge conflict on this pull request’s branch.'],
     ['run', 'Running `git merge origin/main`'],
@@ -73,6 +96,9 @@ const ended = new Map<string, 'finished' | 'cancelled'>([
   ['demo-rounding', 'finished'],
   ['demo-fonts', 'cancelled'],
   ['demo-seeds', 'finished'],
+  ['demo-flaky', 'finished'],
+  ['demo77ci', 'finished'],
+  ['agent-prompt-77', 'finished'],
 ])
 
 export function demoStop(threadId: string): void {

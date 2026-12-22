@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### Inspect and Grok Build conversations
+
+Open an Inspect or Grok Build session on the Agents page to read its conversation, send it a message or stop it, the same way as a T3 Code session. A message also starts a finished one again. Grok Build shares what was said but not the commands it ran, so those are left out.
+
+![An Inspect session open in PR Dash, with its steps folded between messages](media/2026-12-22/cloud-conversation.png)
+
 ### Recent T3 Code threads
 
 The Agents page ends with a Recent group: the T3 Code threads that stopped in the last three days, with the last thing each one said. Open one to read it, and send it a message to start it again.

@@ -1,5 +1,5 @@
 import { type FormEvent, useRef, useState } from 'react'
-import { type Asked, answersOf, type Pick, type Question, T3_ACCESS } from '../shared/transcript.ts'
+import { type Asked, answersOf, type Pick, type Question, type SessionRef, T3_ACCESS } from '../shared/transcript.ts'
 import { api } from './api.ts'
 import { ReplyForm } from './feedback.tsx'
 import { Markdown } from './markdown.tsx'
@@ -7,8 +7,6 @@ import { toastError } from './toasts.tsx'
 
 /** How long a stop is given before it can be asked for again. */
 const STOPPING_MS = 15_000
-
-export type TalkThread = { threadId: string; environmentId: string | null }
 
 type Problem = { message: string /** PR Dash's sign-in allows too little, which connecting again can change. */; access: boolean }
 
@@ -18,7 +16,7 @@ const problemOf = (caught: unknown): Problem => ({
 })
 
 /** What a session asks, or a box to write to it. What was being written stays while a question is up. */
-export function SessionTalk({ thread, asks, onSent, onConnect }: { thread: TalkThread; asks: Asked | null; onSent: () => void; onConnect: () => void }) {
+export function SessionTalk({ thread, asks, onSent, onConnect }: { thread: SessionRef; asks: Asked | null; onSent: () => void; onConnect: () => void }) {
   return (
     <div className="session-talk">
       {asks ? <Questions key={asks.requestId} thread={thread} asks={asks} onSent={onSent} onConnect={onConnect} /> : null}
@@ -30,12 +28,12 @@ export function SessionTalk({ thread, asks, onSent, onConnect }: { thread: TalkT
 }
 
 /** Stops the session. It stays pressed until the conversation says the session has stopped, which takes the button away. */
-export function StopSession({ thread, onSent }: { thread: TalkThread; onSent: () => void }) {
+export function StopSession({ thread, onSent }: { thread: SessionRef; onSent: () => void }) {
   const [stopping, setStopping] = useState(false)
   async function stop() {
     setStopping(true)
     try {
-      await api.stopSession(thread.threadId, thread.environmentId)
+      await api.stopSession(thread)
       onSent()
       // An agent can take a moment to stop. One that has not by then can be told again.
       window.setTimeout(() => setStopping(false), STOPPING_MS)
@@ -51,7 +49,7 @@ export function StopSession({ thread, onSent }: { thread: TalkThread; onSent: ()
   )
 }
 
-function Message({ thread, onSent, onConnect }: { thread: TalkThread; onSent: () => void; onConnect: () => void }) {
+function Message({ thread, onSent, onConnect }: { thread: SessionRef; onSent: () => void; onConnect: () => void }) {
   const [pending, setPending] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   // Trying the same words again after a failure must not send them twice, as the first try may have arrived.
@@ -61,12 +59,14 @@ function Message({ thread, onSent, onConnect }: { thread: TalkThread; onSent: ()
     setPending(true)
     setProblem(null)
     try {
-      await api.messageSession(thread.threadId, thread.environmentId, text, tried.current.id)
+      await api.messageSession(thread, text, tried.current.id)
       tried.current = null
       onSent()
       return undefined
     } catch (caught) {
       setProblem(problemOf(caught))
+      // It may have arrived all the same, which the conversation then shows.
+      onSent()
       return false
     } finally {
       setPending(false)
@@ -95,7 +95,7 @@ function ConnectAgain({ onConnect }: { onConnect: () => void }) {
 
 const NONE: Pick = { values: [], text: '' }
 
-function Questions({ thread, asks, onSent, onConnect }: { thread: TalkThread; asks: Asked; onSent: () => void; onConnect: () => void }) {
+function Questions({ thread, asks, onSent, onConnect }: { thread: SessionRef; asks: Asked; onSent: () => void; onConnect: () => void }) {
   const [picks, setPicks] = useState<Record<string, Pick>>({})
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -106,7 +106,7 @@ function Questions({ thread, asks, onSent, onConnect }: { thread: TalkThread; as
     setSending(true)
     setProblem(null)
     try {
-      await api.answerSession(thread.threadId, thread.environmentId, asks.requestId, answers)
+      await api.answerSession(thread, asks.requestId, answers)
       // It stays shut until the next read takes the question away, so it cannot be answered twice.
       onSent()
     } catch (caught) {

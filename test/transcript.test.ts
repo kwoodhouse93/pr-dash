@@ -148,9 +148,10 @@ describe('who a conversation is given to', () => {
       const app = createApp(openDatabase(path.join(dir, `${loopbackOnly}.sqlite`)), { loopbackOnly, address })
       return app.request(`${address}/api/agents/session${query}`, { headers: { host: new URL(address).host } })
     }
-    expect((await ask(false, '?thread=t')).status).toBe(403)
+    expect((await ask(false, '?provider=t3&thread=t')).status).toBe(403)
     expect((await ask(true, '')).status).toBe(400)
-    expect((await ask(true, '?thread=t&before=-1')).status).toBe(400)
+    expect((await ask(true, '?provider=orca&thread=t')).status).toBe(400)
+    expect((await ask(true, '?provider=t3&thread=t&before=-1')).status).toBe(400)
     const send = (loopbackOnly: boolean, what: string, body: object) => {
       const address = `http://${loopbackOnly ? '127.0.0.1' : '0.0.0.0'}:4317`
       const app = createApp(openDatabase(path.join(dir, `${loopbackOnly}.sqlite`)), { loopbackOnly, address })
@@ -160,14 +161,14 @@ describe('who a conversation is given to', () => {
         body: JSON.stringify(body),
       })
     }
-    expect((await send(false, 'message', { thread: 't', text: 'Hi', sendId: '1' })).status).toBe(403)
-    expect((await send(false, 'answer', { thread: 't', requestId: 'r', answers: { a: 'b' } })).status).toBe(403)
-    expect((await send(false, 'stop', { thread: 't' })).status).toBe(403)
+    expect((await send(false, 'message', { provider: 't3', thread: 't', text: 'Hi', sendId: '1' })).status).toBe(403)
+    expect((await send(false, 'answer', { provider: 't3', thread: 't', requestId: 'r', answers: { a: 'b' } })).status).toBe(403)
+    expect((await send(false, 'stop', { provider: 't3', thread: 't' })).status).toBe(403)
     expect((await send(true, 'stop', {})).status).toBe(400)
-    expect((await send(true, 'message', { thread: 't', text: ' ', sendId: '1' })).status).toBe(400)
-    expect((await send(true, 'message', { thread: 't', text: 'Hi' })).status).toBe(400)
-    expect((await send(true, 'answer', { thread: 't', requestId: 'r', answers: { a: 1 } })).status).toBe(400)
-    expect((await send(true, 'answer', { thread: 't', requestId: 'r', answers: {} })).status).toBe(400)
+    expect((await send(true, 'message', { provider: 't3', thread: 't', text: ' ', sendId: '1' })).status).toBe(400)
+    expect((await send(true, 'message', { provider: 't3', thread: 't', text: 'Hi' })).status).toBe(400)
+    expect((await send(true, 'answer', { provider: 't3', thread: 't', requestId: 'r', answers: { a: 1 } })).status).toBe(400)
+    expect((await send(true, 'answer', { provider: 't3', thread: 't', requestId: 'r', answers: {} })).status).toBe(400)
     rmSync(dir, { recursive: true })
   })
 })
