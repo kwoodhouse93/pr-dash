@@ -78,7 +78,7 @@ export function RefreshControl({
 }
 
 export function AgentsButton({ statuses, pressed, onClick }: { statuses: ShownStatus[]; pressed: boolean; onClick: () => void }) {
-  const { running, waiting, label } = agentsSummary(statuses)
+  const { running, label } = agentsSummary(statuses)
   return (
     <button
       type="button"
@@ -91,7 +91,6 @@ export function AgentsButton({ statuses, pressed, onClick }: { statuses: ShownSt
     >
       <Icon name="agents" />
       {running > 0 ? <Roll className="tool-count" value={running} /> : null}
-      {waiting > 0 ? <span className="pip waiting" /> : null}
     </button>
   )
 }

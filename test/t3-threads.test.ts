@@ -31,9 +31,10 @@ describe('live threads', () => {
 describe('where a thread opens', () => {
   const page = (environmentId: string | null, link?: string) => liveThreads([{ threadId: 'mcp:1', status: 'running', link }], environmentId)[0]?.url
 
-  it("is a page that names its environment, which this machine's own list gives only in its link", () => {
+  it("is its environment's page, or the web link T3 Code gives for one on this machine", () => {
     expect(page('env')).toBe('https://app.t3.codes/threads/env/mcp%3A1')
-    expect(page(null, '[Fix (a) thing](t3-thread://v2/home-env/mcp:1)')).toBe('https://app.t3.codes/threads/home-env/mcp%3A1')
+    expect(page(null, 'https://app.t3.codes/threads/home-env/mcp%3A1')).toBe('https://app.t3.codes/threads/home-env/mcp%3A1')
+    expect(page(null, '[Fix a thing](t3-thread://v2/home-env/mcp:1)')).toBeNull()
     expect(page(null)).toBeNull()
   })
 })

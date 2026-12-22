@@ -30,13 +30,10 @@ export const RETRY_MS = 60_000
 /** How long the last answer stands while T3 Code does not give another. */
 export const STALE_MS = 60_000
 
-/**
- * Where a thread opens. The list links to it as `[title](t3-thread://v2/environment/thread)`, which only T3 Code
- * understands, but that names this machine's own environment, which a page's address needs.
- */
+/** Where a thread opens. Another machine's is addressed as a session's there is; this machine's is the link T3 Code gives. */
 function pageOf(threadId: string, environmentId: string | null, link: unknown): string | null {
-  const id = environmentId ?? /\(t3-thread:\/\/v2\/([^/)]+)\//.exec(typeof link === 'string' ? link : '')?.[1]
-  return id ? remoteThreadLink(id, threadId) : null
+  if (environmentId) return remoteThreadLink(environmentId, threadId)
+  return typeof link === 'string' && link.startsWith('https://') ? link : null
 }
 
 /** The threads in what `t3_thread_list` answered. A subagent works in its parent's worktree, so it is not one of its own. */
