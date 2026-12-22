@@ -62,6 +62,15 @@ export function useTrains(shown: boolean, onLive: (rows: ShipRow[]) => void) {
 
   useEffect(() => load(), [load])
 
+  // Reading GitHub takes a while, so the last read from before is shown until it answers. It is not taken as a read of
+  // its own: what went live since then is not news.
+  useEffect(() => {
+    api
+      .keptTrains()
+      .then((kept) => setTrains((current) => current ?? kept))
+      .catch(() => undefined)
+  }, [])
+
   const every = readEvery(trains, shown)
   useEffect(() => {
     let timer = 0

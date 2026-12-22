@@ -17,6 +17,7 @@ import { tagOf } from '../tag.ts'
  * `machineStreams` the one following each machine's station. `t3Threads` gives the threads going in T3 Code, and `cloudSessions` the user's
  * own at Inspect and Grok Build. `history` is what ran before, or left out where its file could not be opened.
  * `sessionTokens` tells what each T3 Code thread has used.
+ * `trainsFile` is where the last read of the release trains is kept.
  */
 export type RouteOptions = {
   loopbackOnly: boolean
@@ -27,6 +28,7 @@ export type RouteOptions = {
   cloudSessions?: CloudSessions
   history?: History
   sessionTokens?: SessionTokens
+  trainsFile?: string
 }
 
 /** What each group of routes is handed. */

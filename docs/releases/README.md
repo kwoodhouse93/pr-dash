@@ -58,6 +58,7 @@ Settings has a Machines page under Workspace, after Agents, for the devboxes you
 
 ### Also
 
+- The Releases page opens straight away with the trains as they were last read, and says how old that is until GitHub answers.
 - The robot button in the top bar no longer has a yellow dot, which covered its count. Hover the button to see how many agents wait for you.
 - A notification when a machine starts struggling, switched per machine in Settings → Machines.
 - The Machines popover lists the worktrees in use on the Mac PR Dash runs on, with their memory and CPU, as it does for a devbox.

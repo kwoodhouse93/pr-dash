@@ -7,7 +7,7 @@ import { agentProviders } from './agents.ts'
 import { startChangeProbes } from './change-probes.ts'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
-import { openDatabase } from './db.ts'
+import { databasePath, openDatabase } from './db.ts'
 import { agentThreads } from './agent-threads.ts'
 import { type History, openHistory } from './history.ts'
 import { startHistory } from './history-recorder.ts'
@@ -71,6 +71,7 @@ const app = createApp(db, {
   cloudSessions,
   history,
   sessionTokens,
+  trainsFile: path.join(path.dirname(databasePath()), 'trains.json'),
 })
 
 const webRoot = path.resolve('dist/web')

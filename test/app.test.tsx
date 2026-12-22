@@ -24,6 +24,7 @@ const server = vi.hoisted(() => ({
   activity: vi.fn(),
   agentChecks: vi.fn(),
   trains: vi.fn(),
+  keptTrains: vi.fn(async () => null),
   machines: vi.fn(),
   agentThreads: vi.fn(),
 }))
