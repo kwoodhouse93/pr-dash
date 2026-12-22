@@ -254,8 +254,10 @@ export type WorktreeUsage = {
   cpu: number
 }
 
-/** A Claude Code session open on a machine, as its station reports it. No prompt or reply is ever part of it. */
-export type ClaudeSession = {
+/** A coding agent open on a machine, as its station reports it. No prompt or reply is ever part of it. */
+export type OpenSession = {
+  /** The program it is open in. */
+  harness: 'claude' | 'codex'
   id: string
   title: string
   /** Waiting is for an answer, such as a permission. Idle has finished its turn. */

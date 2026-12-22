@@ -27,7 +27,7 @@ describe('what claude agents prints', () => {
     writeFileSync(path.join(dir, '.git/HEAD'), 'ref: refs/heads/fix/build\n')
     mkdirSync(path.join(dir, 'src'))
     expect(parseClaudeSessions(JSON.stringify([listed({ cwd: path.join(dir, 'src') })]), () => false)).toEqual([
-      { id: 's1', title: 'Fix the build', status: 'working', worktree: dir, branch: 'fix/build', startedAt: 5000, viaT3: false },
+      { harness: 'claude', id: 's1', title: 'Fix the build', status: 'working', worktree: dir, branch: 'fix/build', startedAt: 5000, viaT3: false },
     ])
   })
 

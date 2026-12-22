@@ -37,11 +37,23 @@ describe('threads for the Agents page', () => {
     expect(answer.threads[0]?.place).toBe('Ada')
   })
 
-  it('lists Claude Code open on a machine, one between turns as paused', () => {
-    const session = { id: 's1', title: 'Fix the build', status: 'idle' as const, worktree: '/w/a', branch: null, startedAt: 0, viaT3: false }
-    const answer = agentThreads({ claude: new Map([['devbox-ada', [session]]]) }, {}, [machine({ id: 'devbox-ada', name: 'Ada' })])
+  it('lists what is open in a terminal on a machine, one between turns as paused', () => {
+    const session = {
+      harness: 'claude' as const,
+      id: 's1',
+      title: 'Fix the build',
+      status: 'idle' as const,
+      worktree: '/w/a',
+      branch: null,
+      startedAt: 0,
+      viaT3: false,
+    }
+    const answer = agentThreads({ open: new Map([['devbox-ada', [session, { ...session, harness: 'codex' as const, id: 's2' }]]]) }, {}, [
+      machine({ id: 'devbox-ada', name: 'Ada' }),
+    ])
     expect(answer.threads).toMatchObject([
       { provider: 'claude', threadId: 's1', place: 'Ada', status: 'paused', url: null, createdAt: '1970-01-01T00:00:00.000Z' },
+      { provider: 'codex', threadId: 's2' },
     ])
   })
 })

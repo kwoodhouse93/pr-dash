@@ -54,10 +54,10 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
 
   // Without readers handed in, as in tests, no provider is asked.
   app.get('/api/agents/threads', (c) => {
-    const claude = machineStreams?.claude()
-    const snap = claude?.size ? db.snapshot() : null
+    const open = machineStreams?.open()
+    const snap = open?.size ? db.snapshot() : null
     const pulls = snap ? [...snap.pullRequests, ...snap.reviewPullRequests] : []
-    return c.json(agentThreads({ t3: t3Threads, cloud: cloudSessions, claude, pulls }, t3Origins(), machines?.list() ?? [], db.agentRouting()))
+    return c.json(agentThreads({ t3: t3Threads, cloud: cloudSessions, open, pulls }, t3Origins(), machines?.list() ?? [], db.agentRouting()))
   })
 
   app.post('/api/agents', async (c) => {

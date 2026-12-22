@@ -1,11 +1,18 @@
 import { LOCAL_ENVIRONMENT, providerLabel, sessionActive } from './agents.ts'
+import type { OpenSession } from './machines.ts'
 import type { AgentProviderId, AgentSession, AgentSessionStatus } from './types.ts'
 
-/** What lists a session: a provider PR Dash can start agents with, or Claude Code open on a machine, which its station reports. */
-export type ThreadSource = AgentProviderId | 'claude'
+/** What lists a session: a provider PR Dash can start agents with, or a program open in a terminal, which its machine's station reports. */
+export type ThreadSource = AgentProviderId | OpenSession['harness']
+
+const TERMINAL_LABELS = { claude: 'Claude Code', codex: 'Codex' }
+
+export function inTerminal(source: ThreadSource): source is OpenSession['harness'] {
+  return source in TERMINAL_LABELS
+}
 
 export function sourceLabel(source: ThreadSource): string {
-  return source === 'claude' ? 'Claude Code' : providerLabel(source)
+  return inTerminal(source) ? TERMINAL_LABELS[source] : providerLabel(source)
 }
 
 /** A session the Agents page lists from its provider's own list, whoever started it. */

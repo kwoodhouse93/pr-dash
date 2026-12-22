@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { ClaudeSession, WorktreeUsage } from '../shared/machines.ts'
+import type { OpenSession, WorktreeUsage } from '../shared/machines.ts'
 import { createBuffer, type SampleBuffer } from './buffer.ts'
-import type { ClaudeSampler } from './claude-sessions.ts'
 import type { Sampler } from './sampler.ts'
+import type { SessionSampler } from './sessions.ts'
 import type { WorktreeSampler } from './worktrees.ts'
 
 /** Readers a station streams to at once. PR Dash needs one; the cap keeps a flood of them from exhausting its memory. */
@@ -23,16 +23,16 @@ export function createStation(options: {
   /** Walking every process is slower than a sample, so it runs less often. */
   worktrees?: WorktreeSampler
   worktreesIntervalMs?: number
-  claude?: ClaudeSampler
-  claudeIntervalMs?: number
+  sessions?: SessionSampler
+  sessionsIntervalMs?: number
 }): Station {
-  const { sampler, manifestPath, intervalMs = 1000, worktrees, worktreesIntervalMs = 5000, claude, claudeIntervalMs = 5000 } = options
+  const { sampler, manifestPath, intervalMs = 1000, worktrees, worktreesIntervalMs = 5000, sessions: sessionSampler, sessionsIntervalMs = 5000 } = options
   const buffer = createBuffer()
   const listeners = new Set<ServerResponse>()
   let timers: ReturnType<typeof setInterval>[] = []
   let sampling = false
   let usage: WorktreeUsage[] = []
-  let sessions: ClaudeSession[] = []
+  let sessions: OpenSession[] = []
   let readingSessions = false
 
   async function tick() {
@@ -61,16 +61,16 @@ export function createStation(options: {
   }
 
   async function readSessions() {
-    // `claude` may take longer than the time between reads, so one is over before the next starts.
-    if (!claude || readingSessions) return
+    // Reading may take longer than the time between reads, so one is over before the next starts.
+    if (!sessionSampler || readingSessions) return
     readingSessions = true
     try {
-      const next = await claude.sample()
+      const next = await sessionSampler.sample()
       if (JSON.stringify(next) === JSON.stringify(sessions)) return
       sessions = next
       for (const listener of listeners) send(listener, 'sessions', sessions)
     } catch (error) {
-      console.error('station: reading Claude Code sessions failed', error)
+      console.error('station: reading sessions failed', error)
     } finally {
       readingSessions = false
     }
@@ -83,7 +83,7 @@ export function createStation(options: {
     const latest = buffer.latest()
     if (latest) send(response, 'sample', latest)
     if (worktrees) send(response, 'worktrees', usage)
-    if (claude) send(response, 'sessions', sessions)
+    if (sessionSampler) send(response, 'sessions', sessions)
     listeners.add(response)
     request.on('close', () => listeners.delete(response))
   }
@@ -121,7 +121,7 @@ export function createStation(options: {
       void readSessions()
       timers = [setInterval(() => void tick(), intervalMs)]
       if (worktrees) timers.push(setInterval(() => void walkWorktrees(), worktreesIntervalMs))
-      if (claude) timers.push(setInterval(() => void readSessions(), claudeIntervalMs))
+      if (sessionSampler) timers.push(setInterval(() => void readSessions(), sessionsIntervalMs))
     },
     stop() {
       for (const timer of timers) clearInterval(timer)

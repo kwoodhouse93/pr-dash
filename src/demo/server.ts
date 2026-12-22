@@ -5,7 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { createChangeFeed } from '../server/change-feed.ts'
 import { agentThreads } from '../server/agent-threads.ts'
-import { machineSessions, openClaude } from '../server/machine-sessions.ts'
+import { machineSessions, startedByHand } from '../server/machine-sessions.ts'
 import { createMachineStreams, machineStream } from '../server/machine-streams.ts'
 import type { T3LiveThread } from '../server/t3-threads.ts'
 import { tagOf } from '../server/tag.ts'
@@ -451,7 +451,7 @@ app.get('/api/agents/threads', (c) =>
       {
         t3: { going: () => t3Threads, unread: () => [], listed: (environments) => environments },
         cloud: { recent: () => cloudSessions, unread: () => [] },
-        claude: machineStreams.claude(),
+        open: machineStreams.open(),
         pulls: everyPull(),
       },
       t3Origins(),
@@ -461,8 +461,8 @@ app.get('/api/agents/threads', (c) =>
 )
 const machineStreams = createMachineStreams(() => machines, {
   connect: demoStations(Date.now()),
-  sessions: (shown, worktrees, claude) =>
-    machineSessions(shown, everyPull(), worktrees, { t3Origins: t3Origins(), orcaNames: {} }, t3Threads, openClaude(claude, everyPull(), new Set())),
+  sessions: (shown, worktrees, open) =>
+    machineSessions(shown, everyPull(), worktrees, { t3Origins: t3Origins(), orcaNames: {} }, t3Threads, startedByHand(open, everyPull(), new Set())),
 })
 machineStreams.start()
 app.get('/api/machines/stream', machineStream(machineStreams))

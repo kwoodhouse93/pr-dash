@@ -8,10 +8,9 @@ import { execFile } from 'node:child_process'
 import { accessSync, constants, readdirSync, readFileSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { ClaudeSession } from '../shared/machines.ts'
+import type { OpenSession } from '../shared/machines.ts'
+import type { SessionSampler } from './sessions.ts'
 import { readBranch, worktreeRoot } from './worktrees.ts'
-
-export type ClaudeSampler = { sample(): Promise<ClaudeSession[]> }
 
 /** How long an answer stands while no session file changes. */
 export const CLAUDE_READ_MS = 30_000
@@ -20,7 +19,7 @@ const TIMEOUT_MS = 10_000
 type Listed = { pid?: unknown; cwd?: unknown; startedAt?: unknown; sessionId?: unknown; name?: unknown; status?: unknown }
 
 /** The sessions in what `claude agents --json` printed. A session with no status, as one in the background may have, is taken to be at work. */
-export function parseClaudeSessions(text: string, viaT3: (pid: number) => boolean): ClaudeSession[] {
+export function parseClaudeSessions(text: string, viaT3: (pid: number) => boolean): OpenSession[] {
   const listed: unknown = JSON.parse(text)
   if (!Array.isArray(listed)) throw new Error('claude agents did not print a list.')
   return (listed as Listed[]).flatMap((item) => {
@@ -28,6 +27,7 @@ export function parseClaudeSessions(text: string, viaT3: (pid: number) => boolea
     const worktree = worktreeRoot(item.cwd)
     return [
       {
+        harness: 'claude',
         id: item.sessionId,
         title: typeof item.name === 'string' && item.name ? item.name : path.basename(item.cwd),
         status: item.status === 'waiting' ? 'waiting' : item.status === 'idle' ? 'idle' : 'working',
@@ -35,7 +35,7 @@ export function parseClaudeSessions(text: string, viaT3: (pid: number) => boolea
         branch: worktree ? readBranch(worktree) : null,
         startedAt: typeof item.startedAt === 'number' ? item.startedAt : Date.now(),
         viaT3: viaT3(item.pid),
-      } satisfies ClaudeSession,
+      } satisfies OpenSession,
     ]
   })
 }
@@ -78,11 +78,11 @@ function filesIn(dir: string): string {
   }
 }
 
-export function createClaudeSampler(options: { dir?: string; list?: () => Promise<string> | null; now?: () => number } = {}): ClaudeSampler {
+export function createClaudeSampler(options: { dir?: string; list?: () => Promise<string> | null; now?: () => number } = {}): SessionSampler {
   const dir = options.dir ?? path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'sessions')
   const list = options.list ?? listWithCommand
   const now = options.now ?? Date.now
-  let last: { files: string; at: number; sessions: ClaudeSession[] } | null = null
+  let last: { files: string; at: number; sessions: OpenSession[] } | null = null
 
   function viaT3(pid: number): boolean {
     try {

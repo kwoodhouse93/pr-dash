@@ -156,12 +156,21 @@ describe('station worktrees', () => {
   })
 })
 
-describe('station Claude Code sessions', () => {
-  const open = { id: 's1', title: 'Fix the build', status: 'waiting' as const, worktree: '/home/dev/repo', branch: 'main', startedAt: 1, viaT3: false }
+describe('station sessions', () => {
+  const open = {
+    harness: 'claude' as const,
+    id: 's1',
+    title: 'Fix the build',
+    status: 'waiting' as const,
+    worktree: '/home/dev/repo',
+    branch: 'main',
+    startedAt: 1,
+    viaT3: false,
+  }
 
   it('serves the sessions, and streams them when a reader connects and when they change', async () => {
     let sessions = [open]
-    const station = createStation({ sampler: fakeSampler(), manifestPath: null, claude: { sample: async () => sessions }, claudeIntervalMs: 5 })
+    const station = createStation({ sampler: fakeSampler(), manifestPath: null, sessions: { sample: async () => sessions }, sessionsIntervalMs: 5 })
     const server = createServer(station.handle)
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
     running = { station, server }
