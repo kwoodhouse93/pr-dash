@@ -121,7 +121,7 @@ export function machinesInMinute(history: MachineHistory[], at: number): Machine
  * twice: first so that whatever reads in the background is asked, then for what it answered. Minutes when this
  * machine slept are simply missing.
  */
-export function startHistory(history: History, look: (options: { cloud: boolean }) => Now, now: () => number = Date.now): () => void {
+export function startHistory(history: Pick<History, 'record' | 'tidy'>, look: (options: { cloud: boolean }) => Now, now: () => number = Date.now): () => void {
   let count = 0
   let tidiedAt = -Infinity
   let answer: ReturnType<typeof setTimeout> | undefined

@@ -22,7 +22,7 @@ const VIEWS: { id: ActivityView; label: string }[] = [
 ]
 
 /** One thing a chart or a bar counts. `id` is also the class that colours it. */
-type Series<Id extends string> = { id: Id; label: string }
+export type Series<Id extends string> = { id: Id; label: string }
 
 const PULL_SERIES: Series<'merged' | 'reviewed'>[] = [
   { id: 'merged', label: 'Merged' },
@@ -68,19 +68,31 @@ function labelled(buckets: { start: number; span: 'day' | 'week' }[], range: Act
   return starts
 }
 
-/** A column for each day or week, with the series stacked from the first at the bottom. */
-function Chart<Id extends string>({
+/**
+ * A column for each day or week, with the series stacked from the first at the bottom. `linesFor` gives the axis for the
+ * tallest column and `say` puts an amount in words. With `onChoose` each column is a button, and `chosen` is the one pressed.
+ */
+export function Chart<Id extends string>({
   buckets,
   series,
   range,
   now,
+  linesFor = scale,
+  say = String,
+  chosen,
+  onChoose,
 }: {
   buckets: (Record<Id, number> & { start: number; span: 'day' | 'week' })[]
   series: Series<Id>[]
   range: ActivityRange
   now: number
+  linesFor?: (peak: number) => number[]
+  say?: (amount: number) => string
+  chosen?: number
+  onChoose?: (start: number) => void
 }) {
-  const lines = scale(Math.max(...buckets.map((bucket) => series.reduce((sum, { id }) => sum + bucket[id], 0))))
+  const Column = onChoose ? 'button' : 'div'
+  const lines = linesFor(Math.max(...buckets.map((bucket) => series.reduce((sum, { id }) => sum + bucket[id], 0))))
   const top = lines.at(-1)!
   const labels = labelled(buckets, range)
   const current = buckets.at(-1)?.start
@@ -89,7 +101,7 @@ function Chart<Id extends string>({
       <div className="act-plot">
         {lines.map((value) => (
           <span key={value} className="act-line" style={{ bottom: `${(value / top) * 100}%` }}>
-            <span>{value}</span>
+            <span>{say(value)}</span>
           </span>
         ))}
         <div className="act-cols">
@@ -100,11 +112,12 @@ function Chart<Id extends string>({
                 : new Date(bucket.start).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
             const live = bucket.start === current && bucket.start <= now
             return (
-              <div
+              <Column
                 key={bucket.start}
+                {...(onChoose ? { type: 'button' as const, 'aria-pressed': chosen === bucket.start, onClick: () => onChoose(bucket.start) } : {})}
                 className={`act-col${live ? ' now' : ''}${index > buckets.length * 0.6 ? ' late' : ''}`}
                 tabIndex={0}
-                aria-label={`${when}: ${series.map(({ id, label }) => `${bucket[id]} ${label.toLowerCase()}`).join(', ')}`}
+                aria-label={`${when}: ${series.map(({ id, label }) => `${say(bucket[id])} ${label.toLowerCase()}`).join(', ')}`}
               >
                 {[...series]
                   .reverse()
@@ -114,7 +127,7 @@ function Chart<Id extends string>({
                   {series.map(({ id, label }) => (
                     <span key={id}>
                       <i className={id} />
-                      {bucket[id]} {label.toLowerCase()}
+                      {say(bucket[id])} {label.toLowerCase()}
                     </span>
                   ))}
                 </span>
@@ -123,7 +136,7 @@ function Chart<Id extends string>({
                     {range === '6w' ? day(bucket.start) : new Date(bucket.start).toLocaleDateString('en-GB', { month: 'short' })}
                   </span>
                 ) : null}
-              </div>
+              </Column>
             )
           })}
         </div>
@@ -132,7 +145,7 @@ function Chart<Id extends string>({
   )
 }
 
-function Legend<Id extends string>({ series }: { series: Series<Id>[] }) {
+export function Legend<Id extends string>({ series }: { series: Series<Id>[] }) {
   return (
     <p className="act-legend">
       {series.map(({ id, label }) => (

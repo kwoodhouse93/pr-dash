@@ -9,7 +9,7 @@ import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
 import { openDatabase } from './db.ts'
 import { agentThreads } from './agent-threads.ts'
-import { openHistory } from './history.ts'
+import { type History, openHistory } from './history.ts'
 import { startHistory } from './history-recorder.ts'
 import { createSessionPlacer } from './machine-sessions.ts'
 import { createCloudSessions } from './cloud-sessions.ts'
@@ -52,6 +52,13 @@ const machineStreams = createMachineStreams(() => machines.list(), {
   }),
 })
 const cloudSessions = createCloudSessions()
+let history: History | undefined
+try {
+  history = openHistory()
+} catch (error) {
+  // The past is worth less than the dashboard, which runs without it.
+  console.error('history: could not be opened, so nothing is kept', error)
+}
 const app = createApp(db, {
   loopbackOnly: isLoopback(hostname),
   address: `http://${hostname}:${port}`,
@@ -59,6 +66,7 @@ const app = createApp(db, {
   machineStreams,
   t3Threads,
   cloudSessions,
+  history,
 })
 
 const webRoot = path.resolve('dist/web')
@@ -74,8 +82,8 @@ startBackgroundSync(db, probes.live)
 startAgentWatch(db, agentProviders)
 machines.startWatch()
 machineStreams.start()
-try {
-  startHistory(openHistory(), ({ cloud }) => {
+if (history) {
+  startHistory(history, ({ cloud }) => {
     const listed = machines.list()
     return {
       machines: listed,
@@ -90,9 +98,6 @@ try {
       pulls: pulls(),
     }
   })
-} catch (error) {
-  // The past is worth less than the dashboard, which runs without it.
-  console.error('history: could not be opened, so nothing is kept', error)
 }
 
 serve({ fetch: app.fetch, port, hostname }, () => {

@@ -25,6 +25,7 @@ import { MarkdownCommentsContext } from './markdown.tsx'
 import { ReviewPageProvider } from './review-page.tsx'
 import { MergeQueuePage } from './queue.tsx'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
+import { AgentsTabs, HistoryPage } from './history.tsx'
 import { agentItems, agentStatuses, AgentsPage } from './agents.tsx'
 import { useAgentThreads } from './use-agent-threads.ts'
 import { SETTINGS_TABS, SettingsPage, settingsAttention } from './settings.tsx'
@@ -599,7 +600,8 @@ export function App() {
                       <AgentsButton
                         statuses={agentStatuses(agents, threads.threads)}
                         pressed={page === 'agents'}
-                        onClick={() => setPrefs((current) => ({ ...current, page: 'agents' }))}
+                        // It counts what is going, so it opens at that.
+                        onClick={() => setPrefs((current) => ({ ...current, page: 'agents', agentsView: 'now' }))}
                       />
                       {trains?.source || page === 'releases' ? (
                         <ReleasesButton
@@ -773,7 +775,8 @@ export function App() {
                     ) : null}
                     {page === 'agents' ? (
                       <AgentProvider start={startAgent} routing={data?.agents} t3Origin={prefs.t3Origin}>
-                        <AgentsPage items={agents} running={threads} />
+                        <AgentsTabs view={prefs.agentsView} onView={(agentsView) => setPrefs((current) => ({ ...current, agentsView }))} />
+                        {prefs.agentsView === 'history' ? <HistoryPage /> : <AgentsPage items={agents} running={threads} />}
                       </AgentProvider>
                     ) : null}
                     {page === 'releases' ? (

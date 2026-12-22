@@ -6,6 +6,8 @@
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { ThreadSource } from '../shared/agent-threads.ts'
+import { type Doing, type HistoryDays, type HistorySession, type HistorySpan, type HistoryUsage, USAGE_STEP_MS } from '../shared/history.ts'
 import { databasePath } from './db.ts'
 
 /** A session as it is at one moment. */
@@ -19,7 +21,7 @@ export type SessionMoment = {
   repo: string | null
   number: number | null
   /** What it is doing, or null when it is over or is only counted by its provider, as a cloud agent is. */
-  doing: 'working' | 'waiting' | 'idle' | null
+  doing: Doing | null
   /** Its provider's word for where it has got to, such as `finished`. */
   status: string
   startedAt: number
@@ -42,11 +44,23 @@ export type MachineMinute = {
   disk: number
 }
 
+/** One day as the file has it: machines by id, and sessions with the id of theirs. */
+export type DayRecord = {
+  from: number
+  to: number
+  usage: Map<string, HistoryUsage[]>
+  sessions: (HistorySession & { machine: string | null })[]
+}
+
 export type History = {
   /** Writes what is so in this minute. A second call in the same minute counts no time twice. */
   record(at: number, sessions: SessionMoment[], machines: MachineMinute[]): void
   /** Adds the last few days up, then drops what is past its time. */
   tidy(at: number): void
+  /** The last 30 days added up, today as it stands. */
+  days(at: number): HistoryDays
+  /** What ran on a day whose minutes are still kept, by when it began. */
+  day(day: string): DayRecord
   close(): void
 }
 
@@ -123,6 +137,8 @@ const TABLES = `
 `
 
 const mb = (bytes: number) => Math.round(bytes / 1024 ** 2)
+/** Missed minutes that a stretch carries on over, since the recorder can be a beat late. */
+const BRIDGED = 2
 const share = (value: number) => Math.round(value * 1000) / 1000
 
 /** The day a moment falls on where PR Dash runs, as `2026-11-30`. */
@@ -134,6 +150,27 @@ export function dayOf(at: number): string {
 function midnightOf(day: string): number {
   const [year, month, date] = day.split('-').map(Number)
   return new Date(year!, month! - 1, date!).getTime()
+}
+
+// Noon of the day beside it is that day whether or not the clocks change between.
+const dayAfter = (day: string) => dayOf(midnightOf(day) + 1.5 * DAY_MS)
+const dayBefore = (day: string) => dayOf(midnightOf(day) - 0.5 * DAY_MS)
+
+/** A day from its midnight to the next. */
+const spanOf = (day: string) => ({ from: midnightOf(day), to: midnightOf(dayAfter(day)) })
+
+/** Minutes in order, as stretches of the same thing. */
+function spansOf(minutes: { minute: number; doing: Doing }[]): HistorySpan[] {
+  const spans: HistorySpan[] = []
+  for (const { minute, doing } of minutes) {
+    const from = minute * MINUTE_MS
+    const last = spans.at(-1)
+    const joined = last && from - last.to <= BRIDGED * MINUTE_MS
+    if (joined) last.to = from
+    if (joined && last.doing === doing) last.to = from + MINUTE_MS
+    else spans.push({ from, to: from + MINUTE_MS, doing })
+  }
+  return spans
 }
 
 export function historyPath(): string {
@@ -175,8 +212,7 @@ export function openHistory(file = historyPath()): History {
   const latestDay = db.prepare('SELECT max(day) AS day FROM (SELECT max(day) AS day FROM session_days UNION ALL SELECT max(day) FROM machine_days)')
   const clearSessionDay = db.prepare('DELETE FROM session_days WHERE day = ?')
   // A session with minutes counts on each day it has them. One without, as in the cloud, counts on the day it started, for as long as its provider says it took.
-  const addSessionDay = db.prepare(`
-    INSERT INTO session_days (day, machine, source, repo, sessions, working_minutes, waiting_minutes, idle_minutes, reported_cost_usd)
+  const sessionDay = `
     WITH spent AS (
       SELECT session AS id, sum(doing = 'working') AS working, sum(doing = 'waiting') AS waiting, sum(doing = 'idle') AS idle
       FROM session_minutes WHERE minute >= :from / 60000 AND minute < :to / 60000 GROUP BY session
@@ -186,10 +222,14 @@ export function openHistory(file = historyPath()): History {
       SELECT id, CAST(round(COALESCE(took_ms, 0) / 60000.0) AS INTEGER), 0, 0 FROM sessions
       WHERE started_at >= :from AND started_at < :to AND working_minutes + waiting_minutes + idle_minutes = 0
     )
-    SELECT :day, COALESCE(s.machine, ''), s.source, COALESCE(s.repo, ''), count(*), sum(c.working), sum(c.waiting), sum(c.idle),
-      sum(CASE WHEN s.started_at >= :from THEN s.reported_cost_usd END)
+    SELECT :day AS day, COALESCE(s.machine, ''), s.source, COALESCE(s.repo, ''), count(*) AS sessions, sum(c.working) AS working, sum(c.waiting) AS waiting,
+      sum(c.idle) AS idle, sum(CASE WHEN s.started_at >= :from THEN s.reported_cost_usd END) AS cost
     FROM counted c JOIN sessions s ON s.id = c.id
     GROUP BY 2, 3, 4
+  `
+  const addSessionDay = db.prepare(`
+    INSERT INTO session_days (day, machine, source, repo, sessions, working_minutes, waiting_minutes, idle_minutes, reported_cost_usd)
+    ${sessionDay}
   `)
   const addMachineDay = db.prepare(`
     INSERT OR REPLACE INTO machine_days (day, machine, minutes, cpu, cpu_peak, memory_mb, memory_peak_mb, memory_total_mb)
@@ -202,6 +242,28 @@ export function openHistory(file = historyPath()): History {
   const dropSessionMinutes = db.prepare('DELETE FROM session_minutes WHERE minute < ?')
   const dropMachineMinutes = db.prepare('DELETE FROM machine_minutes WHERE minute < ?')
   const dropSessions = db.prepare('DELETE FROM sessions WHERE last_seen_at < ? AND started_at < ?')
+
+  const readDays = db.prepare(`
+    SELECT day, sum(sessions) AS sessions, sum(working_minutes) AS working, sum(waiting_minutes) AS waiting FROM session_days WHERE day >= ? GROUP BY day
+  `)
+  const readDayNow = db.prepare(`SELECT sum(sessions) AS sessions, sum(working) AS working, sum(waiting) AS waiting FROM (${sessionDay})`)
+  const firstDay = db.prepare(`
+    SELECT min(at) AS at FROM (SELECT min(first_seen_at) AS at FROM sessions UNION ALL SELECT min(minute) * ${MINUTE_MS} FROM machine_minutes)
+  `)
+  const firstTotal = db.prepare('SELECT min(day) AS day FROM (SELECT min(day) AS day FROM session_days UNION ALL SELECT min(day) FROM machine_days)')
+  const readUsage = db.prepare(`
+    SELECT machine, minute / ${USAGE_STEP_MS / MINUTE_MS} AS step, avg(cpu) AS cpu, avg(CAST(memory_mb AS REAL) / max(memory_total_mb, 1)) AS memory
+    FROM machine_minutes WHERE minute >= :from / ${MINUTE_MS} AND minute < :to / ${MINUTE_MS} GROUP BY 1, 2 ORDER BY 1, 2
+  `)
+  const readMinutes = db.prepare(`
+    SELECT session, minute, doing FROM session_minutes WHERE minute >= :from / ${MINUTE_MS} AND minute < :to / ${MINUTE_MS} ORDER BY session, minute
+  `)
+  const readSessions = db.prepare(`
+    SELECT id, key, source, machine, title, repo, number, started_at AS startedAt, took_ms AS tookMs, reported_cost_usd AS reportedCostUsd
+    FROM sessions
+    WHERE id IN (SELECT session FROM session_minutes WHERE minute >= :from / ${MINUTE_MS} AND minute < :to / ${MINUTE_MS})
+      OR (started_at >= :from AND started_at < :to AND working_minutes + waiting_minutes + idle_minutes = 0)
+  `)
 
   function together(write: () => void) {
     db.exec('BEGIN IMMEDIATE')
@@ -249,17 +311,15 @@ export function openHistory(file = historyPath()): History {
       const from = Math.min(open, last ? midnightOf(last) : open)
       together(() => {
         for (let day = dayOf(from); day <= dayOf(at); ) {
-          const start = midnightOf(day)
-          // Noon tomorrow is tomorrow whether or not the clocks change tonight.
-          const next = dayOf(start + 1.5 * DAY_MS)
-          const span = { day, from: start, to: midnightOf(next) }
+          const span = { day, ...spanOf(day) }
+          const start = span.from
           // An older day whose minutes have been dropped keeps the total it has.
           if (start >= open || hasMinutes.get(start / MINUTE_MS, span.to / MINUTE_MS, start / MINUTE_MS, span.to / MINUTE_MS)) {
             clearSessionDay.run(day)
             addSessionDay.run(span)
             addMachineDay.run(span)
           }
-          day = next
+          day = dayAfter(day)
         }
         // By whole days, so that no day is ever added up from a part of itself.
         const minutesFrom = midnightOf(dayOf(at - MINUTES_KEPT_MS)) / MINUTE_MS
@@ -267,6 +327,65 @@ export function openHistory(file = historyPath()): History {
         dropMachineMinutes.run(minutesFrom)
         dropSessions.run(at - SESSIONS_KEPT_MS, at - SESSIONS_KEPT_MS)
       })
+    },
+    days(at) {
+      const today = dayOf(at)
+      const yesterday = dayBefore(today)
+      const start = dayOf(at - MINUTES_KEPT_MS + DAY_MS)
+      const known = new Map((readDays.all(start) as { day: string; sessions: number; working: number; waiting: number }[]).map((row) => [row.day, { ...row }]))
+      // The totals are up to an hour behind, so the two days that may still be moving are added up afresh.
+      for (const day of [yesterday, today]) {
+        const row = readDayNow.get({ day, ...spanOf(day) }) as { sessions: number | null; working: number | null; waiting: number | null }
+        known.set(day, { day, sessions: row.sessions ?? 0, working: row.working ?? 0, waiting: row.waiting ?? 0 })
+      }
+      const days: HistoryDays['days'] = []
+      for (let day = start; day <= today; day = dayAfter(day)) days.push(known.get(day) ?? { day, sessions: 0, working: 0, waiting: 0 })
+      const seen = (firstDay.get() as { at: number | null }).at
+      const total = (firstTotal.get() as { day: string | null }).day
+      const firsts = [...(seen === null ? [] : [dayOf(seen)]), ...(total === null ? [] : [total])]
+      return { since: firsts.sort()[0] ?? null, days }
+    },
+    day(day) {
+      const span = spanOf(day)
+      const usage = new Map<string, HistoryUsage[]>()
+      for (const row of readUsage.all(span) as { machine: string; step: number; cpu: number; memory: number }[]) {
+        const points = usage.get(row.machine) ?? []
+        points.push({ at: row.step * USAGE_STEP_MS, cpu: share(row.cpu), memory: share(row.memory) })
+        usage.set(row.machine, points)
+      }
+      const minutes = new Map<number, { minute: number; doing: Doing }[]>()
+      for (const row of readMinutes.all(span) as { session: number; minute: number; doing: Doing }[]) {
+        const list = minutes.get(row.session)
+        if (list) list.push(row)
+        else minutes.set(row.session, [row])
+      }
+      const rows = readSessions.all(span) as (Omit<HistorySession, 'working' | 'waiting' | 'spans' | 'source'> & {
+        id: number
+        source: string
+        machine: string | null
+        tookMs: number | null
+      })[]
+      const sessions = rows.map(({ id, tookMs, source, key, machine, title, repo, number, startedAt, reportedCostUsd }) => {
+        const during = minutes.get(id)
+        const ended = startedAt + (tookMs ?? 0)
+        const spans: HistorySpan[] = during ? spansOf(during) : tookMs ? [{ from: startedAt, to: Math.min(ended, span.to), doing: 'working' }] : []
+        const count = (doing: Doing) => during?.filter((item) => item.doing === doing).length ?? 0
+        return {
+          key,
+          source: source as ThreadSource,
+          machine,
+          title,
+          repo,
+          number,
+          startedAt,
+          reportedCostUsd,
+          spans,
+          working: during ? count('working') : Math.round((tookMs ?? 0) / MINUTE_MS),
+          waiting: count('waiting'),
+        }
+      })
+      const began = (session: HistorySession) => session.spans[0]?.from ?? session.startedAt
+      return { ...span, usage, sessions: sessions.sort((left, right) => began(left) - began(right)) }
     },
     close: () => db.close(),
   }

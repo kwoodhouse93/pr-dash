@@ -6,6 +6,7 @@ import { animationsOf, type Animations } from './animations.ts'
 import { notificationsOf, type Notifications } from './notifications.ts'
 import type { PrLinkHost } from './pr-links.tsx'
 import type { ActivityView } from './activity.tsx'
+import type { AgentsView } from './history.tsx'
 import { SETTINGS_TABS, type SettingsTab } from './settings.tsx'
 
 /** Where the preferences are kept in this browser. index.html reads the theme from it before the page draws. */
@@ -28,6 +29,8 @@ export type Preferences = {
   page: DashboardPage
   /** Which side of Activity was last on screen. */
   activityView: ActivityView
+  /** Which side of Agents was last on screen. */
+  agentsView: AgentsView
   /** The group of Settings last on screen. */
   settingsTab: SettingsTab
   prLinks: PrLinkHost
@@ -72,6 +75,7 @@ export function loadPreferences(): Preferences {
       collapsed: Array.isArray(raw.collapsed) ? raw.collapsed.filter((id) => typeof id === 'string') : [],
       page,
       activityView: raw.activityView === 'agents' ? 'agents' : 'pulls',
+      agentsView: raw.agentsView === 'history' ? 'history' : 'now',
       settingsTab: SETTINGS_TABS.find((tab) => tab === raw.settingsTab) ?? 'repositories',
       prLinks: raw.prLinks === 'github' || raw.prLinks === 'graphite' ? raw.prLinks : 'dash',
       theme: themeOf(raw.theme).id,
@@ -106,6 +110,7 @@ function fresh(): Preferences {
     collapsed: [],
     page: 'mine',
     activityView: 'pulls',
+    agentsView: 'now',
     settingsTab: 'repositories',
     prLinks: 'dash',
     theme: DEFAULT_THEME,
@@ -139,6 +144,7 @@ export function locationSearch(prefs: Preferences): string {
   const params = new URLSearchParams()
   if (prefs.page !== 'mine') params.set('view', prefs.page)
   if (prefs.page === 'activity' && prefs.activityView === 'agents') params.set('of', 'agents')
+  if (prefs.page === 'agents' && prefs.agentsView === 'history') params.set('of', 'history')
   if (isListName(prefs.page)) {
     const filters = prefs.views[prefs.page].filters
     if (filters.query) params.set('q', filters.query)
@@ -169,6 +175,7 @@ export function withLocation(prefs: Preferences, search: string): Preferences {
   const page = view && PAGES.has(view) ? view : 'mine'
   // A link to Activity says which side it shows, so one without `of` is the pull requests.
   if (page === 'activity') return { ...prefs, page, activityView: params.get('of') === 'agents' ? 'agents' : 'pulls' }
+  if (page === 'agents') return { ...prefs, page, agentsView: params.get('of') === 'history' ? 'history' : 'now' }
   if (!filtered || (page !== 'mine' && page !== 'review')) return { ...prefs, page }
   const ci = params.get('ci') as CiLevel
   const review = params.get('review') as Filters['review']

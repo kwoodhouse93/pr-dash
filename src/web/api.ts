@@ -3,6 +3,7 @@ import type { AgentThreads } from '../shared/agent-threads.ts'
 import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
+import type { HistoryDay, HistoryDays } from '../shared/history.ts'
 import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
 import type { MachineListing, MachinePowerAction, MachineSuggestion } from '../shared/machine-list.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
@@ -112,6 +113,8 @@ export const api = {
       provider,
     }),
   agentChecks: () => request<AgentChecks>('/api/agents/checks'),
+  history: () => request<HistoryDays>('/api/history'),
+  historyDay: (day: string) => request<HistoryDay>(`/api/history/${day}`),
   agentThreads: () => request<AgentThreads>('/api/agents/threads'),
   pairT3: () => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', {}),
   pairT3Remote: (environmentId: string, ssh: string) => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', { environmentId, ssh }),
