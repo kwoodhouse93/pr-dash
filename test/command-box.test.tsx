@@ -2,6 +2,7 @@
 import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { machines as demoMachines } from '../src/demo/data.ts'
 import { NO_THREADS, type AgentThread } from '../src/shared/agent-threads.ts'
 import { CommandBox } from '../src/web/command-box.tsx'
 import { OpenReviewContext } from '../src/web/pr-links.tsx'
@@ -157,6 +158,15 @@ describe('the command box', () => {
     key('ArrowDown')
     key('Enter')
     expect(on.go).toHaveBeenCalledWith({ page: 'agents', agentsView: 'now', agentsSession: 't3::th-1' })
+  })
+
+  it('goes to Machines once one is added', () => {
+    render({ machines: demoMachines() })
+    toggle()
+    type('machines')
+    expect(labels()[0]).toBe('Machines')
+    key('Enter')
+    expect(on.go).toHaveBeenCalledWith({ page: 'machines' })
   })
 
   it('lists Releases only once trains are set up', () => {

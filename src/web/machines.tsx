@@ -138,6 +138,76 @@ export function MachinesPanel({
   )
 }
 
+/** What the machines have cost today between them, or null when none says, or they are not all in one currency. */
+export function costToday(ticks: MachineTick[]): string | null {
+  const costs = ticks.flatMap((tick) => tick.cost ?? [])
+  const currency = costs[0]?.currency
+  if (!currency || costs.some((cost) => cost.currency !== currency)) return null
+  return money(
+    costs.reduce((total, cost) => total + cost.today, 0),
+    currency,
+  )
+}
+
+/** The Machines page: every machine shown, with what runs on each already open. */
+export function MachinesPage({
+  machines,
+  onMachines,
+  onSettings,
+}: {
+  /** Null until they have been read. */
+  machines: MachineListing[] | null
+  onMachines: (machines: MachineListing[]) => void
+  onSettings: () => void
+}) {
+  const feed = useMachineFeed(true)
+  if (!machines) {
+    return (
+      <div className="queue-page machines-page">
+        <div className="empty">
+          <h2>Loading the machines</h2>
+        </div>
+      </div>
+    )
+  }
+  const shown = machines.filter((machine) => machine.shown)
+  if (shown.length === 0) {
+    return (
+      <div className="queue-page machines-page">
+        <div className="empty">
+          <h2>No machines to show</h2>
+          <p>Add a devbox in Settings to see how busy it is and what runs on it, and to start and stop it from here.</p>
+          <button type="button" className="primary" onClick={onSettings}>
+            Machine settings
+          </button>
+        </div>
+      </div>
+    )
+  }
+  const cost = costToday(shown.flatMap((machine) => feed.ticks.get(machine.id) ?? []))
+  return (
+    <div className="queue-page machines-page">
+      <div className="machines-bar">
+        {cost ? <span>{cost} today</span> : null}
+        <button type="button" className="text-btn" onClick={onSettings}>
+          Machine settings
+        </button>
+      </div>
+      {shown.map((machine) => (
+        <MachineRow
+          key={machine.id}
+          machine={machine}
+          tick={feed.ticks.get(machine.id) ?? null}
+          readings={feed.readings.get(machine.id) ?? []}
+          sessions={feed.sessions.get(machine.id) ?? []}
+          startOpen
+          onMachines={onMachines}
+        />
+      ))}
+    </div>
+  )
+}
+
 function money(amount: number, currency: string): string {
   try {
     return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
@@ -151,12 +221,15 @@ export function MachineRow({
   tick,
   readings,
   sessions = [],
+  startOpen = false,
   onMachines,
 }: {
   machine: MachineListing
   tick: MachineTick | null
   readings: MachineReading[]
   sessions?: MachineSession[]
+  /** What runs on it is open until folded, as on the page, where there is room. */
+  startOpen?: boolean
   onMachines: (machines: MachineListing[]) => void
 }) {
   const [confirming, setConfirming] = useState(false)
@@ -213,7 +286,7 @@ export function MachineRow({
       {!quiet && reading ? (
         <>
           <Stats machine={machine} tick={tick!} readings={readings} />
-          <Sessions sessions={sessions} state={state} />
+          <Sessions sessions={sessions} state={state} startOpen={startOpen} />
         </>
       ) : null}
     </section>
@@ -350,11 +423,11 @@ export function sessionCount(sessions: MachineSession[]): string {
   return paused === sessions.length ? `${paused} paused` : `${sessions.length - paused} running`
 }
 
-/** The fold under a machine's resources. Shut until opened, except on a struggling machine, which opens it by itself. */
-export function Sessions({ sessions, state }: { sessions: MachineSession[]; state: MachineState }) {
+/** The fold under a machine's resources. Shut until opened, unless `startOpen` or the machine is struggling, which opens it by itself. */
+export function Sessions({ sessions, state, startOpen = false }: { sessions: MachineSession[]; state: MachineState; startOpen?: boolean }) {
   const [chosen, setChosen] = useState<boolean | null>(null)
   if (sessions.length === 0) return <p className="machine-none">Nothing running</p>
-  const open = chosen ?? state === 'struggling'
+  const open = chosen ?? (startOpen || state === 'struggling')
   const red = heaviest(sessions, state)
   return (
     <>

@@ -74,17 +74,58 @@ a:hover { text-decoration: underline; }
 .tool-count { font-size: 14px; font-variant-numeric: tabular-nums; }
 .tool-btn[data-state="active"] .tool-count { color: var(--accent); }
 .tool-btn[data-state="failed"] .tool-count { color: var(--red); }
-.refresh-tool:disabled { opacity: 1; cursor: progress; }
-.refresh-tool:disabled:hover { background: transparent; color: var(--muted); }
 .meta { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
 .meta strong { color: var(--text); font-weight: 400; }
 
+/* The line along the bottom. A slot is as wide as its words until the window is narrow, when it shows a number or a mark. */
+.status-bar {
+  --status-height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--status-height);
+  padding: 0 8px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 14px;
+}
+:is(.status-slot, .refresh-tool) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+:is(.status-slot, .refresh-tool):hover { background: var(--bg-hover); color: var(--text); }
+:is(.status-slot, .refresh-tool) svg { width: 15px; height: 15px; flex: none; }
+.status-slot[aria-pressed="true"] { background: var(--bg-raised); }
+.status-slot[data-tone="busy"] { color: var(--text); }
+.status-slot[data-tone="waiting"] { color: var(--amber); }
+.status-slot[data-tone="bad"] { color: var(--red); }
+.status-words { overflow: hidden; text-overflow: ellipsis; }
+.status-short { display: none; font-variant-numeric: tabular-nums; }
+.refresh-tool:disabled { opacity: 1; cursor: progress; }
+.refresh-tool:disabled:hover { background: transparent; color: var(--muted); }
 .refresh-cluster {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: none;
+  margin-left: auto;
+}
+.refresh-tool .pip { width: 7px; height: 7px; margin: 0; flex: none; border-radius: 50%; }
+@media (max-width: 760px) {
+  .status-bar .status-words { display: none; }
+  .status-short { display: inline; }
+  .status-bar .refresh-text { max-width: 130px; }
 }
 .tool-btn .pip {
   position: absolute;
@@ -1178,8 +1219,14 @@ div.agent-scan { padding-left: 20px; }
 .popover.machines-pop { width: min(470px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 24px)); }
 .machines-head .text-btn { padding: 3px 8px; font-size: 13px; }
 .pop-body.machines-list { padding: 0; }
+.machines-page { gap: 14px; }
+.machines-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--muted); font-size: 14px; }
+.machines-page .machine-trace { height: 44px; background: var(--bg); }
+.machines-page .machine-stats { gap: 18px; }
+@media (max-width: 560px) { .machines-page .machine-stats { grid-template-columns: 1fr 1.6fr 1fr; gap: 12px; } }
 .machine { padding: 10px 14px 12px; border-bottom: 1px solid var(--line); }
 .machine:last-child { border-bottom: 0; }
+.machines-page .machine { border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 16px; background: var(--bg-child); }
 .machine-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .machine-name { min-width: 0; overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .machine[data-state="stopped"] .machine-name { color: var(--muted); }
@@ -3058,7 +3105,7 @@ tr.draft .cobweb { opacity: 0.5; }
 .xmas-snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 60; }
 /* The snowplough, and the button by the snow that sends it. */
 .xmas-plough-btn {
-  position: fixed; left: 14px; bottom: 16px; z-index: 45; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  position: fixed; left: 14px; bottom: 46px; z-index: 45; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
   border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); color: var(--muted); cursor: pointer;
   animation: xmas-dim-in 300ms ease-out;
 }

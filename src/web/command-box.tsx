@@ -7,6 +7,7 @@ import { needsAttention } from '../shared/view.ts'
 import { type AgentItem, agentLines } from './agent-lines.ts'
 import { type CommandItem, rankItems } from './command-items.ts'
 import { Icon } from './icons.tsx'
+import { wantsMachinesButton } from './machines.tsx'
 import { askDesktopPermission } from './notifications.ts'
 import { OpenReviewContext, prHref } from './pr-links.tsx'
 import type { Preferences } from './prefs.ts'
@@ -229,6 +230,7 @@ function useCommandItems(props: CommandBoxProps): (typed: string) => CommandItem
     page('Agents', 'agents', { page: 'agents', agentsView: 'now', agentsSession: null }, 'sessions threads'),
     ...(releases ? [releasesPage()] : []),
     page('Merge queue', 'queue', { page: 'queue' }),
+    ...(machines && wantsMachinesButton(machines) ? [page('Machines', 'machines', { page: 'machines' }, 'devbox devboxes')] : []),
     page('Settings', 'settings', { page: 'settings', ...(wantedTab ? { settingsTab: wantedTab } : {}) }, 'preferences'),
     { id: 'shortcuts', group: 'Go to', icon: 'keyboard', label: 'Keyboard shortcuts', keywords: ['keys help'], run: onShortcuts },
   ]

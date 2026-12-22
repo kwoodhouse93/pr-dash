@@ -4,6 +4,18 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### A status bar
+
+A line along the bottom of every page says how your agents, releases, merge queue and machines are doing. It is dim when nothing is going on, amber when something waits on you and red when something has failed. Click one to open its page. The refresh button has moved to its right-hand end.
+
+![The status bar, with agents waiting, trains held, two merges going and a busy machine](media/2026-12-22/status-bar.png)
+
+### A page for your machines
+
+Machines has a page of its own, with what runs on each machine already open and what they have cost today between them. Start and stop a machine from it as you do from the popover. Press the Machines button in the top bar, then All machines.
+
+![The Machines page, with a busy devbox, a stopped one and what runs on each](media/2026-12-22/machines-page.png)
+
 ### Answer and message sessions
 
 An open T3 Code session can be answered and messaged from PR Dash. Its questions show under the conversation with their options, or write your own answer. At any other time there is a box to send it a message, which also starts a finished session again. Sessions that run with full access need PR Dash to have it too: press Connect again under Agents in Settings, and pick Full access on T3 Code's page.
