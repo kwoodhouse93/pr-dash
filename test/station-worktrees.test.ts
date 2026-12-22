@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { darwinProcesses, parseCpuTime, parseWorkingDirs } from '../src/station/darwin-processes.ts'
 import { createWorktreeSampler, inDocker, parseProcessTicks, parseResidentBytes, readBranch } from '../src/station/worktrees.ts'
 
 const MB = 1024 ** 2
@@ -104,5 +105,45 @@ describe('worktree sampler', () => {
 
   it('finds nothing where there is no /proc', async () => {
     expect(await createWorktreeSampler({ procRoot: '/no/such/proc' }).sample()).toEqual([])
+  })
+})
+
+describe("a Mac's processes", () => {
+  it('reads CPU time, whose minutes run past an hour', () => {
+    expect(parseCpuTime('0:01.23')).toBeCloseTo(1.23)
+    expect(parseCpuTime('977:29.01')).toBeCloseTo(977 * 60 + 29.01)
+    expect(parseCpuTime('1-02:03:04')).toBe(86_400 + 2 * 3600 + 3 * 60 + 4)
+    expect(parseCpuTime('TIME')).toBeNull()
+  })
+
+  it('reads working directories, spaces and all, and skips one that could not be read', () => {
+    expect(parseWorkingDirs('p100\nfcwd\nn/Users/k/my code\np200\nfcwd\nncwd: Permission denied\n')).toEqual(new Map([[100, '/Users/k/my code']]))
+  })
+
+  it("does not look in other apps' folders", () => {
+    const found = darwinProcesses(
+      '  100  2048 0:01.00\n  200  1024 0:02.00\n',
+      'p100\nn/Users/k/Library/Containers/app/Data\np200\nn/Users/k/Library2\n',
+      '/Users/k',
+    )
+    expect(found.map((item) => [item.pid, item.cwd, item.memoryBytes()])).toEqual([
+      [100, null, 2048 * 1024],
+      [200, '/Users/k/Library2', 1024 * 1024],
+    ])
+  })
+
+  it('groups them by worktree, with CPU as a share of the machine', async () => {
+    const { main, linked } = machine()
+    let now = 0
+    let time = '1:00.00'
+    const processes = () => darwinProcesses(`100 204800 ${time}\n200 102400 0:00.00\n300 900000 0:00.00\n`, `p100\nn${main}/src\np200\nn${linked}\n`)
+    const sampler = createWorktreeSampler({ processes, cpus: 4, now: () => now })
+    await sampler.sample()
+    now = 5000
+    time = '1:10.00'
+    expect(await sampler.sample()).toEqual([
+      { path: main, branch: 'main', kind: 'worktree', memoryBytes: 200 * MB, cpu: 0.5 },
+      { path: linked, branch: 'kieron/feature', kind: 'worktree', memoryBytes: 100 * MB, cpu: 0 },
+    ])
   })
 })
