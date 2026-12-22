@@ -38,6 +38,7 @@ describe('agent activity from T3 Code', () => {
     expect(t3Doing({ type: 'command_execution', text: '$ gh pr diff 806 --repo acme/web\ndiff --git a/x b/x' })).toBe(
       'Running `gh pr diff 806 --repo acme/web`',
     )
+    expect(t3Doing({ type: 'command_execution', text: '$ npm test', commandDescription: 'Run the tests' })).toBe('Run the tests')
     expect(t3Doing(tool('Read', { file_path: '/repo/src/server/t3.ts', limit: 40 }))).toBe('Reading t3.ts')
     expect(t3Doing(tool('Edit', { file_path: '/repo/src/web/tour.tsx' }))).toBe('Editing tour.tsx')
     expect(t3Doing(tool('Grep', { pattern: 'sessionActive' }))).toBe('Searching for `sessionActive`')

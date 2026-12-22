@@ -1,6 +1,7 @@
 import { LOCAL_ENVIRONMENT, providerLabel, sessionActive } from './agents.ts'
 import type { ModelTokens, OpenSession } from './machines.ts'
-import type { AgentProviderId, AgentSession, AgentSessionStatus } from './types.ts'
+import type { HistorySpan } from './history.ts'
+import type { AgentActivity, AgentProviderId, AgentSession, AgentSessionStatus } from './types.ts'
 
 /** What lists a session: a provider PR Dash can start agents with, or a program open in a terminal, which its machine's station reports. */
 export type ThreadSource = AgentProviderId | OpenSession['harness']
@@ -36,6 +37,9 @@ export type AgentThread = {
   costUsd: number | null
   /** What it has used, by model, where that is known. */
   tokens?: ModelTokens[]
+  branch?: string | null
+  /** What it is doing, what it last said, or what it asks, where its provider says. */
+  activity?: AgentActivity | null
 }
 
 /** `/api/agents/threads`. A T3 Code environment is named by its id, or `local` for this machine. */
@@ -45,6 +49,8 @@ export type AgentThreads = {
   machines: Record<string, string>
   /** The environments and cloud providers still being asked, with nothing recent known. That none of their threads are here says nothing. */
   unread: string[]
+  /** What each session was doing over the last day, by `sessionKey`, as the history has it. Only the Agents page is given it. */
+  recent?: Record<string, HistorySpan[]>
 }
 
 export const NO_THREADS: AgentThreads = { threads: [], machines: {}, unread: [] }

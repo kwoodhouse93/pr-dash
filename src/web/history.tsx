@@ -47,7 +47,8 @@ function midnightOf(day: string): number {
   return new Date(year!, month! - 1, date!).getTime()
 }
 
-export function AgentsTabs({ view, onView }: { view: AgentsView; onView: (view: AgentsView) => void }) {
+/** `children` are the choices of the Now side. */
+export function AgentsTabs({ view, onView, children }: { view: AgentsView; onView: (view: AgentsView) => void; children?: ReactNode }) {
   return (
     <div className="agents-tabs">
       <div className="segmented" role="group" aria-label="Agents">
@@ -58,6 +59,7 @@ export function AgentsTabs({ view, onView }: { view: AgentsView; onView: (view: 
           History
         </button>
       </div>
+      {view === 'now' ? children : null}
     </div>
   )
 }

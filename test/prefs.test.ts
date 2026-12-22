@@ -32,6 +32,12 @@ describe('dashboard preferences', () => {
     expect(loadPreferences().prLinks).toBe('dash')
   })
 
+  it('keeps what the Agents page is grouped by', () => {
+    expect(loadPreferences().agentsGroup).toBe('state')
+    savePreferences({ ...loadPreferences(), agentsGroup: 'machine' })
+    expect(loadPreferences().agentsGroup).toBe('machine')
+  })
+
   it('keeps the theme, and starts in the default for a name it does not know', () => {
     expect(loadPreferences().theme).toBe('ember')
     savePreferences({ ...loadPreferences(), theme: 'paper' })

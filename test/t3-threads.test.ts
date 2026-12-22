@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createT3Threads, liveThreads, READ_MS, RETRY_MS, STALE_MS } from '../src/server/t3-threads.ts'
+import { createT3Threads, liveThreads, LOOKED_MS, READ_MS, RETRY_MS, STALE_MS } from '../src/server/t3-threads.ts'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -115,5 +115,53 @@ describe('reading threads', () => {
     clock.now = READ_MS + RETRY_MS
     threads([null])
     expect(calls('t3_thread_list')).toBe(3)
+  })
+
+  it('reads what each thread is doing only while someone looks, and again only when it changed', async () => {
+    let updatedAt = '1'
+    const { clock, threads, calls } = reader((name) =>
+      name === 't3_thread_list'
+        ? { threads: [{ threadId: 'a', status: 'running', latestRunId: 'r', updatedAt }] }
+        : { thread: { worktreePath: '/w/a', branch: 'feat/a' }, items: [{ type: 'command_execution', runId: 'r', text: '$ npm test' }] },
+    )
+    threads([null])
+    await settle()
+    expect(threads([null])[0]).toMatchObject({ branch: 'feat/a', activity: null })
+    threads([null], { activity: true })
+    await settle()
+    expect(threads([null])[0]?.activity?.doing).toBe('Running `npm test`')
+    expect(calls('t3_thread_read')).toBe(2)
+    clock.now = READ_MS
+    threads([null], { activity: true })
+    await settle()
+    expect(calls('t3_thread_read')).toBe(2)
+    updatedAt = '2'
+    clock.now = 2 * READ_MS
+    threads([null], { activity: true })
+    await settle()
+    expect(calls('t3_thread_read')).toBe(3)
+    updatedAt = '3'
+    clock.now = 2 * READ_MS + LOOKED_MS
+    threads([null])
+    await settle()
+    expect(calls('t3_thread_read')).toBe(3)
+  })
+
+  it('gives the question a thread waits on, and drops it once answered', async () => {
+    let waiting = true
+    const { clock, threads } = reader((name, args) => {
+      if (name === 't3_pending_request') return args.action === 'list' ? { requestIds: ['q'] } : { questions: [{ question: 'Keep the old name?' }] }
+      if (name === 't3_thread_read') return { thread: { worktreePath: '/w/a' }, items: [] }
+      return { threads: [{ threadId: 'a', status: waiting ? 'waiting' : 'running', waitingForInput: waiting, updatedAt: String(waiting) }] }
+    })
+    threads([null], { activity: true })
+    await settle()
+    await settle()
+    expect(threads([null], { activity: true })[0]?.activity?.note).toBe('Keep the old name?')
+    waiting = false
+    clock.now = READ_MS
+    threads([null], { activity: true })
+    await settle()
+    expect(threads([null])[0]?.activity?.note ?? null).toBeNull()
   })
 })

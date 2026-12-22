@@ -6,7 +6,9 @@ import { agentsSummary } from '../src/shared/agents.ts'
 import type { AgentSession, PullRequest } from '../src/shared/types.ts'
 import { AgentProvider, type StartAgent } from '../src/web/agent-launch.tsx'
 import type { AgentThread } from '../src/shared/agent-threads.ts'
-import { agentItems, agentStatuses, AgentsPage } from '../src/web/agents.tsx'
+import type { AgentsGroup } from '../src/web/agent-lines.ts'
+import { agentItems, agentStatuses } from '../src/web/agents.tsx'
+import { AgentsPage } from '../src/web/agents-page.tsx'
 import { keepUnread } from '../src/web/use-agent-threads.ts'
 import { loadPreferences, locationSearch, withLocation } from '../src/web/prefs.ts'
 import { pullRequest } from './support/pull.ts'
@@ -40,6 +42,7 @@ function pull(number: number, agentSessions: AgentSession[]): PullRequest {
   return {
     ...pullRequest(number),
     key: `acme/app#${number}`,
+    repo: 'acme/app',
     number,
     title: `Pull ${number}`,
     url: `https://github.com/acme/app/pull/${number}`,
@@ -104,11 +107,11 @@ describe('agents page', () => {
     document.body.innerHTML = ''
   })
 
-  function show(prs: PullRequest[], threads: AgentThread[] = []) {
+  function show(prs: PullRequest[], threads: AgentThread[] = [], group: AgentsGroup = 'state') {
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     const running = { threads, machines: { local: 'This Mac', env: 'devbox-ada' }, unread: [] }
-    act(() => root!.render(<AgentsPage items={agentItems(prs)} running={running} />))
+    act(() => root!.render(<AgentsPage items={agentItems(prs)} running={running} group={group} />))
     return host
   }
 
@@ -124,15 +127,15 @@ describe('agents page', () => {
       pull(2, [session({ agentId: 'asks', status: 'waiting' }), session({ agentId: 'broke', status: 'failed' })]),
     ])
     expect([...host.querySelectorAll('h2')].map((head) => head.textContent)).toEqual(['Waiting for you1', 'Running1', 'Failed1', 'Finished1'])
-    expect(host.querySelector('.agent-title')?.textContent).toContain('#2')
+    expect(host.querySelector('.agent-pull')?.textContent).toBe('app #2')
   })
 
   it('opens a line to its prompt and its pull request', () => {
     const host = show([pull(4, [session({ kind: 'prompt', prompt: 'Tidy the imports' })])])
     expect(host.querySelector('.agent-detail')).toBeNull()
-    act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
+    act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
     expect(host.querySelector('.agent-prompt')?.textContent).toBe('Tidy the imports')
-    expect(host.querySelector<HTMLAnchorElement>('.agent-detail a')?.textContent).toBe('#4 Pull 4')
+    expect(host.querySelector<HTMLAnchorElement>('.agent-detail a')?.textContent).toBe('acme/app#4 Pull 4')
   })
 
   it('lists the threads started in T3 Code, with their machine, pull requests and link', () => {
@@ -144,8 +147,12 @@ describe('agents page', () => {
       ],
     )
     expect([...host.querySelectorAll('h2')].map((head) => head.textContent)).toEqual(['Waiting for you1', 'Running1', 'Between turns1'])
-    expect([...host.querySelectorAll('.agent-age')].map((age) => age.textContent?.split(' · ')[0])).toEqual(['devbox-ada', 'Cloud', 'This Mac'])
-    act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
+    expect([...host.querySelectorAll('.agent-line:not(.agent-heads) .agent-where')].map((where) => where.firstChild?.textContent)).toEqual([
+      'devbox-ada',
+      'Cloud',
+      'This Mac',
+    ])
+    act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
     expect([...host.querySelectorAll<HTMLAnchorElement>('.agent-detail a')].map((link) => link.href)).toEqual([
       'https://github.com/acme/app/pull/9',
       'https://app.t3.codes/threads/home/thread-1',
@@ -154,9 +161,10 @@ describe('agents page', () => {
 
   it('lists Claude Code open on a machine, with nothing to open it by', () => {
     const host = show([], [thread({ provider: 'claude', place: 'devbox-ada', status: 'paused', url: null })])
-    expect(host.querySelector('.agent-gist')?.textContent).toBe('Claude Code')
-    act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
-    expect(host.querySelector('.agent-detail')?.textContent).toContain('Claude Code has finished its turn and is still open.')
+    expect(host.querySelector('.agent-line:not(.agent-heads) .agent-where')?.textContent).toBe('devbox-adaClaude Code')
+    expect(host.querySelector('.agent-says')?.textContent).toBe('Between turns: Between turns')
+    act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    expect(host.querySelector('.agent-detail')?.textContent).toContain('Started')
     expect(host.querySelector('.agent-links')).toBeNull()
   })
 
@@ -166,17 +174,47 @@ describe('agents page', () => {
       [pull(1, [session({ provider: 'inspect', agentId: 'mine', status: 'finished' })])],
       [flaky, thread({ provider: 'inspect', threadId: 'mine', status: 'finished', tookMs: 60_000, costUsd: 0.5 })],
     )
-    const rows = [...host.querySelectorAll<HTMLButtonElement>('.agent-row')]
-    expect(rows).toHaveLength(2)
-    expect(rows.find((row) => row.textContent?.includes('Flaky'))?.querySelector('.agent-gist')?.textContent).toBe('Inspect · 14m · $1.36')
-    act(() => rows.find((row) => row.textContent?.includes('#1'))!.click())
-    expect(host.querySelector('.agent-detail')?.textContent).toContain('It finished 1m after it started. Cost so far: $0.50.')
+    const rows = [...host.querySelectorAll('.agent-line:not(.agent-heads)')]
+    const told = rows.map((row) => [
+      row.querySelector('.agent-open')?.textContent,
+      row.querySelector('.agent-time')?.firstChild?.textContent,
+      row.querySelector('.agent-tokens')?.textContent,
+    ])
+    expect(told).toEqual([
+      ['CI failure', '1m', '$0.50'],
+      ['Flaky tests', '14m', '$1.36'],
+    ])
   })
 
   it('lists a thread PR Dash started once, as its session', () => {
     const host = show([pull(1, [session({ provider: 't3', agentId: 'mine', status: 'waiting' })])], [thread({ threadId: 'mine', status: 'paused' })])
-    expect(host.querySelectorAll('.agent-row')).toHaveLength(1)
-    expect(host.querySelector('.agent-title')?.textContent).toBe('#1 · CI failure · Between turns')
+    expect(host.querySelectorAll('.agent-open')).toHaveLength(1)
+    expect(host.querySelector('h2')?.textContent).toBe('Between turns1')
+  })
+
+  it('says what each is doing or asks, and how many tokens it used', () => {
+    const tokens = [{ model: 'claude-opus-5-6', input: 1000, cacheWrite: 0, cacheRead: 1_000_000, output: 2000 }]
+    const host = show(
+      [],
+      [
+        thread({ activity: { note: 'Nearly there', doing: 'Running `npm test`' }, tokens }),
+        thread({ threadId: 'asks', status: 'waiting', activity: { note: 'Keep the old name?', doing: null } }),
+      ],
+    )
+    expect([...host.querySelectorAll('.agent-says')].map((says) => says.textContent)).toEqual(['Needs input: Keep the old name?', 'Running: Running npm test'])
+    expect(host.querySelectorAll('.agent-tokens')[2]?.textContent).toBe('1M')
+  })
+
+  it('groups by machine or pull request, with what has neither last', () => {
+    const threads = [
+      thread({ threadId: 'a', place: null, status: 'waiting' }),
+      thread({ threadId: 'b', place: 'This Mac', pulls: [{ repo: 'acme/app', number: 4 }] }),
+      thread({ threadId: 'c', place: 'devbox-ada', status: 'waiting' }),
+    ]
+    const heads = (group: AgentsGroup) => [...show([pull(4, [])], threads, group).querySelectorAll('h2')].map((head) => head.textContent)
+    expect(heads('machine')).toEqual(['devbox-ada1', 'This Mac1', 'Machine not known1'])
+    act(() => root?.unmount())
+    expect(heads('pull')).toEqual(['app #41', 'No pull request2'])
   })
 
   it('tries a failed run again with the chosen fallback', async () => {
@@ -192,7 +230,7 @@ describe('agents page', () => {
         </AgentProvider>,
       ),
     )
-    act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
+    act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
     const button = host.querySelector<HTMLButtonElement>('.agent-links button')!
     expect(button.textContent).toBe('Try again with Inspect')
     await act(async () => button.click())
