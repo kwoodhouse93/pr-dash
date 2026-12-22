@@ -1874,8 +1874,8 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 }
 
 /* One session, with the others beside it. The page scrolls, and its head and the list stay put. */
-.agents-tabs:has(+ .session-desk) { max-width: 1160px; }
-.session-desk { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; max-width: 1160px; margin: 0 auto; padding: 14px 22px 0; }
+.agents-tabs:has(+ .session-desk) { max-width: 1180px; }
+.session-desk { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1180px; margin: 0 auto; padding: 14px 22px 0; }
 .session-side { position: sticky; top: 14px; align-self: start; max-height: calc(100dvh - 90px); overflow: auto; overscroll-behavior: contain; }
 .session-side h3 { margin: 14px 8px 4px; color: var(--muted); font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
 .session-side section:first-child h3 { margin-top: 4px; }
@@ -1885,14 +1885,15 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 .session-side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-side em { color: var(--muted); font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; }
 .session-main { min-width: 0; }
-.session-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 8px 0; background: var(--bg); }
+.session-top { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+.session-head { display: flex; align-items: center; gap: 10px; padding: 8px 0 4px; }
 .session-head h2 { min-width: 0; margin: 0; overflow: hidden; font-size: 18px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .session-head h2:focus { outline: 0; }
 .session-head .agent-dot { flex: none; margin-right: 2px; }
 .session-head .agent-links { flex: none; flex-wrap: nowrap; margin-left: auto; font-size: 14px; }
 .session-back { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-left: -6px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); }
 .session-back:hover { background: var(--chip); color: var(--text); }
-.session-facts { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 4px 0 0; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.session-facts { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .session-facts dt { color: var(--muted); font-size: 13px; }
 .session-facts dd { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .session-facts code, .session-log .session-step code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 13px; }
@@ -1927,6 +1928,9 @@ form.session-asks { display: flex; flex-direction: column; gap: 14px; }
 @media (max-width: 860px) {
   .session-desk { grid-template-columns: minmax(0, 1fr); }
   .session-side { display: none; }
+  /* It stays put over the conversation, so it keeps to one line there. */
+  .session-facts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .session-facts > div { flex: none; }
 }
 .agent-target { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
 .agent-target select { width: 100%; }

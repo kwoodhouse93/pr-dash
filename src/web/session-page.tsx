@@ -77,30 +77,32 @@ export function SessionPage({
         ))}
       </nav>
       <article className="session-main">
-        <header className="session-head">
-          <button type="button" className="session-back" aria-label="All sessions" title="All sessions (Esc)" onClick={() => onOpen(null)}>
-            <Icon name="back" />
-          </button>
-          <i className={`agent-dot ${line.status}`} aria-hidden="true" />
-          <h2 ref={heading} tabIndex={-1}>
-            {line.title}
-          </h2>
-          {line.pulls.map((pull) => (
-            <PullChip key={`${pull.repo}#${pull.number}`} pull={pull} known={known} />
-          ))}
-          <div className="agent-links">
-            {reads && conversation.transcript?.ended === null ? <StopSession thread={reads} onSent={conversation.refresh} /> : null}
-            {item ? <TryAgain item={item} /> : null}
-            {item ? <SessionLinks session={item.session} /> : null}
-            {item ? <CopyReply session={item.session} /> : null}
-            {!item && thread && !inTerminal(thread.provider) ? (
-              <SessionLinks
-                session={{ provider: thread.provider, agentId: thread.threadId, environmentId: thread.environmentId, url: thread.url, status: 'running' }}
-              />
-            ) : null}
-          </div>
-        </header>
-        <Facts line={line} now={now} />
+        <div className="session-top">
+          <header className="session-head">
+            <button type="button" className="session-back" aria-label="All sessions" title="All sessions (Esc)" onClick={() => onOpen(null)}>
+              <Icon name="back" />
+            </button>
+            <i className={`agent-dot ${line.status}`} aria-hidden="true" />
+            <h2 ref={heading} tabIndex={-1}>
+              {line.title}
+            </h2>
+            {line.pulls.map((pull) => (
+              <PullChip key={`${pull.repo}#${pull.number}`} pull={pull} known={known} />
+            ))}
+            <div className="agent-links">
+              {reads && conversation.transcript?.ended === null ? <StopSession thread={reads} onSent={conversation.refresh} /> : null}
+              {item ? <TryAgain item={item} /> : null}
+              {item ? <SessionLinks session={item.session} /> : null}
+              {item ? <CopyReply session={item.session} /> : null}
+              {!item && thread && !inTerminal(thread.provider) ? (
+                <SessionLinks
+                  session={{ provider: thread.provider, agentId: thread.threadId, environmentId: thread.environmentId, url: thread.url, status: 'running' }}
+                />
+              ) : null}
+            </div>
+          </header>
+          <Facts line={line} now={now} />
+        </div>
         <Body line={line} thread={reads} conversation={conversation} onConnect={onConnect} />
       </article>
     </div>
