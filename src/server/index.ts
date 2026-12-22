@@ -9,6 +9,7 @@ import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
 import { openDatabase } from './db.ts'
 import { createSessionPlacer } from './machine-sessions.ts'
+import { createCloudSessions } from './cloud-sessions.ts'
 import { createMachineStreams } from './machine-streams.ts'
 import { orcaEnvironments } from './orca.ts'
 import { t3Origins } from './t3-remotes.ts'
@@ -39,7 +40,14 @@ const machineStreams = createMachineStreams(() => machines.list(), {
     t3Threads: t3Threads.going,
   }),
 })
-const app = createApp(db, { loopbackOnly: isLoopback(hostname), address: `http://${hostname}:${port}`, machines, machineStreams, t3Threads })
+const app = createApp(db, {
+  loopbackOnly: isLoopback(hostname),
+  address: `http://${hostname}:${port}`,
+  machines,
+  machineStreams,
+  t3Threads,
+  cloudSessions: createCloudSessions(),
+})
 
 const webRoot = path.resolve('dist/web')
 if (existsSync(path.join(webRoot, 'index.html'))) {

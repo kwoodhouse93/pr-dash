@@ -61,12 +61,15 @@ describe('agents summary', () => {
 function thread(patch: Partial<AgentThread>): AgentThread {
   return {
     threadId: 'thread-1',
+    provider: 't3',
     environmentId: null,
     title: 'Import the ledger',
-    status: 'working',
+    status: 'running',
     pulls: [],
     url: 'https://app.t3.codes/threads/home/thread-1',
     createdAt: '2026-10-20T12:00:00Z',
+    tookMs: null,
+    costUsd: null,
     ...patch,
   }
 }
@@ -146,6 +149,19 @@ describe('agents page', () => {
       'https://github.com/acme/app/pull/9',
       'https://app.t3.codes/threads/home/thread-1',
     ])
+  })
+
+  it('says how long a cloud session took and what it cost, on its own line and on one started here', () => {
+    const flaky = thread({ provider: 'inspect', threadId: 'flaky', title: 'Flaky tests', status: 'finished', tookMs: 14 * 60_000, costUsd: 1.36 })
+    const host = show(
+      [pull(1, [session({ provider: 'inspect', agentId: 'mine', status: 'finished' })])],
+      [flaky, thread({ provider: 'inspect', threadId: 'mine', status: 'finished', tookMs: 60_000, costUsd: 0.5 })],
+    )
+    const rows = [...host.querySelectorAll<HTMLButtonElement>('.agent-row')]
+    expect(rows).toHaveLength(2)
+    expect(rows.find((row) => row.textContent?.includes('Flaky'))?.querySelector('.agent-gist')?.textContent).toBe('Inspect · 14m · $1.36')
+    act(() => rows.find((row) => row.textContent?.includes('#1'))!.click())
+    expect(host.querySelector('.agent-detail')?.textContent).toContain('It finished 1m after it started. Cost so far: $0.50.')
   })
 
   it('lists a thread PR Dash started once, as its session', () => {

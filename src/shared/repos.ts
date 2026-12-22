@@ -140,3 +140,9 @@ export function removalWarning(repo: string, stored: boolean, busy: boolean): { 
     confirm: 'Remove repository',
   }
 }
+
+/** The pull request a GitHub address is for, or null when it is not one. */
+export function pullOf(url: string | null | undefined): { repo: string; number: number } | null {
+  const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url ?? '')
+  return match ? { repo: match[1]!, number: Number(match[2]) } : null
+}

@@ -3,7 +3,9 @@ import { t3Tool } from './t3-mcp.ts'
 import { remoteThreadLink } from './t3.ts'
 
 /** A T3 Code thread that is going, whoever started it. */
-export type T3LiveThread = AgentThread & {
+export type T3LiveThread = Pick<AgentThread, 'threadId' | 'environmentId' | 'title' | 'pulls' | 'url' | 'createdAt'> & {
+  /** Waiting is for an answer from the user. Paused is between turns, such as while it watches a pull request. */
+  status: 'working' | 'waiting' | 'paused'
   /** Null while its worktree is being made, and for a thread that works in the project's own folder. */
   worktree: string | null
 }

@@ -1,26 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { type AgentThreads, NO_THREADS } from '../shared/agent-threads.ts'
-import { LOCAL_ENVIRONMENT } from '../shared/agents.ts'
+import { type AgentThreads, NO_THREADS, sourceOf } from '../shared/agent-threads.ts'
 import { api } from './api.ts'
 import { hearing } from './changes.ts'
 
-/** How often the threads are read: with the Agents page open, elsewhere for the button's count, and while T3 Code is still being asked. */
+/** How often the threads are read: with the Agents page open, elsewhere for the button's count, and while a provider is still being asked. */
 const SHOWN_MS = 10_000
 const ELSEWHERE_MS = 30_000
 const UNREAD_MS = 2_000
 
-/** An answer, with the threads already known in each environment that has not answered yet. */
+/** An answer, with the threads already known in each place that has not answered yet. */
 export function keepUnread(before: AgentThreads, next: AgentThreads): AgentThreads {
   const unread = new Set(next.unread)
   if (unread.size === 0) return next
-  const environmentOf = (thread: AgentThreads['threads'][number]) => thread.environmentId ?? LOCAL_ENVIRONMENT
   return {
     ...next,
-    threads: [...next.threads.filter((thread) => !unread.has(environmentOf(thread))), ...before.threads.filter((thread) => unread.has(environmentOf(thread)))],
+    threads: [...next.threads.filter((thread) => !unread.has(sourceOf(thread))), ...before.threads.filter((thread) => unread.has(sourceOf(thread)))],
   }
 }
 
-/** The threads going in T3 Code, read while the tab is in view. `shown` is whether the Agents page is open. */
+/** The sessions T3 Code, Inspect and Grok Build list, read while the tab is in view. `shown` is whether the Agents page is open. */
 export function useAgentThreads(shown: boolean): AgentThreads {
   const [threads, setThreads] = useState(NO_THREADS)
   const last = useRef(NO_THREADS)
