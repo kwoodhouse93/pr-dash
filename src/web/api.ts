@@ -3,6 +3,7 @@ import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
+import type { MachineListing, MachineSuggestion } from '../shared/machine-list.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
 import { applyPatch, type SnapshotPatch } from '../shared/snapshot-patch.ts'
 import type { CodeTour } from '../shared/tour.ts'
@@ -68,6 +69,17 @@ export const api = {
   snapshot: readSnapshot,
   status: () => request<SyncStatus>('/api/status'),
   repos: () => request<RepoCatalog>('/api/repos'),
+  machines: () => request<{ machines: MachineListing[] }>('/api/machines'),
+  machineSuggestions: () => request<{ suggestions: MachineSuggestion[] }>('/api/machines/suggestions'),
+  addMachine: (input: { name: string } | { stationUrl: string }) => post<{ machine: MachineListing; machines: MachineListing[] }>('/api/machines', input),
+  removeMachine: (id: string) => request<{ machines: MachineListing[] }>(`/api/machines/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setMachineSwitches: (id: string, switches: { shown?: boolean; alert?: boolean }) =>
+    request<{ machines: MachineListing[] }>(`/api/machines/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(switches),
+    }),
+  readMachineManifest: (id: string) => post<{ machines: MachineListing[] }>(`/api/machines/${encodeURIComponent(id)}/manifest`, {}),
   addRepo: (repo: string) => post<Snapshot>('/api/repos', { repo }),
   removeRepo: (repo: string) => post<Snapshot>('/api/repos/remove', { repo }),
   setRepoMark: (repo: string, mark: RepoMark) => post<Snapshot>('/api/repos/mark', { repo, ...mark }),

@@ -159,6 +159,7 @@ describe('settings sync queue', () => {
     expect(tabs().map((tab) => [tab.querySelector('.rail-name')?.textContent, tab.getAttribute('aria-pressed')])).toEqual([
       ['Repositories', 'true'],
       ['Pull requests', 'false'],
+      ['Machines', 'false'],
       ['Appearance', 'false'],
       ['Sync', 'false'],
     ])
@@ -170,7 +171,7 @@ describe('settings sync queue', () => {
     await renderSync({ ...base, graphql: { ...base.graphql, paused: true, message: 'Paused until 17:14' } })
     // The heading's own words, without the explanation behind its (i).
     expect([...document.querySelectorAll('.panel h2')].map((heading) => heading.firstChild?.textContent)).toEqual(['Sync'])
-    expect(tabs()[3]?.querySelector('.rail-dot')?.getAttribute('aria-label')).toBe('List refreshes are paused')
+    expect(tabs()[4]?.querySelector('.rail-dot')?.getAttribute('aria-label')).toBe('List refreshes are paused')
     expect(document.querySelector('.sync-warn')?.textContent).toBe('Paused until 17:14')
   })
 

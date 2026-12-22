@@ -39,6 +39,8 @@ const ENTRIES: SettingEntry[] = [
   here('agents', 'Start agents with', 'default provider ai'),
   here('agents', "If it can't start, offer", 'fallback retry'),
   ...AGENT_PROVIDERS.map(({ id, label }) => here('agents', label, `provider switch off disable ${PROVIDER_WORDS[id]}`)),
+  { title: 'Machines', tab: 'machines', words: 'devbox devboxes station server box computer tailnet tailscale start stop power' },
+  here('machines', 'Add a devbox', 'machine station tailnet tailscale server box'),
   here('initiatives', 'Initiatives', 'linear projects epics goals'),
   here('releases', 'Release trains', 'staging production deploy deployment ship'),
   here('releases', 'Train config', 'release trains file json deploy'),
@@ -61,11 +63,15 @@ const ENTRIES: SettingEntry[] = [
  */
 export function searchSettings(
   query: string,
-  about: { offered: (tab: SettingsTab) => boolean; pageName: (tab: SettingsTab) => string; repos: string[]; christmas: boolean },
+  about: { offered: (tab: SettingsTab) => boolean; pageName: (tab: SettingsTab) => string; repos: string[]; machines?: string[]; christmas: boolean },
 ): SettingEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
-  const entries = [...ENTRIES, ...about.repos.map((repo) => here('repositories', repo, 'repository'))]
+  const entries = [
+    ...ENTRIES,
+    ...about.repos.map((repo) => here('repositories', repo, 'repository')),
+    ...(about.machines ?? []).map((name) => here('machines', name, 'machine devbox')),
+  ]
   const rank = (entry: SettingEntry) => {
     const title = entry.title.toLowerCase()
     if (title.startsWith(words[0]!)) return 0

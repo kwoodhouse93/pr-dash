@@ -9,6 +9,7 @@ import { api, type SyncKind, type SyncStatus } from './api.ts'
 import { formatAgo, formatExact, formatTime } from './format.ts'
 import { Icon } from './icons.tsx'
 import { InfoTip } from './info-tip.tsx'
+import { MachineSettingsPanel } from './machine-settings.tsx'
 import { BotCatalog } from './bot-settings.tsx'
 import { CloseButton } from './menus.tsx'
 import type { Animations } from './animations.ts'
@@ -21,6 +22,7 @@ import { revealSetting, type SettingEntry, searchSettings } from './settings-sea
 import { Switch } from './switch.tsx'
 import { dismiss } from './sounds.ts'
 import type { AgentRouting, BotSettings, RepoBots, RepoMark, Snapshot } from '../shared/types.ts'
+import type { MachineListing } from '../shared/machine-list.ts'
 
 /** How many search matches the add box lists before asking for a narrower search. */
 const MATCH_LIMIT = 8
@@ -28,11 +30,11 @@ const MATCH_LIMIT = 8
 const BUDGET_FLOOR = 200
 
 /** The pages Settings is split into. One is on screen at a time. */
-export type SettingsTab = 'repositories' | 'pulls' | 'agents' | 'initiatives' | 'releases' | 'appearance' | 'notifications' | 'sync'
+export type SettingsTab = 'repositories' | 'pulls' | 'agents' | 'machines' | 'initiatives' | 'releases' | 'appearance' | 'notifications' | 'sync'
 
 /** The rail, in order: how you work first, then how the dashboard itself behaves. */
 const SETTINGS_GROUPS: readonly { name: string; tabs: readonly SettingsTab[] }[] = [
-  { name: 'Workspace', tabs: ['repositories', 'pulls', 'agents', 'initiatives', 'releases'] },
+  { name: 'Workspace', tabs: ['repositories', 'pulls', 'agents', 'machines', 'initiatives', 'releases'] },
   { name: 'PR Dash', tabs: ['appearance', 'notifications'] },
   { name: 'Status', tabs: ['sync'] },
 ]
@@ -42,6 +44,7 @@ const TAB_NAMES: Record<SettingsTab, string> = {
   repositories: 'Repositories',
   pulls: 'Pull requests',
   agents: 'Agents',
+  machines: 'Machines',
   initiatives: 'Initiatives',
   releases: 'Releases',
   appearance: 'Appearance',
@@ -194,6 +197,8 @@ export function SettingsPage({
   const [busyName, setBusyName] = useState<string | null>(null)
   const [pending, setPending] = useState<RepoChoice | null>(null)
   const [removing, setRemoving] = useState(false)
+  // Read with the page, not on opening Machines, so search finds each machine by name.
+  const [machines, setMachines] = useState<MachineListing[] | null>(null)
   const windows = status?.graphql.windows ?? []
   const selectionKey = repos.join('|')
   // A page with nothing to show is left out, and a tab left on it falls back to the first.
@@ -217,6 +222,7 @@ export function SettingsPage({
     offered: (id) => offered[id] !== false,
     pageName: (id) => TAB_NAMES[id],
     repos,
+    machines: machines?.filter((machine) => !machine.host).map((machine) => machine.name),
     christmas: christmas != null,
   })
   const searching = seeking.trim() !== ''
@@ -249,6 +255,19 @@ export function SettingsPage({
       cancel = true
     }
   }, [selectionKey])
+
+  useEffect(() => {
+    let cancel = false
+    void api
+      .machines()
+      .then((answer) => {
+        if (!cancel && Array.isArray(answer.machines)) setMachines(answer.machines)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancel = true
+    }
+  }, [])
 
   useEffect(() => {
     if (!pending) return
@@ -498,6 +517,7 @@ export function SettingsPage({
           </section>
         ) : null}
         {shown === 'repositories' && onBotReviewer && botsSeen.length > 0 ? <BotCatalog botsSeen={botsSeen} /> : null}
+        {shown === 'machines' ? <MachineSettingsPanel machines={machines} onMachines={setMachines} /> : null}
         {shown === 'initiatives' && initiatives ? <section className="panel initiatives">{initiatives}</section> : null}
         {shown === 'releases' ? releases : null}
         {shown === 'pulls' ? (

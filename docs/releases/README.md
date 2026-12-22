@@ -10,6 +10,12 @@ A video dropped into a pull request description on GitHub now plays in the descr
 
 ![A pull request description with a video player under its testing steps](media/2026-12-22/description-video.png)
 
+### Machines in Settings
+
+Settings has a Machines page under Workspace, after Agents, for the devboxes your agents run on. Add a devbox by its name on your tailnet, or pick one PR Dash finds there, and each machine gets a card showing what it supports, whether it alerts you when it's struggling, and when its manifest was last read. The Mac PR Dash runs on is always listed.
+
+![The Machines page in Settings, with one devbox opened](media/2026-12-22/machines-settings.png)
+
 ## 21 December 2026
 
 ### Releases in the desktop app's sidebar

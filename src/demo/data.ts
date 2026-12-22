@@ -5,6 +5,8 @@ import { botsSeen, withBotReviews } from '../shared/bots.ts'
 import { ciLevel } from '../shared/ci.ts'
 import { parsePatch, type PullDiff } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
+import { HOST_MACHINE_ID, type MachineListing } from '../shared/machine-list.ts'
+import { MANIFEST_FORMAT, type MachineManifest } from '../shared/machines.ts'
 import type { CodeTour } from '../shared/tour.ts'
 import type { MergeEntry, MergeStep, QueueSnapshot } from '../shared/queue.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
@@ -1521,4 +1523,69 @@ export function trains(): TrainsSnapshot {
       },
     ],
   }
+}
+
+/** The machines Settings lists: Ada's devbox, running, a spare one that is stopped, a teammate's box that only reports its resources, and the laptop. */
+export function machines(): MachineListing[] {
+  const now = started
+  const devbox = (name: string, patch: Partial<MachineManifest>): MachineManifest => ({
+    format: MANIFEST_FORMAT,
+    name,
+    kind: 'devbox',
+    station: `https://${name}.tail${ORG}.ts.net:7311`,
+    power: null,
+    cost: null,
+    autoStop: null,
+    limits: null,
+    harnesses: [],
+    ...patch,
+  })
+  const listed = (manifest: MachineManifest, patch: Partial<MachineListing>): MachineListing => ({
+    id: manifest.name,
+    name: manifest.name,
+    kind: manifest.kind,
+    host: false,
+    manifest,
+    stationUrl: manifest.station,
+    shown: true,
+    alert: true,
+    power: null,
+    powerCheckedAt: null,
+    startedAt: null,
+    manifestReadAt: now - 2 * 60_000,
+    ...patch,
+  })
+  const wake = { wakeUrl: 'https://wake.example.com/?token=demo' }
+  return [
+    listed(
+      devbox('devbox-ada', {
+        power: wake,
+        cost: { perHour: 0.47, currency: 'USD', instance: 'm7i.2xlarge' },
+        autoStop: { idleMinutes: 60 },
+        limits: { agentsSlowedAt: 0.8, agentsKilledAt: 0.85 },
+        harnesses: ['t3', 'orca', 'claude', 'codex'],
+      }),
+      { power: 'running', powerCheckedAt: now, startedAt: now - 3 * HOUR },
+    ),
+    listed(devbox('devbox-spare', { power: wake, cost: { perHour: 0.24, currency: 'USD', instance: 'm7i.xlarge' }, autoStop: { idleMinutes: 30 } }), {
+      power: 'stopped',
+      powerCheckedAt: now,
+      manifestReadAt: now - 26 * HOUR,
+    }),
+    listed(devbox('devbox-milton', { harnesses: ['t3', 'claude'] }), { alert: false, manifestReadAt: now - 4 * HOUR }),
+    {
+      id: HOST_MACHINE_ID,
+      name: 'This Mac',
+      kind: 'laptop',
+      host: true,
+      manifest: null,
+      stationUrl: null,
+      shown: true,
+      alert: true,
+      power: null,
+      powerCheckedAt: null,
+      startedAt: null,
+      manifestReadAt: null,
+    },
+  ]
 }
