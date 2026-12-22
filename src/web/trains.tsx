@@ -169,7 +169,7 @@ export function ReleasesPage({ trains, viewer, now: pageNow, onSettings, onTrain
 /** Something you can ask of the trains from the page. */
 export type Ask = DialogAsk | { kind: 'rerun'; repo: string; runId: number }
 
-type DialogAsk = { kind: 'approve' | 'reject' | 'hold' | 'lift'; repo: string }
+type DialogAsk = { kind: 'approve' | 'reject' | 'cut' | 'hold' | 'lift'; repo: string }
 
 /**
  * Why what a dialog asks about `line` no longer makes sense with the trains as they are now, or null while it does.
@@ -184,6 +184,10 @@ export function passedBy(ask: DialogAsk, line: TrainLine, trains: TrainsSnapshot
       return latest.current?.id === line.current?.id && latest.current?.stage === 'waiting'
         ? null
         : `${line.current?.tag ?? 'This train'} is no longer waiting for approval.`
+    case 'cut':
+      if (latest.hold) return `${line.name} trains are held.`
+      if (latest.cut?.state === 'cutting') return `A train for ${line.name} is already being cut.`
+      return latest.current && latest.current.id !== line.current?.id ? `${latest.current.tag} has just been cut.` : null
     case 'hold':
       return latest.hold ? `${line.name} trains are already held.` : null
     case 'lift':
@@ -198,6 +202,20 @@ function heldBy(hold: TrainHold, now: number): string {
   return `by ${hold.by}${hold.at ? `, ${formatDuration(now - Date.parse(hold.at))} ago` : ''}`
 }
 
+function PullList({ pulls }: { pulls: TrainPull[] }) {
+  if (pulls.length === 0) return null
+  return (
+    <ul className="release-dialog-pulls">
+      {pulls.map((pull) => (
+        <li key={pull.sha}>
+          <span className="queue-num">{pull.number != null ? `#${pull.number}` : pull.sha.slice(0, 7)}</span> {pull.title}
+          {pull.author ? <span className="queue-took"> {pull.author}</span> : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function dialogFor(ask: DialogAsk, line: TrainLine, now: number): Dialog {
   const current = line.current
   const count = current?.pulls.length ?? 0
@@ -208,16 +226,7 @@ function dialogFor(ask: DialogAsk, line: TrainLine, now: number): Dialog {
         body: (
           <>
             <p>{current && count > 0 ? `Deploys ${count} ${line.name} ${count === 1 ? 'change' : 'changes'}` : `Deploys ${line.name}`} to production.</p>
-            {current && count > 0 ? (
-              <ul className="release-dialog-pulls">
-                {current.pulls.map((pull) => (
-                  <li key={pull.sha}>
-                    <span className="queue-num">{pull.number != null ? `#${pull.number}` : pull.sha.slice(0, 7)}</span> {pull.title}
-                    {pull.author ? <span className="queue-took"> {pull.author}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            <PullList pulls={current?.pulls ?? []} />
           </>
         ),
         confirm: 'Approve and deploy',
@@ -232,6 +241,26 @@ function dialogFor(ask: DialogAsk, line: TrainLine, now: number): Dialog {
         danger: true,
         reason: { label: 'Reason', hint: null, required: false },
       }
+    case 'cut': {
+      const ready = line.next?.ready ?? []
+      return {
+        title: `Cut ${line.name} train now?`,
+        body: (
+          <>
+            <p>Takes the newest commit that passed staging checks. It waits for approval before it deploys.</p>
+            {current?.stage === 'waiting' ? (
+              <p>
+                It replaces {current.tag}, which is waiting for approval{count > 0 ? `, and carries its ${changes(count)} too` : ''}.
+              </p>
+            ) : null}
+            <PullList pulls={ready} />
+          </>
+        ),
+        confirm: 'Cut train',
+        danger: false,
+        reason: null,
+      }
+    }
     case 'hold':
       return {
         title: `Hold ${line.name} trains?`,
@@ -271,6 +300,8 @@ async function perform(ask: DialogAsk, line: TrainLine, reason: string): Promise
       const approved = ask.kind === 'approve'
       return [await api.approveTrain(line.repo, id, approved ? 'approved' : 'rejected', reason), `${approved ? 'Approved' : 'Rejected'} ${tag}`]
     }
+    case 'cut':
+      return [await api.cutTrain(line.repo), `Asked GitHub to cut a train for ${line.name}`]
     case 'hold':
       return [await api.holdTrains(line.repo, 'set', reason), `Asked GitHub to hold ${line.name} trains`]
     case 'lift':
@@ -316,6 +347,12 @@ function ActionDialog({
         setBusy(false)
       })
   }
+  const workflow =
+    ask.kind === 'cut'
+      ? { name: 'Cut workflow', href: line.cutUrl }
+      : ask.kind === 'hold' || ask.kind === 'lift'
+        ? { name: 'Hold workflow', href: line.holdUrl }
+        : null
   const problem = error ?? (busy ? null : passed)
   const blocked = busy || passed != null || (dialog.reason?.required === true && reason.trim() === '')
   return (
@@ -354,9 +391,9 @@ function ActionDialog({
           </p>
         ) : null}
         <div className="modal-actions">
-          {line.holdUrl && (ask.kind === 'hold' || ask.kind === 'lift') ? (
-            <a className="external release-dialog-link" href={line.holdUrl} target="_blank" rel="noreferrer">
-              Hold workflow
+          {workflow?.href ? (
+            <a className="external release-dialog-link" href={workflow.href} target="_blank" rel="noreferrer">
+              {workflow.name}
             </a>
           ) : null}
           <button type="button" className="ghost" onClick={onClose} disabled={busy}>
@@ -373,7 +410,7 @@ function ActionDialog({
 
 export type Need = { id: string; tone: 'busy' | 'bad'; text: string; detail: string | null; href: string | null; action: string | null; ask: Ask | null }
 
-/** What wants you now: a train with your work in it waiting for approval, your pull request failing staging, or a hold keeping yours back. */
+/** What wants you now: a train with your work in it waiting for approval, your pull request failing staging, a hold keeping yours back, or something you asked for that did not happen. */
 export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
   const needs: Need[] = []
   const numbers = (rows: ShipRow[]) => rows.map((row) => `#${row.number}`).join(', ')
@@ -419,6 +456,18 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
         ask: null,
       })
     }
+    if (line.cut && line.cut.state !== 'cutting') {
+      const failed = line.cut.state === 'failed'
+      needs.push({
+        id: `cut:${line.repo}`,
+        tone: failed ? 'bad' : 'busy',
+        text: failed ? `The ${line.name} train could not be cut` : `No ${line.name} train was cut`,
+        detail: failed ? 'The cut workflow failed.' : 'The cut workflow found nothing it could ship. Its run says why.',
+        href: line.cut.url,
+        action: 'Open the run',
+        ask: null,
+      })
+    }
   }
   const failing = new Map<string, ShipRow[]>()
   for (const row of trains.shipping.filter((item) => item.status === 'failed')) {
@@ -444,7 +493,14 @@ export function needsYou(trains: TrainsSnapshot, now: number): Need[] {
   return needs
 }
 
-const ASK_LABELS: Record<Ask['kind'], string> = { approve: 'Approve', reject: 'Reject', hold: 'Hold trains', lift: 'Lift hold', rerun: 'Run again' }
+const ASK_LABELS: Record<Ask['kind'], string> = {
+  approve: 'Approve',
+  reject: 'Reject',
+  cut: 'Cut train now',
+  hold: 'Hold trains',
+  lift: 'Lift hold',
+  rerun: 'Run again',
+}
 
 /** Does what it says, or opens a dialog first, which a chevron shows. */
 function AskButton({ ask, primary, busy = false, onAsk }: { ask: Ask; primary: boolean; busy?: boolean; onAsk: (ask: Ask) => void }) {
@@ -528,12 +584,19 @@ function isChanging(line: TrainLine): boolean {
   return line.holdChange != null && !line.holdChange.late
 }
 
+/** Whether a train can be cut now: one is not already being cut, trains are not held, and something is ready to go, as far as is known. */
+export function canCut(line: TrainLine): boolean {
+  if (!line.cutUrl || line.hold || isChanging(line) || line.cut?.state === 'cutting') return false
+  return line.next ? line.next.ready.length > 0 : line.unshipped !== 0
+}
+
 /** The one thing to know about a repository's trains right now. */
 export function cardState(line: TrainLine, now: number): CardState {
   if (line.error) return { dot: 'failed', title: 'Could not read', note: line.error }
   if (isChanging(line)) return { dot: 'live', title: line.holdChange?.action === 'set' ? 'Holding' : 'Lifting hold', note: 'Waiting for GitHub' }
   if (line.hold) return { dot: 'failed', title: 'Held', note: heldBy(line.hold, now) }
   const current = line.current
+  if (line.cut?.state === 'cutting' && current?.stage !== 'deploying') return { dot: 'live', title: 'Cutting a train', note: 'Waiting for GitHub' }
   if (current?.stage === 'waiting') return { dot: 'live', title: 'Waiting for approval', note: `${current.tag} · ${changes(current.pulls.length)}` }
   if (current) {
     const done = current.steps.filter((step) => step.state === 'done' || step.state === 'skipped').length
@@ -715,10 +778,17 @@ function HoldNotice({ line, now, onAsk }: { line: TrainLine; now: number; onAsk:
 function TrainActions({ line, onAsk }: { line: TrainLine; onAsk: (ask: Ask) => void }) {
   const kinds: DialogAsk['kind'][] = []
   if (line.current?.stage === 'waiting' && line.current.canApprove) kinds.push('approve', 'reject')
+  if (canCut(line)) kinds.push('cut')
   if (line.holdUrl && !line.hold && !isChanging(line)) kinds.push('hold')
-  if (kinds.length === 0) return null
+  const cutting = line.cut?.state === 'cutting' ? line.cut : null
+  if (kinds.length === 0 && !cutting) return null
   return (
     <div className="release-actions">
+      {cutting ? (
+        <a className="ghost release-need-action" href={cutting.url} target="_blank" rel="noreferrer">
+          Cutting a train…
+        </a>
+      ) : null}
       {kinds.map((kind) => (
         <AskButton key={kind} ask={{ kind, repo: line.repo }} primary={kind === 'approve'} onAsk={onAsk} />
       ))}

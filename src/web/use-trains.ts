@@ -3,8 +3,8 @@ import type { ShipRow, TrainsSnapshot } from '../shared/trains.ts'
 import { api } from './api.ts'
 import { hearing } from './changes.ts'
 
-/** Trains move every few minutes at most, so the page is read every half a minute while it is open and less often elsewhere. A deploy is read every ten seconds, so its steps move as they happen, and a hold being set or lifted every three. */
-const HOLDING_MS = 3_000
+/** Trains move every few minutes at most, so the page is read every half a minute while it is open and less often elsewhere. A deploy is read every ten seconds, so its steps move as they happen, and a hold being set or lifted, or a train being cut, every three. */
+const ASKED_MS = 3_000
 const DEPLOYING_MS = 10_000
 const SHOWN_MS = 30_000
 const ELSEWHERE_MS = 120_000
@@ -18,7 +18,7 @@ export function wentLive(before: TrainsSnapshot | null, after: TrainsSnapshot): 
 
 /** How long until the trains are read again. */
 export function readEvery(trains: TrainsSnapshot | null, shown: boolean): number {
-  if (trains?.lines.some((line) => line.holdChange && !line.holdChange.late)) return HOLDING_MS
+  if (trains?.lines.some((line) => (line.holdChange && !line.holdChange.late) || line.cut?.state === 'cutting')) return ASKED_MS
   if (trains?.lines.some((line) => line.current?.stage === 'deploying')) return DEPLOYING_MS
   return shown ? SHOWN_MS : ELSEWHERE_MS
 }

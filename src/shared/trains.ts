@@ -1,6 +1,6 @@
 // Release trains: production moves only when a scheduled train is cut from verified commits on the default
 // branch, approved and deployed. The dashboard reads the trains a team already runs in GitHub Actions, and can
-// approve one, hold them or run failed checks again. The train config is a JSON file in a repository the team keeps.
+// approve one, cut one early, hold them or run failed checks again. The train config is a JSON file in a repository the team keeps.
 
 /** Where the train config is kept: a repository and the path of a JSON file in it. */
 export type TrainSource = { repo: string; path: string }
@@ -26,6 +26,8 @@ export type TrainRepoConfig = {
   holdVariable: string
   /** The workflow that sets or lifts a hold, run with inputs `action` (set or release) and `reason`. No hold buttons without it. */
   holdWorkflow: string | null
+  /** The workflow that cuts a train, run with the input `force` to cut one between slots. No cut button without it. */
+  cutWorkflow: string | null
   /** The jobs, or steps of a job, that a deploy is shown as. Every job of the run when empty. */
   progress: TrainStepConfig[]
 }
@@ -85,6 +87,10 @@ export type TrainLine = {
   holdUrl: string | null
   /** A hold asked for here that GitHub has not yet set or lifted. */
   holdChange: HoldChange | null
+  /** The page of the workflow that cuts a train, or null when the config names none and it cannot be done here. */
+  cutUrl: string | null
+  /** A train asked for here, until it is under way. */
+  cut: TrainCut | null
   /** The staging run of the newest commit on the default branch, when it has finished and failed. It is the only one that can be run again. */
   rerunId: number | null
   error: string | null
@@ -95,6 +101,9 @@ export type CurrentTrain = TrainRun & { pulls: TrainPull[]; steps: DeployStep[];
 
 /** `late` once GitHub has had long enough that the hold workflow has probably failed. */
 export type HoldChange = { action: 'set' | 'release'; at: string; late: boolean }
+
+/** Where a cut asked for here has got to. `none` when the workflow finished and started no train; its run says why. */
+export type TrainCut = { state: 'cutting' | 'none' | 'failed'; at: string; url: string }
 
 export type TrainDay = {
   slots: string[]
@@ -168,6 +177,7 @@ type RawRepo = {
   releaseWorkflow?: unknown
   holdVariable?: unknown
   holdWorkflow?: unknown
+  cutWorkflow?: unknown
   progress?: unknown
 }
 
@@ -216,6 +226,7 @@ export function parseTrainConfig(raw: string): TrainConfig {
       releaseWorkflow: text(entry.releaseWorkflow, 'releaseWorkflow', repo),
       holdVariable: typeof entry.holdVariable === 'string' && entry.holdVariable ? entry.holdVariable : 'RELEASE_HOLD',
       holdWorkflow: typeof entry.holdWorkflow === 'string' && entry.holdWorkflow ? entry.holdWorkflow : null,
+      cutWorkflow: typeof entry.cutWorkflow === 'string' && entry.cutWorkflow ? entry.cutWorkflow : null,
       progress: (Array.isArray(entry.progress) ? (entry.progress as RawStep[]) : []).flatMap((step) =>
         typeof step?.title === 'string' && typeof step.job === 'string'
           ? [{ title: step.title, job: step.job, ...(typeof step.step === 'string' ? { step: step.step } : {}) }]

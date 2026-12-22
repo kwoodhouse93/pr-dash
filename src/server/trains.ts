@@ -15,6 +15,7 @@ import {
   shipStatus,
   type ShipRow,
   type TrainConfig,
+  type TrainCut,
   type TrainHold,
   type TrainLine,
   type TrainRepoConfig,
@@ -35,8 +36,8 @@ const FRESH_MS = 20_000
 const DEPLOYING_FRESH_MS = 8_000
 /** A hold workflow usually takes well under this, so one that has not changed the hold by then has probably failed. */
 const HOLD_LATE_MS = 90_000
-/** How long a hold that never changed is still spoken of. */
-const HOLD_FORGET_MS = 10 * 60_000
+/** How long a hold that never changed, or a cut that started no train, is still spoken of. */
+const FORGET_MS = 10 * 60_000
 /** How many pull requests up a stack a merged pull request is followed. */
 const STACK_DEPTH = 5
 
@@ -88,6 +89,8 @@ export type Trains = {
   approve(repo: string, runId: number, decision: 'approved' | 'rejected', comment: string): Promise<TrainsSnapshot>
   /** Runs the repository's hold workflow to set or lift a hold. Until the workflow has run, the line says the change is asked for. */
   hold(repo: string, action: 'set' | 'release', reason: string): Promise<TrainsSnapshot>
+  /** Runs the repository's cut workflow for a train between slots. Until one is under way, the line says how the cut is going. */
+  cut(repo: string): Promise<TrainsSnapshot>
   /** Runs the failed jobs of the newest commit's staging run again. An older commit's could put older code back on staging, so it is refused. */
   rerun(repo: string, runId: number): Promise<TrainsSnapshot>
 }
@@ -107,6 +110,8 @@ function blankLine(repo: string, name: string): TrainLine {
     day: null,
     holdUrl: null,
     holdChange: null,
+    cutUrl: null,
+    cut: null,
     rerunId: null,
     error: null,
   }
@@ -122,6 +127,8 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
   const mergedPulls = new Map<string, MergedPull>()
   // Holds asked for here and not yet seen in GitHub, by repository.
   const holdChanges = new Map<string, { action: HoldChange['action']; at: number }>()
+  // Trains asked for here and not yet under way, by repository. `done` once the cut workflow has finished.
+  const cuts = new Map<string, { runId: number; url: string; at: number; done: boolean }>()
   let configured: TrainRepoConfig[] = []
   let last: { at: number; snapshot: TrainsSnapshot } | null = null
   let running: Promise<TrainsSnapshot> | null = null
@@ -164,9 +171,7 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
   }
 
   async function verifyRun(repo: TrainRepoConfig, workflow: string, sha: string): Promise<WorkflowRun | null> {
-    const runs = await get<{ workflow_runs: WorkflowRun[] }>(
-      `/repos/${repo.repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${sha}&per_page=5`,
-    )
+    const runs = await get<{ workflow_runs: WorkflowRun[] }>(`${workflowPath(repo, workflow)}/runs?head_sha=${sha}&per_page=5`)
     return runs?.workflow_runs[0] ?? null
   }
 
@@ -221,8 +226,8 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
     return run?.status === 'completed' ? run.id : null
   }
 
-  /** Asks GitHub to do something. A refusal comes back as GitHub's own message. */
-  async function send(path: string, body: unknown): Promise<void> {
+  /** Asks GitHub to do something, and gives its answer when it has one. A refusal comes back as GitHub's own message. */
+  async function send<T>(path: string, body: unknown): Promise<T | null> {
     const response = await fetcher(`https://api.github.com${path}`, {
       method: 'POST',
       headers: {
@@ -235,7 +240,17 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     })
-    if (!response.ok) throw new Error(messageFrom(await response.text(), response.status))
+    const text = await response.text()
+    if (!response.ok) throw new Error(messageFrom(text, response.status))
+    return text ? (JSON.parse(text) as T) : null
+  }
+
+  function workflowPath(repo: TrainRepoConfig, workflow: string): string {
+    return `/repos/${repo.repo}/actions/workflows/${encodeURIComponent(workflow)}`
+  }
+
+  function workflowUrl(repo: TrainRepoConfig, workflow: string | null): string | null {
+    return workflow ? `https://github.com/${repo.repo}/actions/workflows/${encodeURIComponent(workflow)}` : null
   }
 
   /** A repository from the config as it is now, so an action never reaches one the config no longer names. */
@@ -274,15 +289,41 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
     const change = holdChanges.get(repo.repo)
     if (!change) return null
     const waited = now() - change.at
-    if (isSettled(repo, hold) || waited >= HOLD_FORGET_MS) {
+    if (isSettled(repo, hold) || waited >= FORGET_MS) {
       holdChanges.delete(repo.repo)
       return null
     }
     return { action: change.action, at: new Date(change.at).toISOString(), late: waited >= HOLD_LATE_MS }
   }
 
-  /** Reads only the holds that are changing, so a page can ask every few seconds. Everything is read again once one has changed. */
-  async function checkHolds(snapshot: TrainsSnapshot): Promise<TrainsSnapshot> {
+  /** The cut workflow's run for a train asked for here, or null when none was. */
+  async function cutRunOf(repo: TrainRepoConfig): Promise<WorkflowRun | null> {
+    const asked = cuts.get(repo.repo)
+    return asked ? get<WorkflowRun>(`/repos/${repo.repo}/actions/runs/${asked.runId}`) : null
+  }
+
+  /** How the cut asked for is going, until a train newer than it is under way or it is too old to speak of. */
+  function cutOf(repo: TrainRepoConfig, run: WorkflowRun | null, trains: WorkflowRun[]): TrainCut | null {
+    const asked = cuts.get(repo.repo)
+    if (!asked) return null
+    asked.done = run?.status === 'completed'
+    const started = run != null && trains.some((train) => Date.parse(train.created_at) >= Date.parse(run.created_at))
+    if (started || ((asked.done || !run) && now() - asked.at >= FORGET_MS)) {
+      cuts.delete(repo.repo)
+      return null
+    }
+    const state = !asked.done ? 'cutting' : run?.conclusion === 'success' ? 'none' : 'failed'
+    return { state, at: new Date(asked.at).toISOString(), url: asked.url }
+  }
+
+  function isCutting(repo: TrainRepoConfig): boolean {
+    return cuts.get(repo.repo)?.done === false
+  }
+
+  /** Reads only the holds that are changing and the cuts under way, so a page can ask every few seconds. Everything is read again once one is done. */
+  async function checkAsked(snapshot: TrainsSnapshot): Promise<TrainsSnapshot> {
+    const cutRuns = await Promise.all(configured.filter(isCutting).map(cutRunOf))
+    if (cutRuns.some((run) => run?.status === 'completed')) return afterAction()
     const changing = configured.filter((repo) => holdChanges.has(repo.repo))
     const holds = new Map(await Promise.all(changing.map(async (repo) => [repo.repo, { repo, hold: await readHold(repo) }] as const)))
     if ([...holds.values()].some(({ repo, hold }) => isSettled(repo, hold))) return afterAction()
@@ -297,9 +338,11 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
 
   async function readLine(repo: TrainRepoConfig, timezone: string): Promise<{ line: TrainLine; view: BranchView | null }> {
     const branch = (name: string) => name.split('/').map(encodeURIComponent).join('/')
+    // Read before the trains, so a cut that has finished is never set against a list from before its train.
+    const cutRun = await cutRunOf(repo)
     const [prod, runs, hold, compare] = await Promise.all([
       get<{ object: { sha: string } }>(`/repos/${repo.repo}/git/ref/heads/${branch(repo.prodBranch)}`),
-      get<{ workflow_runs: WorkflowRun[] }>(`/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.releaseWorkflow)}/runs?per_page=10`),
+      get<{ workflow_runs: WorkflowRun[] }>(`${workflowPath(repo, repo.releaseWorkflow)}/runs?per_page=10`),
       readHold(repo),
       compareOf(repo),
     ])
@@ -361,8 +404,10 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
         return at == null ? null : new Date(at).toISOString()
       })(),
       unshipped: compare ? compare.total_commits : null,
-      holdUrl: repo.holdWorkflow ? `https://github.com/${repo.repo}/actions/workflows/${encodeURIComponent(repo.holdWorkflow)}` : null,
+      holdUrl: workflowUrl(repo, repo.holdWorkflow),
       holdChange: holdChangeOf(repo, hold),
+      cutUrl: workflowUrl(repo, repo.cutWorkflow),
+      cut: cutOf(repo, cutRun, runs?.workflow_runs ?? []),
       rerunId: await rerunOf(repo, compare),
       day: (() => {
         const slots = todaySlots(repo, timezone, now())
@@ -477,7 +522,7 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
 
   function read(): Promise<TrainsSnapshot> {
     const fresh = last?.snapshot.lines.some((line) => line.current?.stage === 'deploying') ? DEPLOYING_FRESH_MS : FRESH_MS
-    if (last && now() - last.at < fresh) return holdChanges.size > 0 ? checkHolds(last.snapshot) : Promise.resolve(last.snapshot)
+    if (last && now() - last.at < fresh) return holdChanges.size > 0 || configured.some(isCutting) ? checkAsked(last.snapshot) : Promise.resolve(last.snapshot)
     running ??= build()
       .then((snapshot) => {
         last = { at: now(), snapshot }
@@ -518,11 +563,25 @@ export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Da
       const repo = await repoOf(name)
       if (!repo.holdWorkflow) throw new Error(`The train config names no hold workflow for ${repo.name}.`)
       if (action === 'set' && !reason.trim()) throw new Error('Say why trains should stop.')
-      await send(`/repos/${repo.repo}/actions/workflows/${encodeURIComponent(repo.holdWorkflow)}/dispatches`, {
+      await send(`${workflowPath(repo, repo.holdWorkflow)}/dispatches`, {
         ref: repo.defaultBranch,
         inputs: action === 'set' ? { action, reason: reason.trim() } : { action },
       })
       holdChanges.set(repo.repo, { action, at: now() })
+      return afterAction()
+    },
+    async cut(name) {
+      const repo = await repoOf(name)
+      if (!repo.cutWorkflow) throw new Error(`The train config names no cut workflow for ${repo.name}.`)
+      if (isCutting(repo)) throw new Error(`A train for ${repo.name} is already being cut.`)
+      const hold = await readHold(repo)
+      if (hold) throw new Error(`${repo.name} trains are held by ${hold.by}.`)
+      const run = await send<{ workflow_run_id: number; html_url: string }>(`${workflowPath(repo, repo.cutWorkflow)}/dispatches`, {
+        ref: repo.defaultBranch,
+        inputs: { force: 'true' },
+        return_run_details: true,
+      })
+      if (run) cuts.set(repo.repo, { runId: run.workflow_run_id, url: run.html_url, at: now(), done: false })
       return afterAction()
     },
     async rerun(name, runId) {

@@ -3,11 +3,11 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ShipRow, TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
-import { cardState, cutLabel, dayStops, needsYou, passedBy, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
+import { canCut, cardState, cutLabel, dayStops, needsYou, passedBy, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
 import { api } from '../src/web/api.ts'
 import { readEvery, wentLive } from '../src/web/use-trains.ts'
 
-vi.mock('../src/web/api.ts', () => ({ api: { approveTrain: vi.fn(), holdTrains: vi.fn(), rerunChecks: vi.fn() } }))
+vi.mock('../src/web/api.ts', () => ({ api: { approveTrain: vi.fn(), cutTrain: vi.fn(), holdTrains: vi.fn(), rerunChecks: vi.fn() } }))
 vi.mock('../src/web/toasts.tsx', () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }))
 
 declare global {
@@ -55,6 +55,8 @@ const line: TrainLine = {
   day: null,
   holdUrl: 'https://github.com/acme/api/actions/workflows/release-hold.yml',
   holdChange: null,
+  cutUrl: 'https://github.com/acme/api/actions/workflows/release-train-cut.yml',
+  cut: null,
   rerunId: 11,
   error: null,
 }
@@ -278,13 +280,34 @@ describe('the Releases page', () => {
       <ReleasesPage viewer="ada" trains={{ ...trains, lines: [{ ...line, hold: null, current: null }] }} now={now} onSettings={() => {}} onTrains={() => {}} />,
     )
     act(() => host.querySelector<HTMLButtonElement>('.release-card')!.click())
-    act(() => host.querySelector<HTMLButtonElement>('.release-actions button')!.click())
+    act(() => [...host.querySelectorAll<HTMLButtonElement>('.release-actions button')].find((button) => button.textContent === 'Hold trains')!.click())
     const confirm = () => host.querySelector<HTMLButtonElement>('.release-dialog button[type="submit"]')!
     expect(confirm().disabled).toBe(true)
     typeReason('Database upgrade')
     expect(confirm().disabled).toBe(false)
     await submit()
     expect(api.holdTrains).toHaveBeenCalledWith('acme/api', 'set', 'Database upgrade')
+  })
+
+  it('cuts a train only after showing what is ready and which waiting train it replaces', async () => {
+    vi.mocked(api.cutTrain).mockResolvedValue(trains)
+    const details = openCard({ hold: null, next })
+    const cut = [...details.querySelectorAll<HTMLButtonElement>('.release-actions button')].find((button) => button.textContent === 'Cut train now')!
+    act(() => cut.click())
+    const dialog = host.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('It replaces v1.3.0, which is waiting for approval, and carries its 2 changes too.')
+    expect([...dialog.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['#14 Cache the rates ada', '#15 Trim the logs grace'])
+    expect(dialog.querySelector('a')?.getAttribute('href')).toBe(line.cutUrl)
+    expect(api.cutTrain).not.toHaveBeenCalled()
+    await submit()
+    expect(api.cutTrain).toHaveBeenCalledWith('acme/api')
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('links to the run in place of the button while a train is being cut', () => {
+    const details = openCard({ hold: null, next, cut: cut('cutting') })
+    expect(details.querySelector('.release-actions a')?.getAttribute('href')).toBe(cut('cutting').url)
+    expect(details.querySelector('.release-actions')?.textContent).not.toContain('Cut train now')
   })
 
   it('keeps asking about the train a dialog opened with, and says when that one no longer waits', () => {
@@ -355,6 +378,45 @@ describe('cutLabel', () => {
 
 const change = (action: 'set' | 'release', late: boolean) => ({ action, at: '2026-12-15T11:58:00Z', late })
 
+const cut = (state: 'cutting' | 'none' | 'failed') => ({ state, at: '2026-12-15T11:58:00Z', url: 'https://github.com/acme/api/actions/runs/555' })
+
+describe('canCut', () => {
+  const ready = { number: 14, title: 'Cache the rates', sha: 'd'.repeat(40), author: 'ada' }
+  const open: TrainLine = { ...line, hold: null, next: { ready: [ready], staging: [] } }
+  const cases: { name: string; line: TrainLine; want: boolean }[] = [
+    { name: 'something is ready', line: open, want: true },
+    { name: 'the last cut started no train', line: { ...open, cut: cut('none') }, want: true },
+    { name: 'the commits could not be listed', line: { ...open, next: null }, want: true },
+    { name: 'nothing is ready', line: { ...open, next: { ready: [], staging: [] } }, want: false },
+    { name: 'everything is live', line: { ...open, next: null, unshipped: 0 }, want: false },
+    { name: 'trains are held', line: { ...open, hold: line.hold }, want: false },
+    { name: 'a hold is being set', line: { ...open, holdChange: change('set', false) }, want: false },
+    { name: 'a train is being cut', line: { ...open, cut: cut('cutting') }, want: false },
+    { name: 'the config names no cut workflow', line: { ...open, cutUrl: null }, want: false },
+  ]
+  for (const tt of cases) {
+    it(`is ${tt.want} when ${tt.name}`, () => {
+      expect(canCut(tt.line)).toBe(tt.want)
+    })
+  }
+})
+
+describe('passedBy a cut', () => {
+  const open: TrainLine = { ...line, hold: null }
+  const cases: { name: string; latest: Partial<TrainLine>; want: string | null }[] = [
+    { name: 'nothing changed', latest: {}, want: null },
+    { name: 'the waiting train went', latest: { current: null }, want: null },
+    { name: 'trains were held', latest: { hold: line.hold }, want: 'api trains are held.' },
+    { name: 'someone else is cutting', latest: { cut: cut('cutting') }, want: 'A train for api is already being cut.' },
+    { name: 'a train was cut', latest: { current: { ...line.current!, id: 8, tag: 'v1.4.0' } }, want: 'v1.4.0 has just been cut.' },
+  ]
+  for (const tt of cases) {
+    it(`is ${tt.want ?? 'nothing'} when ${tt.name}`, () => {
+      expect(passedBy({ kind: 'cut', repo: line.repo }, open, { ...trains, lines: [{ ...open, ...tt.latest }] })).toBe(tt.want)
+    })
+  }
+})
+
 describe('cardState', () => {
   const quiet: TrainLine = { ...line, hold: null, current: null }
   const cases: { name: string; line: TrainLine; want: string; dot: string }[] = [
@@ -363,8 +425,15 @@ describe('cardState', () => {
     { name: 'or lifted', line: { ...line, holdChange: change('release', false) }, want: 'Lifting hold', dot: 'live' },
     { name: 'but not once that is late', line: { ...line, holdChange: change('release', true) }, want: 'Held', dot: 'failed' },
     { name: 'then a hold', line, want: 'Held', dot: 'failed' },
+    { name: 'then a train being cut', line: { ...line, hold: null, cut: cut('cutting') }, want: 'Cutting a train', dot: 'live' },
     { name: 'then a train waiting', line: { ...line, hold: null }, want: 'Waiting for approval', dot: 'live' },
     { name: 'then one deploying', line: { ...line, hold: null, current: { ...line.current!, stage: 'deploying' } }, want: 'Deploying', dot: 'live' },
+    {
+      name: 'which a cut does not hide',
+      line: { ...line, hold: null, cut: cut('cutting'), current: { ...line.current!, stage: 'deploying' } },
+      want: 'Deploying',
+      dot: 'live',
+    },
     { name: 'nothing waiting for production, the only green', line: { ...quiet, unshipped: 0 }, want: 'Up to date', dot: 'done' },
     { name: 'commits waiting for a train, hollow', line: quiet, want: 'No train running', dot: '' },
   ]
@@ -405,6 +474,14 @@ describe('needsYou', () => {
     expect(needs.map((need) => [need.text, need.detail, need.href])).toEqual([
       ['api trains are not held yet', 'Asked 2m ago. The hold workflow may have failed.', line.holdUrl],
     ])
+  })
+
+  it.each([
+    { state: 'none' as const, want: 'No api train was cut' },
+    { state: 'failed' as const, want: 'The api train could not be cut' },
+  ])('says "$want", with the run to look at', ({ state, want }) => {
+    const needs = needsYou({ ...trains, lines: [{ ...line, hold: null, current: null, cut: cut(state) }], shipping: [] }, now)
+    expect(needs.map((need) => [need.text, need.href])).toEqual([[want, cut(state).url]])
   })
 
   it('offers no rerun when the newest commit has not failed', () => {
@@ -512,6 +589,8 @@ describe('readEvery', () => {
   const cases: { name: string; line: TrainLine; shown: boolean; want: number }[] = [
     { name: 'a hold is changing', line: { ...quiet, holdChange: change('set', false) }, shown: true, want: 3_000 },
     { name: 'a hold is late', line: { ...quiet, holdChange: change('set', true) }, shown: true, want: 30_000 },
+    { name: 'a train is being cut', line: { ...quiet, cut: cut('cutting') }, shown: true, want: 3_000 },
+    { name: 'a cut started no train', line: { ...quiet, cut: cut('none') }, shown: true, want: 30_000 },
     { name: 'a train deploys', line: { ...line, current: { ...line.current!, stage: 'deploying' } }, shown: false, want: 10_000 },
     { name: 'the page is open', line: quiet, shown: true, want: 30_000 },
     { name: 'the page is closed', line: quiet, shown: false, want: 120_000 },

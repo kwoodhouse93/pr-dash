@@ -148,6 +148,7 @@ export const api = {
   approveTrain: (repo: string, runId: number, decision: 'approved' | 'rejected', comment: string) =>
     post<TrainsSnapshot>('/api/trains/approve', { repo, runId, decision, comment }),
   holdTrains: (repo: string, action: 'set' | 'release', reason: string) => post<TrainsSnapshot>('/api/trains/hold', { repo, action, reason }),
+  cutTrain: (repo: string) => post<TrainsSnapshot>('/api/trains/cut', { repo }),
   rerunChecks: (repo: string, runId: number) => post<TrainsSnapshot>('/api/trains/rerun', { repo, runId }),
   enqueue: (key: string, scope: 'pr' | 'downstack' | 'unapproved', method?: StackMethod) =>
     post<QueueSnapshot>('/api/merge-queue', method ? { key, scope, method } : { key, scope }),

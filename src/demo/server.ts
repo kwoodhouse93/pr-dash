@@ -79,7 +79,8 @@ app.get('/api/merge-queue', (c) => c.json(merges))
 app.get('/api/trains', (c) => c.json(releases))
 app.get('/api/trains/kept', (c) => c.json(null))
 app.post('/api/trains/source', (c) => c.json(releases))
-// A hold is set or lifted a few seconds later, as the workflow would. Nothing else changes the trains.
+// A hold is set or lifted a few seconds later, as the workflow would.
+// A cut takes as long, and what was ready goes into a train that waits for approval.
 app.post('/api/trains/hold', async (c) => {
   const { repo, action, reason } = await body<{ repo: string; action: string; reason: string }>(c)
   const line = releases.lines.find((item) => item.repo === repo)
@@ -89,6 +90,24 @@ app.post('/api/trains/hold', async (c) => {
     setTimeout(() => {
       line.hold = action === 'set' ? { by: VIEWER, reason: reason ?? '', at } : null
       line.holdChange = null
+    }, 6000)
+  }
+  return c.json(releases)
+})
+app.post('/api/trains/cut', async (c) => {
+  const { repo } = await body<{ repo: string }>(c)
+  const line = releases.lines.find((item) => item.repo === repo)
+  if (line?.next && line.cutUrl) {
+    const at = new Date().toISOString()
+    const { ready, staging } = line.next
+    line.cut = { state: 'cutting', at, url: line.cutUrl }
+    setTimeout(() => {
+      const carried = line.current?.stage === 'waiting' ? line.current.pulls : []
+      const run = { id: Date.now(), tag: 'v2.42.0', sha: ready[0]?.sha ?? '', url: line.cutUrl ?? '', stage: 'waiting' as const, startedAt: at, updatedAt: at }
+      line.current = { ...run, pulls: [...ready, ...carried], steps: [], canApprove: true }
+      line.day?.runs.push({ tag: run.tag, stage: run.stage, at })
+      line.next = { ready: [], staging }
+      line.cut = null
     }, 6000)
   }
   return c.json(releases)

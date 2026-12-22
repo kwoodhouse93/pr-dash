@@ -55,15 +55,18 @@ describe('parseTrainConfig', () => {
           releaseWorkflow: 'release.yml',
           holdVariable: 'RELEASE_HOLD',
           holdWorkflow: null,
+          cutWorkflow: null,
           progress: [{ title: 'Deploy', job: 'deploy' }],
         },
       ],
     })
   })
 
-  it('reads the hold workflow when one is named', () => {
-    const config = parseTrainConfig(JSON.stringify({ repos: { 'acme/api': { ...repo, holdWorkflow: 'release-hold.yml' } } }))
-    expect(config.repos[0]?.holdWorkflow).toBe('release-hold.yml')
+  it('reads the hold and cut workflows when they are named', () => {
+    const config = parseTrainConfig(
+      JSON.stringify({ repos: { 'acme/api': { ...repo, holdWorkflow: 'release-hold.yml', cutWorkflow: 'release-train-cut.yml' } } }),
+    )
+    expect(config.repos[0]).toMatchObject({ holdWorkflow: 'release-hold.yml', cutWorkflow: 'release-train-cut.yml' })
   })
 
   const bad: { name: string; body: string; error: RegExp }[] = [
