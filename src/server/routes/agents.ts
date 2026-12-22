@@ -163,8 +163,8 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
     // The link lets its holder into T3 Code on this machine, so it is only made for a dashboard that is on this machine too.
     if (!loopbackOnly) throw new Refused('Pairing with T3 Code is only offered when the dashboard runs on this machine.', 403)
     // With an environment, the pairing is with the T3 Code on that machine, made over SSH with the login given.
-    const { environmentId, ssh } = await read<{ environmentId: unknown; ssh: unknown }>(c)
-    if (environmentId === undefined) return c.json(await t3PairLink())
+    const { environmentId, ssh, signIn } = await read<{ environmentId: unknown; ssh: unknown; signIn: unknown }>(c)
+    if (environmentId === undefined) return c.json(await t3PairLink(signIn === true))
     if (typeof environmentId !== 'string' || typeof ssh !== 'string') throw new Refused('Give the environment and an SSH login for it.')
     return c.json(await t3RemotePairLink(environmentId, ssh.trim()))
   })

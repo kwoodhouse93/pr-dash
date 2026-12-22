@@ -20,6 +20,7 @@ vi.mock('../src/web/api.ts', () => ({
     setAgentProviderEnabled: vi.fn(),
     setRepoAgent: vi.fn(),
     pairT3: vi.fn(),
+    t3SignInCode: vi.fn(),
     pairT3Remote: vi.fn(),
     connectT3: vi.fn(),
     disconnectT3: vi.fn(),
@@ -414,7 +415,7 @@ describe('agent settings and launch', () => {
   it('in a browser, opens the approval page, puts the pairing code on the clipboard and says so', async () => {
     vi.mocked(api.agentChecks).mockResolvedValue(signedOut())
     vi.mocked(api.connectT3).mockResolvedValue({ authorizeUrl: 'http://127.0.0.1:3773/oauth/mcp/authorize?x=1' })
-    vi.mocked(api.pairT3).mockResolvedValue({ pairUrl: 'http://127.0.0.1:3773/pair#token=abc123', origin: 'http://127.0.0.1:3773' })
+    vi.mocked(api.t3SignInCode).mockResolvedValue({ pairUrl: 'http://127.0.0.1:3773/pair#token=abc123', origin: 'http://127.0.0.1:3773' })
     const tab = { location: { replace: vi.fn() }, close: vi.fn() }
     vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
     const writeText = vi.fn(async () => {})
@@ -444,7 +445,7 @@ describe('agent settings and launch', () => {
     await render(<Panel routing={onDevbox()} />)
     await act(async () => button(document, 'Connect').click())
     expect(open).toHaveBeenCalledWith('http://127.0.0.1:3773/oauth/mcp/authorize?x=1', '_blank')
-    expect(api.pairT3).not.toHaveBeenCalled()
+    expect(api.t3SignInCode).not.toHaveBeenCalled()
     vi.mocked(api.agentChecks).mockResolvedValue(signedIn())
     await act(async () => {
       window.dispatchEvent(new CustomEvent('pr-dash:t3-connect', { detail: { ended: true, unanswered: false } }))

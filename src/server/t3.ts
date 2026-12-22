@@ -488,16 +488,23 @@ export async function checkoutProblem(repo: string, folder: string): Promise<str
 
 /** What a browser paired from here may do in T3 Code: read threads and take part in them. Nothing wider. */
 const PAIR_SCOPES = ['orchestration:read', 'orchestration:operate']
+/**
+ * What the code for PR Dash's own sign-in has to carry. T3 Code refuses to approve Full access with a code that
+ * holds less than these. The access itself is still what the user picks on T3 Code's page.
+ */
+const SIGN_IN_SCOPES = [...PAIR_SCOPES, 'settings:write', 'source-control:write']
 
 /**
  * A link that pairs whichever browser opens it with the T3 Code on this machine, so that
- * browser can show T3 Code's threads. It works once, and for five minutes.
+ * browser can show T3 Code's threads. It works once, and for five minutes. With `signIn`, its code is for
+ * approving PR Dash's sign-in on T3 Code's page instead.
  */
-export async function t3PairLink(): Promise<{ pairUrl: string; origin: string }> {
+export async function t3PairLink(signIn = false): Promise<{ pairUrl: string; origin: string }> {
   const origin = t3Origin()
   if (!origin) throw new AgentUnavailable('unreachable', 'T3 Code is not running on this machine. Start it, then try again.')
+  const scopes = signIn ? SIGN_IN_SCOPES : PAIR_SCOPES
   const made = await t3(
-    ['auth', 'pairing', 'create', '--json', '--ttl', '5m', '--label', 'PR Dash', '--base-url', origin, ...PAIR_SCOPES.flatMap((scope) => ['--scope', scope])],
+    ['auth', 'pairing', 'create', '--json', '--ttl', '5m', '--label', 'PR Dash', '--base-url', origin, ...scopes.flatMap((scope) => ['--scope', scope])],
     { timeoutMs: 15_000 },
   )
   const pairUrl = parseJson<{ pairUrl?: string }>(made)?.pairUrl

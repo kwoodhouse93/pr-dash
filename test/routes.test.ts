@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -31,6 +31,22 @@ describe('api routes', () => {
     })
     return { status: response.status, body: (await response.json()) as { error?: string; code?: string } }
   }
+
+  it('makes a sign-in code that T3 Code takes for full access, and keeps a browser pairing to threads', async () => {
+    mkdirSync(path.join(dir, 'userdata'))
+    writeFileSync(path.join(dir, 'userdata', 'server-runtime.json'), JSON.stringify({ origin: 'http://127.0.0.1:3773' }))
+    // Stands in for the t3 command, and hands back the arguments it was given in the link.
+    const t3 = path.join(dir, 't3')
+    writeFileSync(t3, `#!/bin/sh\nprintf '{"pairUrl":"%s"}' "$*"\n`, { mode: 0o755 })
+    vi.stubEnv('T3CODE_HOME', dir)
+    vi.stubEnv('T3_BIN', t3)
+    const scopes = async (body: unknown) => {
+      const { pairUrl } = (await call('POST', '/api/agents/t3/pair', body)).body as { pairUrl?: string }
+      return [...(pairUrl ?? '').matchAll(/--scope (\S+)/g)].map((match) => match[1])
+    }
+    expect(await scopes({})).toEqual(['orchestration:read', 'orchestration:operate'])
+    expect(await scopes({ signIn: true })).toEqual(['orchestration:read', 'orchestration:operate', 'settings:write', 'source-control:write'])
+  })
 
   it('sends an attached video on to the signed link GitHub gives the token, and refuses any other address', async () => {
     vi.stubEnv('GITHUB_TOKEN', 'token')

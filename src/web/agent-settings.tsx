@@ -691,7 +691,7 @@ function RemotePairing({ environment, onPaired }: { environment: T3Environment; 
  */
 async function offerPairingCode() {
   const code = await api
-    .pairT3()
+    .t3SignInCode()
     .then((made) => pairingCode(made.pairUrl))
     .catch(() => null)
   if (!code) return
