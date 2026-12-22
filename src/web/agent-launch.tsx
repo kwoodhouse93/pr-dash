@@ -18,6 +18,7 @@ import { onDesktopEvent } from '../shared/desktop-events.ts'
 import { pullKeyRepo } from '../shared/repos.ts'
 import type { AgentProviderId, AgentRouting, AgentSession } from '../shared/types.ts'
 import { paintAgentLoading } from './agent-loading.ts'
+import { inSight, onSight } from './desktop-window.ts'
 import { flyParcel, markCaught, type Box } from './flight.ts'
 import { AGENTS_BUTTON, pressBox, sendOff } from './send-off.ts'
 import { landed, whoosh } from './sounds.ts'
@@ -78,11 +79,11 @@ function sendOffToAgents(from: Box | null, label: string, away: boolean) {
   if (!away) return void sendOff(AGENTS_BUTTON, from, label)
   // The new tab is in front by the time this page is next seen.
   const onBack = () => {
-    if (document.visibilityState !== 'visible') return
-    document.removeEventListener('visibilitychange', onBack)
+    if (!inSight()) return
+    stop()
     markCaught(document.querySelector(AGENTS_BUTTON))
   }
-  document.addEventListener('visibilitychange', onBack)
+  const stop = onSight(onBack)
 }
 
 /**

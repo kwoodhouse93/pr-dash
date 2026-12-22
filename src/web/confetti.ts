@@ -1,3 +1,4 @@
+import { inSight } from './desktop-window.ts'
 import { reducedMotion } from './motion.tsx'
 import { themeColor } from './theme.ts'
 
@@ -35,7 +36,7 @@ function snowflake(ctx: CanvasRenderingContext2D, size: number) {
  * without taking clicks, and is left out under reduced motion and while the tab is hidden.
  */
 export function confetti() {
-  if (reducedMotion() || document.hidden) return
+  if (reducedMotion() || !inSight()) return
   // A canvas cannot read a token, so the colours are taken as the page draws them.
   const colors = snowflakes ? ['snow', 'snow', 'xmas-gold'].map(themeColor) : TOKENS.map(themeColor)
   const canvas = document.createElement('canvas')
@@ -106,7 +107,7 @@ export function confetti() {
  * Left out under reduced motion and while the tab is hidden.
  */
 export function confettiShower(pieces = 140) {
-  if (reducedMotion() || document.hidden || typeof document.body.animate !== 'function') return
+  if (reducedMotion() || !inSight() || typeof document.body.animate !== 'function') return
   const layer = document.createElement('div')
   layer.className = 'confetti'
   layer.setAttribute('aria-hidden', 'true')

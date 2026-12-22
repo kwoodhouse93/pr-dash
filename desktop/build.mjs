@@ -3,7 +3,7 @@ import { build } from 'esbuild'
 
 rmSync('dist', { recursive: true, force: true })
 await build({
-  entryPoints: { main: 'src/main.ts', preload: 'src/preload.ts' },
+  entryPoints: { main: 'src/main.ts', preload: 'src/preload.ts', 'dashboard-preload': 'src/dashboard-preload.ts' },
   outdir: 'dist',
   outExtension: { '.js': '.cjs' },
   bundle: true,

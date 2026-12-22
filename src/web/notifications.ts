@@ -1,3 +1,5 @@
+import { bringForward, inSight, onSight } from './desktop-window.ts'
+
 /** What shows as a toast in the page. Failures of something you did always do, so they are not a choice here. */
 const TOASTS = ['merged', 'live', 'best', 'held', 'problems', 'unsent', 'linear', 'confirmations'] as const
 /** What also goes to the desktop while the dashboard is not in front. Unsent comments are found as you leave a review, when it always is. */
@@ -61,7 +63,7 @@ export function wantsDesktop(): boolean {
 /** Held by each dashboard tab while it has focus, so one behind it does not send what you are already looking at. */
 const IN_FRONT = 'pr-dash:in-front'
 
-/** Marks this tab as in front for as long as it has focus. Returns what stops that. */
+/** Marks this tab as in front for as long as it has focus and can be seen. Returns what stops that. */
 export function markInFront(): () => void {
   let leave: AbortController | null = null
   const blur = () => {
@@ -69,15 +71,21 @@ export function markInFront(): () => void {
     leave = null
   }
   const focus = () => {
-    if (leave || !navigator.locks) return
+    if (leave || !navigator.locks || !inSight()) return
     leave = new AbortController()
     holdLock(IN_FRONT, 'shared', leave.signal)
   }
-  if (document.hasFocus()) focus()
+  const sight = () => {
+    if (!inSight()) blur()
+    else if (document.hasFocus()) focus()
+  }
+  sight()
+  const stopWatching = onSight(sight)
   window.addEventListener('focus', focus)
   window.addEventListener('blur', blur)
   return () => {
     blur()
+    stopWatching()
     window.removeEventListener('focus', focus)
     window.removeEventListener('blur', blur)
   }
@@ -102,7 +110,7 @@ export function holdLock(name: string, mode: LockMode, signal: AbortSignal, onHe
 }
 
 async function inFront(): Promise<boolean> {
-  if (document.hasFocus()) return true
+  if (inSight() && document.hasFocus()) return true
   const locks = await navigator.locks?.query()
   return locks?.held?.some((lock) => lock.name === IN_FRONT) ?? false
 }
@@ -113,6 +121,7 @@ export async function sendDesktop(kind: DesktopKind, heading: string, body: stri
   const sent = new Notification(heading, { body, tag: `pr-dash:${tag}` })
   sent.onclick = () => {
     window.focus()
+    bringForward()
     sent.close()
   }
 }

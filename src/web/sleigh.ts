@@ -1,3 +1,4 @@
+import { inSight } from './desktop-window.ts'
 /**
  * The merge sleigh: when a merge lands, a sleigh and two reindeer fly across the top of the window, leaving a
  * trail of glitter. Christmas decorations choose whether it flies. Nothing flies with animations off.
@@ -44,7 +45,7 @@ const SLEIGH = `<svg class="xmas-sleigh-art" viewBox="-6 0 246 62" aria-hidden="
 
 /** Flies the sleigh across, once at a time. */
 export function flySleigh() {
-  if (!enabled || flying || reducedMotion() || document.hidden || typeof document.body.animate !== 'function') return
+  if (!enabled || flying || reducedMotion() || !inSight() || typeof document.body.animate !== 'function') return
   flying = true
   const sleigh = document.createElement('div')
   sleigh.className = 'xmas-sleigh'

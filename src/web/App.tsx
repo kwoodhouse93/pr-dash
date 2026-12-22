@@ -20,6 +20,7 @@ import { CommandBox } from './command-box.tsx'
 import { MachinesPage } from './machines.tsx'
 import { MenuProvider } from './menus.tsx'
 import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
+import { reportFrame } from './desktop-window.ts'
 import { askDesktopPermission, markInFront, setNotifications, type NotificationKind } from './notifications.ts'
 import { PAGE_NAMES, PageRail } from './page-rail.tsx'
 import { PrLinksProvider } from './pr-links.tsx'
@@ -92,6 +93,7 @@ export function App() {
   // In a layout effect, so it is set before any effect below raises a notice.
   useLayoutEffect(() => setNotifications(prefs.notifications), [prefs.notifications])
   useEffect(() => markInFront(), [])
+  useEffect(() => reportFrame(), [])
   const setNotification = (kind: NotificationKind, on: boolean) =>
     setPrefs((current) => ({ ...current, notifications: { ...current.notifications, [kind]: on } }))
   // In a layout effect, so the first thing drawn already goes by the choice.

@@ -1,3 +1,4 @@
+import { inSight } from './desktop-window.ts'
 import { load, press, release, setPath } from 'button-sounds'
 
 export type Sound = 'halo-space' | 'halo-shift' | 'halo-soft' | 'halo-hard' | 'tonal-on' | 'tonal-off'
@@ -131,7 +132,7 @@ const CHIMES: Record<Chime, [sound: Sound, rate: number, at: number][]> = {
 
 /** Plays the sound for a notice. Nobody pressed anything, so this is the only sound that plays unprompted. Out of view, the desktop notification makes its own. */
 export function chime(kind: Chime) {
-  if (!enabled || document.hidden) return
+  if (!enabled || !inSight()) return
   if (kind === 'landed' && sleighbellMerges) {
     void sleighbells()
     return

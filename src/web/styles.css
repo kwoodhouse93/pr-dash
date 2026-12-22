@@ -71,6 +71,12 @@ a:hover { text-decoration: underline; }
 .page-btn:hover { background: var(--bg-hover); color: var(--text); }
 .page-btn[aria-current] { background: var(--bg-raised); color: var(--text); box-shadow: inset 2px 0 var(--accent); }
 .page-last { margin-top: auto; }
+/* In the desktop app a tab is laid over the page inside the rail and status bar. Neither says you are on a page then,
+   and both stay above a review or dialog left open behind the tab. */
+[data-covered] :is(.page-rail, .status-bar) { position: relative; z-index: 10000; }
+[data-covered] .page-btn[aria-current]:not(:hover) { background: transparent; color: var(--muted); }
+[data-covered] .page-btn[aria-current] { box-shadow: none; }
+[data-covered] .status-slot[aria-pressed="true"]:not(:hover) { background: transparent; }
 .page-dot { position: absolute; top: 6px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
 .page-dot[data-tone="bad"] { background: var(--red); }
 

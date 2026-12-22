@@ -1,3 +1,4 @@
+import { inSight, onSight } from './desktop-window.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { SyncStatus } from '../shared/sync.ts'
 import { isListName, type ListName, type Snapshot } from '../shared/types.ts'
@@ -181,7 +182,7 @@ export function useSnapshot(page: DashboardPage) {
   useEffect(() => {
     let cancel = false
     const onVisible = () => {
-      if (document.visibilityState !== 'visible') return
+      if (!inSight()) return
       const id = applyId.current
       const page = pageRef.current
       void api
@@ -212,11 +213,11 @@ export function useSnapshot(page: DashboardPage) {
       if (isListName(page)) await refresh()
     })()
     const stop = onChange('snapshot', pull)
-    document.addEventListener('visibilitychange', onVisible)
+    const stopWatching = onSight(onVisible)
     return () => {
       cancel = true
       stop()
-      document.removeEventListener('visibilitychange', onVisible)
+      stopWatching()
     }
   }, [])
 

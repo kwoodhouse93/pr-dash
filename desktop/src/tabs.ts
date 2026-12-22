@@ -191,6 +191,10 @@ export class Tabs {
   /** The state of the machine most in need of a look, or `fine`, as the dashboard page says. Empty while it has no Machines button. */
   private machines = ''
   private fetchingQueue = false
+  /** The room the dashboard's rail and status bar take, in its own units. Null until its page says, and for a build that has neither. */
+  private frame: { rail: number; bar: number } | null = null
+  /** Whether the dashboard was last told a tab covers it. */
+  private covered: boolean | null = null
   // The shell's own page draws the icon, since it is the one page that is always there.
   private readonly dockIcon = new DockIcon((svg) => this.chrome.webContents.executeJavaScript(`(${RASTERIZE})(${JSON.stringify(svg)})`) as Promise<string>)
   private refreshTimer: NodeJS.Timeout | null = null
@@ -249,6 +253,17 @@ export class Tabs {
       else if (command === 'copy-link') this.copyLink()
       else if (command === 'tab-menu' && typeof id === 'number') this.tabMenu(id)
       else if (command === 'apply-update') this.onApplyUpdate()
+    })
+
+    ipcMain.on('dashboard', (event, command: string, rail?: unknown, bar?: unknown) => {
+      if (event.sender !== this.dash) return
+      if (command === 'front') this.activate(this.dashboard.id)
+      else if (command === 'frame' && isLength(rail) && isLength(bar)) {
+        this.frame = rail > 0 || bar > 0 ? { rail, bar } : null
+        // A page that has just loaded knows neither.
+        this.covered = null
+        this.layout()
+      }
     })
 
     for (const event of ['resize', 'enter-full-screen', 'leave-full-screen'] as const) {
@@ -978,7 +993,11 @@ export class Tabs {
    */
   private awake(tab: Tab, adopt?: WebContents): WebContentsView {
     if (tab.view) return tab.view
-    const view = new WebContentsView(adopt ? { webContents: adopt } : { webPreferences: { session: this.session } })
+    const view = new WebContentsView(
+      adopt
+        ? { webContents: adopt }
+        : { webPreferences: { session: this.session, ...(tab.pinned ? { preload: path.join(__dirname, 'dashboard-preload.cjs') } : {}) } },
+    )
     view.setBackgroundColor(this.theme.bg)
     view.setVisible(false)
     tab.view = view
@@ -1058,6 +1077,11 @@ export class Tabs {
     })
     if (tab.pinned) {
       // The dashboard does a few things differently in this app, such as pairing with T3 Code out of sight.
+      // A page that has just loaded has yet to say what room its rail and status bar take.
+      contents.on('did-navigate', () => {
+        this.frame = null
+        this.layout()
+      })
       contents.on('dom-ready', () => void contents.executeJavaScript('window.prDashDesktop = true').catch(() => undefined))
       contents.on('will-navigate', (event) => {
         if (new URL(event.url).origin === new URL(this.dashboardUrl).origin) return
@@ -1175,7 +1199,6 @@ export class Tabs {
     this.activeId = id
     this.noteSeen()
     this.awake(this.active)
-    for (const tab of this.tabs) tab.view?.setVisible(tab.id === id)
     this.layout()
     this.page.focus()
     this.changed()
@@ -1219,9 +1242,24 @@ export class Tabs {
     const top = Math.round(Math.min(STRIP_HEIGHT * zoom, height))
     this.chrome.setBounds({ x: 0, y: 0, width, height })
     const view = this.awake(this.active)
-    view.setBounds({ x: left, y: top, width: Math.max(0, width - left), height: Math.max(0, height - top) })
+    const dash = this.awake(this.dashboard)
+    const page = { x: left, y: top, width: Math.max(0, width - left), height: Math.max(0, height - top) }
+    // A tab lies over the dashboard's middle, so the dashboard's rail and status bar stay where they are round it.
+    const scale = dash.webContents.getZoomFactor()
+    const rail = Math.min(page.width, Math.round((this.frame?.rail ?? 0) * scale))
+    const bar = Math.min(page.height, Math.round((this.frame?.bar ?? 0) * scale))
+    dash.setBounds(page)
+    if (view !== dash) view.setBounds({ x: page.x + rail, y: page.y, width: page.width - rail, height: page.height - bar })
+    for (const tab of this.tabs) tab.view?.setVisible(tab.view === view || (tab.view === dash && this.frame !== null))
     // Adding a view that is already there moves it to the front.
-    this.win.contentView.addChildView(this.overlay ? this.chrome : view)
+    for (const next of this.overlay ? [this.chrome] : view === dash ? [dash] : [dash, view]) this.win.contentView.addChildView(next)
+    this.tellCovered(view !== dash)
+  }
+
+  private tellCovered(covered: boolean) {
+    if (this.covered === covered || this.dash.isDestroyed()) return
+    this.covered = covered
+    void this.dash.executeJavaScript(raiseInPage('pr-dash:covered', covered)).catch(() => undefined)
   }
 
   private changed() {
@@ -1262,6 +1300,10 @@ export class Tabs {
       scene: this.scene,
     })
   }
+}
+
+function isLength(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
 function clampWidth(width: unknown): number {

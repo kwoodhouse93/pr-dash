@@ -1,3 +1,5 @@
+import { inSight as pageInSight, onSight } from './desktop-window.ts'
+
 /**
  * Snow for the Christmas decorations: it drifts down over the page, settles on the merge column's buttons and
  * along the top of the status bar, and falls off a button when it is pressed. It is one canvas over everything
@@ -23,6 +25,7 @@ const FRAME_MS = 1000 / 30
 type Flake = { x: number; y: number; r: number; fall: number; sway: number; alpha: number }
 type Bit = { x: number; y: number; vx: number; vy: number; r: number }
 
+let stopWatching = () => {}
 let canvas: HTMLCanvasElement | null = null
 let ctx: CanvasRenderingContext2D | null = null
 let width = 0
@@ -72,7 +75,7 @@ export function stopSnow() {
   window.removeEventListener('resize', resize)
   window.removeEventListener('pointermove', follow, true)
   window.removeEventListener('pointerdown', shake, true)
-  document.removeEventListener('visibilitychange', wake)
+  stopWatching()
 }
 
 function mount() {
@@ -85,7 +88,7 @@ function mount() {
   window.addEventListener('resize', resize)
   window.addEventListener('pointermove', follow, true)
   window.addEventListener('pointerdown', shake, true)
-  document.addEventListener('visibilitychange', wake)
+  stopWatching = onSight(wake)
 }
 
 /** The canvas has one pixel for each CSS pixel, even on a sharper screen. Soft snow looks no different, and a quarter of the pixels is far cheaper to show. */
@@ -116,9 +119,9 @@ function shake(event: PointerEvent) {
   if (button) knockOff(button)
 }
 
-/** Nothing falls in a hidden tab, and it picks up again where it was. */
+/** Nothing falls while the page is out of sight, and it picks up again where it was. */
 function wake() {
-  if (document.hidden) {
+  if (!pageInSight()) {
     cancelAnimationFrame(frame)
     frame = 0
   } else if (!frame && canvas) {
