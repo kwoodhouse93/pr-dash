@@ -15,6 +15,8 @@ The code is `src/shared/machines.ts` (format and rules) and `src/station` (the s
 
 A reading is a `Sample` in `src/shared/machines.ts`. Memory in use leaves out page cache, which the kernel hands back when asked: on Linux it is `MemTotal` less `MemAvailable`, and the agents' share is their cgroup's `memory.current` less its `file` and `slab_reclaimable` from `memory.stat`. On a devbox most of what the agents' cgroup holds is cache from reading repositories, so `memory.current` alone would put them near their limit when idle. A disk's total leaves out the blocks kept back for root, as `df` does. On a Mac, used memory is active, wired and compressed pages, as Activity Monitor counts it, and `/` counts the whole disk, since the system volume shares it with your files.
 
+Worktrees come from walking `/proc`: each process counts towards the git worktree its working directory is inside, with its branch read from `HEAD`. Processes in a Docker cgroup count towards one `docker` group. Another user's processes cannot be read without root and are left out, as are groups using less than 50 MB and 1% of the CPU. `cpu` is a share of the whole machine, as in a reading.
+
 Settings, as environment variables:
 
 | Variable | Default | |
@@ -31,7 +33,8 @@ Routes:
 |---|---|
 | `GET /manifest` | The manifest file as it is. 404 when there is none |
 | `GET /samples?since=<ms>` | `{ "samples": [...] }`: readings newer than `since`, oldest first, from the last 15 minutes. Without `since`, all of them |
-| `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, starting with the latest |
+| `GET /worktrees` | `{ "worktrees": [...] }`: memory and CPU by git worktree, and Docker's containers as one, measured every 5 seconds. Linux only; empty on a Mac |
+| `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, and one `worktrees` event every 5 seconds, each starting with the latest |
 
 Any other route is 404. A station sends no CORS headers and refuses any request carrying an `Origin` header with 403: only PR Dash's server reads it, and refusing browsers stops a website open on a tailnet device from reading the wake URL. `/stream` takes at most 8 readers at once and answers 503 beyond that.
 

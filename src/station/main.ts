@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { STATION_PORT } from '../shared/machines.ts'
 import { createSampler } from './sampler.ts'
 import { createStation } from './server.ts'
+import { createWorktreeSampler } from './worktrees.ts'
 
 const port = Number(process.env.PORT) || STATION_PORT
 const host = process.env.HOST || '127.0.0.1'
@@ -18,6 +19,7 @@ const agentsCgroup = process.env.STATION_AGENTS_CGROUP ?? 'agents.slice'
 const station = createStation({
   sampler: createSampler({ disks, agentsCgroup: agentsCgroup || null }),
   manifestPath: process.env.STATION_MANIFEST || null,
+  worktrees: createWorktreeSampler(),
 })
 const server = createServer(station.handle)
 

@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Sample } from '../shared/machines.ts'
+import type { WorktreeUsage } from '../shared/machines.ts'
 import { createBuffer, type SampleBuffer } from './buffer.ts'
 import type { Sampler } from './sampler.ts'
+import type { WorktreeSampler } from './worktrees.ts'
 
 /** Readers a station streams to at once. PR Dash needs one; the cap keeps a flood of them from exhausting its memory. */
 const MAX_STREAMS = 8
@@ -14,12 +15,20 @@ export type Station = {
   buffer: SampleBuffer
 }
 
-export function createStation(options: { sampler: Sampler; manifestPath: string | null; intervalMs?: number }): Station {
-  const { sampler, manifestPath, intervalMs = 1000 } = options
+export function createStation(options: {
+  sampler: Sampler
+  manifestPath: string | null
+  intervalMs?: number
+  /** Walking every process is slower than a sample, so it runs less often. */
+  worktrees?: WorktreeSampler
+  worktreesIntervalMs?: number
+}): Station {
+  const { sampler, manifestPath, intervalMs = 1000, worktrees, worktreesIntervalMs = 5000 } = options
   const buffer = createBuffer()
   const listeners = new Set<ServerResponse>()
-  let timer: ReturnType<typeof setInterval> | undefined
+  let timers: ReturnType<typeof setInterval>[] = []
   let sampling = false
+  let usage: WorktreeUsage[] = []
 
   async function tick() {
     // A slow tick (a hung `vm_stat`) is not stacked on: the next one waits its turn.
@@ -36,12 +45,23 @@ export function createStation(options: { sampler: Sampler; manifestPath: string 
     }
   }
 
+  async function walkWorktrees() {
+    if (!worktrees) return
+    try {
+      usage = await worktrees.sample()
+      for (const listener of listeners) send(listener, 'worktrees', usage)
+    } catch (error) {
+      console.error('station: reading worktrees failed', error)
+    }
+  }
+
   function stream(request: IncomingMessage, response: ServerResponse) {
     response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
     // Sent at once, so a reader knows it is connected before the next tick.
     response.write(': station\n\n')
     const latest = buffer.latest()
     if (latest) send(response, 'sample', latest)
+    if (worktrees) send(response, 'worktrees', usage)
     listeners.add(response)
     request.on('close', () => listeners.delete(response))
   }
@@ -61,6 +81,7 @@ export function createStation(options: { sampler: Sampler; manifestPath: string 
     else if (request.method !== 'GET') reply(response, 404, { error: 'Not found.' })
     else if (url.pathname === '/manifest') void manifest(response)
     else if (url.pathname === '/samples') reply(response, 200, { samples: buffer.since(Number(url.searchParams.get('since')) || 0) })
+    else if (url.pathname === '/worktrees') reply(response, 200, { worktrees: usage })
     else if (url.pathname === '/stream') {
       if (listeners.size >= MAX_STREAMS) reply(response, 503, { error: 'Too many readers.' })
       else stream(request, response)
@@ -71,20 +92,22 @@ export function createStation(options: { sampler: Sampler; manifestPath: string 
     handle,
     buffer,
     start() {
-      if (timer) return
+      if (timers.length > 0) return
       void tick()
-      timer = setInterval(() => void tick(), intervalMs)
+      void walkWorktrees()
+      timers = [setInterval(() => void tick(), intervalMs)]
+      if (worktrees) timers.push(setInterval(() => void walkWorktrees(), worktreesIntervalMs))
     },
     stop() {
-      clearInterval(timer)
-      timer = undefined
+      for (const timer of timers) clearInterval(timer)
+      timers = []
       for (const listener of listeners) listener.end()
       listeners.clear()
     },
   }
 }
 
-function send(response: ServerResponse, event: string, data: Sample) {
+function send(response: ServerResponse, event: string, data: unknown) {
   response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
 }
 

@@ -128,3 +128,30 @@ describe('station server', () => {
     expect(station.buffer.latest()?.at).toBeGreaterThan(1)
   })
 })
+
+describe('station worktrees', () => {
+  const usage = [{ path: '/home/dev/repo', branch: 'main', kind: 'worktree' as const, memoryBytes: 1e9, cpu: 0.2 }]
+
+  it('serves the latest worktrees, and streams them', async () => {
+    const station = createStation({
+      sampler: fakeSampler(),
+      manifestPath: null,
+      intervalMs: 10,
+      worktrees: { sample: async () => usage },
+      worktreesIntervalMs: 10,
+    })
+    const server = createServer(station.handle)
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+    running = { station, server }
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    expect(await (await fetch(`${base}/worktrees`)).json()).toEqual({ worktrees: [] })
+
+    station.start()
+    const response = await fetch(`${base}/stream`)
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+    let text = ''
+    while (!text.includes(`event: worktrees\ndata: ${JSON.stringify(usage)}`)) text += (await reader.read()).value ?? ''
+    await reader.cancel()
+    expect(await (await fetch(`${base}/worktrees`)).json()).toEqual({ worktrees: usage })
+  })
+})

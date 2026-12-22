@@ -2,3 +2,4 @@
 export { BUFFER_MS, createBuffer, type SampleBuffer } from './buffer.ts'
 export { createSampler, type Sampler, type SamplerOptions } from './sampler.ts'
 export { createStation, type Station } from './server.ts'
+export { createWorktreeSampler, type WorktreeSampler } from './worktrees.ts'
