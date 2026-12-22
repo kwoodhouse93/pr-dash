@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### Machines in the desktop app's sidebar
+
+Once you add a devbox in Settings, the desktop app's sidebar has a Machines link at the bottom, between Merge queue and Settings. It opens the same list as the Machines button in the top bar, and shows the same dot when a machine wants a look. The sidebar is part of the app itself, so the app has to be installed again to get it.
+
+![The foot of the sidebar, with a red dot by Machines](media/2026-12-22/sidebar-machines.png)
+
 ### Cut a train now
 
 You can cut a release train from the Releases page instead of waiting for the next slot. Open a repository's card and press Cut train now: it lists what is ready and says if it replaces a train that is waiting for approval. The new train still needs approval before it deploys. If nothing could ship, a line at the top says so and links to the run that says why.

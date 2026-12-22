@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { onDesktopEvent } from '../shared/desktop-events.ts'
 import type { MachineListing, MachinePowerAction, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
 import { type Level, type MachineState, memoryLines, worstState } from '../shared/machines.ts'
 import { api } from './api.ts'
@@ -52,8 +53,28 @@ export function MachinesButton({
   const states = shown.flatMap((machine) => feed.ticks.get(machine.id)?.state ?? [])
   const pip = buttonState(states)
   const label = pip ? `Machines · ${stateWord(pip)}` : 'Machines'
+  const button = useRef<HTMLButtonElement>(null)
+  // The desktop app's sidebar reads this off the page, to link to the machines while this button is here and to show its pip.
+  useEffect(() => {
+    document.documentElement.dataset.machines = pip ?? 'fine'
+  }, [pip])
+  useEffect(
+    () => () => {
+      delete document.documentElement.dataset.machines
+    },
+    [],
+  )
+  // The sidebar's link opens the list. One already open stays, as it may have been left open behind another tab.
+  useEffect(
+    () =>
+      onDesktopEvent(window, 'pr-dash:machines', () => {
+        if (button.current?.getAttribute('aria-expanded') !== 'true') button.current?.click()
+      }),
+    [],
+  )
   return (
     <ClickCard
+      buttonRef={button}
       id="machines"
       className="tool-btn machines-tool"
       ariaLabel={label}

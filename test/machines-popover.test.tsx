@@ -99,6 +99,24 @@ describe('the machines button', () => {
     act(() => [...document.querySelectorAll('button')].find((button) => button.textContent === 'All machines')!.click())
     expect(onAllMachines).toHaveBeenCalledOnce()
   })
+
+  it('tells the desktop app its state, and opens when the sidebar asks', () => {
+    const { dataset } = document.documentElement
+    render(<MachinesButton machines={demoMachines()} onMachines={() => {}} onAllMachines={() => {}} />)
+    act(() => FakeEventSource.last.emit('tick', { machines: [tick('devbox-ada', 'fine')] }))
+    expect(dataset.machines).toBe('fine')
+    act(() => FakeEventSource.last.emit('tick', { machines: [tick('devbox-ada', 'busy')] }))
+    expect(dataset.machines).toBe('busy')
+    const ask = () => act(() => void window.dispatchEvent(new CustomEvent('pr-dash:machines', { detail: null })))
+    ask()
+    expect(document.querySelector('.machines-pop')).not.toBeNull()
+    // Asked again, it stays open.
+    ask()
+    expect(document.querySelector('.machines-pop')).not.toBeNull()
+    act(() => root?.unmount())
+    root = null
+    expect(dataset.machines).toBeUndefined()
+  })
 })
 
 describe('a machine in the popover', () => {

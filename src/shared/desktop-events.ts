@@ -11,6 +11,8 @@ export const DESKTOP_PAGES: readonly DesktopPage[] = ['list', 'agents', 'release
 export type DesktopEvents = {
   /** Show this page. */
   'pr-dash:page': DesktopPage
+  /** Open the list of machines, which is a popup on the top bar's button and not a page. */
+  'pr-dash:machines': null
   /**
    * Pairing with T3 Code moved on in a tab: it paired with `origin`, it failed, the user asked not to be
    * offered it again, or with `show` asked to see where it is set up.

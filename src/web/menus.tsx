@@ -1,4 +1,14 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './icons.tsx'
 import { dismiss, soundFor } from './sounds.ts'
@@ -197,6 +207,7 @@ export function ClickCard({
   panelClassName,
   align = 'start',
   disabled = false,
+  buttonRef,
   children,
 }: {
   id: string
@@ -207,10 +218,13 @@ export function ClickCard({
   /** Which edge of the button the popup lines up with. */
   align?: 'start' | 'end'
   disabled?: boolean
+  /** The button, for something elsewhere that opens the popup by pressing it. */
+  buttonRef?: RefObject<HTMLButtonElement | null>
   children: ReactNode
 }) {
   const menu = useMenu()
-  const ref = useRef<HTMLButtonElement>(null)
+  const own = useRef<HTMLButtonElement>(null)
+  const ref = buttonRef ?? own
   const open = menu.active?.id === id && menu.active.element === ref.current
   useEffect(() => {
     if (disabled && open) menu.close()

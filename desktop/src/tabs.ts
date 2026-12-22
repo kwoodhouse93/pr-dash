@@ -188,6 +188,8 @@ export class Tabs {
   private settingsAttention = ''
   /** Whether release trains are set up, as the dashboard page says. The sidebar links to them only then. */
   private releases = false
+  /** The state of the machine most in need of a look, or `fine`, as the dashboard page says. Empty while it has no Machines button. */
+  private machines = ''
   private fetchingQueue = false
   // The shell's own page draws the icon, since it is the one page that is always there.
   private readonly dockIcon = new DockIcon((svg) => this.chrome.webContents.executeJavaScript(`(${RASTERIZE})(${JSON.stringify(svg)})`) as Promise<string>)
@@ -239,6 +241,7 @@ export class Tabs {
       else if (command === 'flight-target' && key) this.flightTarget(key)
       else if (command === 'sidebar-width' && typeof id === 'number') this.setWidth(id)
       else if (command === 'dashboard' && DESKTOP_PAGES.includes(key as DashboardPage)) this.showDashboard(key as DashboardPage)
+      else if (command === 'machines') this.showMachines()
       else if (command === 'back') this.back()
       else if (command === 'forward') this.forward()
       else if (command === 'reload') this.reload()
@@ -343,6 +346,12 @@ export class Tabs {
     const contents = this.dash
     if (page === 'list' && dashboardPage(this.dashboard.url) === 'list') return
     void contents.executeJavaScript(raiseInPage('pr-dash:page', page)).catch(() => undefined)
+  }
+
+  /** The machines are a popup on the dashboard's top bar, so it opens over whichever page was last there. */
+  private showMachines() {
+    this.activate(this.dashboard.id)
+    void this.dash.executeJavaScript(raiseInPage('pr-dash:machines', null)).catch(() => undefined)
   }
 
   private setSidebar(patch: Partial<SidebarState>) {
@@ -524,11 +533,12 @@ export class Tabs {
     const contents = this.dash
     if (contents.isDestroyed() || contents.isLoading()) return
     // The page also says, on its root element, what in Settings wants putting right, if anything.
-    const [raw, attention, releases] = (await contents.executeJavaScript(
-      `[localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)}), document.documentElement.dataset.settingsAttention ?? '', document.documentElement.dataset.releases ?? '']`,
-    )) as [unknown, unknown, unknown]
+    const [raw, attention, releases, machines] = (await contents.executeJavaScript(
+      `[localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)}), document.documentElement.dataset.settingsAttention ?? '', document.documentElement.dataset.releases ?? '', document.documentElement.dataset.machines ?? '']`,
+    )) as [unknown, unknown, unknown, unknown]
     this.settingsAttention = typeof attention === 'string' ? attention : ''
     this.releases = releases === 'on'
+    this.machines = typeof machines === 'string' ? machines : ''
     if (typeof raw !== 'string') return
     const { views, sort, theme, animations, t3Origin, t3PairPrompt, seasonal, christmas } = JSON.parse(raw) as {
       views?: Record<string, { flat?: unknown } | undefined>
@@ -1238,6 +1248,7 @@ export class Tabs {
       queue: this.queue,
       settingsAttention: this.settingsAttention,
       releases: this.releases,
+      machines: this.machines,
       grouping: GROUPINGS.find((item) => item.value === this.sidebar.grouping)!.label,
       earlierOpen: this.sidebar.earlierOpen,
       activeId: this.activeId,

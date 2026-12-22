@@ -21,6 +21,7 @@ const commands = new Set([
   'flight-target',
   'sidebar-width',
   'dashboard',
+  'machines',
 ])
 
 contextBridge.exposeInMainWorld('shell', {

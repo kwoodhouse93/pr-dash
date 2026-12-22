@@ -45,6 +45,9 @@ for (const [id, page] of [
     if (event.button === 0) send('dashboard', page)
   }
 }
+$('machines-link').onmousedown = (event) => {
+  if (event.button === 0) send('machines')
+}
 
 // The page sits over everything right of the sidebar, so the strip's view is
 // raised for the length of a drag to keep hearing the pointer.
@@ -347,6 +350,11 @@ function render() {
     $('queue-link').title = state.queue ? state.queue.label : ''
     $('queue-status').hidden = !queued
     $('queue-status').replaceChildren(...(queued ? queueStatus(state.queue) : []))
+    $('machines-link').hidden = !state.machines
+    const machinesPip = state.machines !== '' && state.machines !== 'fine'
+    $('machines-link').title = machinesPip ? `Machines · ${state.machines[0].toUpperCase()}${state.machines.slice(1)}` : ''
+    $('machines-pip').hidden = !machinesPip
+    $('machines-pip').dataset.state = state.machines
     $('settings-link').className = classes('row', onDashboard && state.dashboard === 'settings' && 'active')
     $('settings-link').title = state.settingsAttention || ''
     $('settings-attention').hidden = !state.settingsAttention
