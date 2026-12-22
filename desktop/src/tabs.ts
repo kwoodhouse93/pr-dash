@@ -606,9 +606,9 @@ export class Tabs {
   }
 
   /** A pairing link from the dashboard's server, which only makes one for a page of its own. So the dashboard page asks. */
-  private async pairLink(): Promise<{ pairUrl: string; origin: string }> {
+  private async pairLink(signIn = false): Promise<{ pairUrl: string; origin: string }> {
     const made = (await this.dash.executeJavaScript(
-      `fetch('/api/agents/t3/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(async (res) => ({ ok: res.ok, body: await res.json().catch(() => ({})) }))`,
+      `fetch('/api/agents/t3/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '${JSON.stringify({ signIn })}' }).then(async (res) => ({ ok: res.ok, body: await res.json().catch(() => ({})) }))`,
     )) as { ok: boolean; body: { pairUrl?: unknown; origin?: unknown; error?: unknown } }
     const { pairUrl, origin } = made.body
     if (!made.ok || typeof pairUrl !== 'string' || typeof origin !== 'string' || !isWebUrl(origin) || !pairUrl.startsWith(`${origin}/`)) {
@@ -623,7 +623,7 @@ export class Tabs {
    */
   private connectT3(url: string, from: Tab) {
     const tab = this.create(url, { after: from })
-    const code = this.pairLink()
+    const code = this.pairLink(true)
       .then(({ pairUrl }) => pairingCode(pairUrl))
       .catch(() => null)
     tab.connect = { origin: new URL(url).origin, code, dismissed: false, retries: 0 }

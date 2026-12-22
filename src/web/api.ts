@@ -124,6 +124,8 @@ export const api = {
     return request<Transcript>(`/api/agents/session?${params}`)
   },
   pairT3: () => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', {}),
+  /** A code for approving PR Dash's sign-in on T3 Code's page, which can carry more than a browser's pairing. */
+  t3SignInCode: () => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', { signIn: true }),
   pairT3Remote: (environmentId: string, ssh: string) => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', { environmentId, ssh }),
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),
   disconnectT3: () => post<Snapshot>('/api/agents/t3/disconnect', {}),
