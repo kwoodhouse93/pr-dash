@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { MachineHistory, MachineReading, MachineTick } from '../shared/machine-list.ts'
+import type { MachineHistory, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
 import type { WorktreeUsage } from '../shared/machines.ts'
 
 /** How much each trace covers. The server keeps the same. */
@@ -10,9 +10,10 @@ export type MachineFeed = {
   ticks: Map<string, MachineTick>
   readings: Map<string, MachineReading[]>
   worktrees: Map<string, WorktreeUsage[]>
+  sessions: Map<string, MachineSession[]>
 }
 
-export const EMPTY_FEED: MachineFeed = { ticks: new Map(), readings: new Map(), worktrees: new Map() }
+export const EMPTY_FEED: MachineFeed = { ticks: new Map(), readings: new Map(), worktrees: new Map(), sessions: new Map() }
 
 /** The feed after one event from the stream. Readings older than a trace's span fall off the front. */
 export function feedAfter(feed: MachineFeed, event: string, data: unknown): MachineFeed {
@@ -24,6 +25,7 @@ export function feedAfter(feed: MachineFeed, event: string, data: unknown): Mach
   const ticks = (data as { machines?: MachineTick[] }).machines ?? []
   const readings = new Map<string, MachineReading[]>()
   const worktrees = new Map<string, WorktreeUsage[]>()
+  const sessions = new Map<string, MachineSession[]>()
   for (const tick of ticks) {
     const kept = feed.readings.get(tick.id) ?? []
     const reading = tick.reading
@@ -33,8 +35,10 @@ export function feedAfter(feed: MachineFeed, event: string, data: unknown): Mach
     } else readings.set(tick.id, kept)
     const usage = tick.worktrees ?? feed.worktrees.get(tick.id)
     if (usage) worktrees.set(tick.id, usage)
+    const running = tick.sessions ?? feed.sessions.get(tick.id)
+    if (running) sessions.set(tick.id, running)
   }
-  return { ticks: new Map(ticks.map((tick) => [tick.id, tick])), readings, worktrees }
+  return { ticks: new Map(ticks.map((tick) => [tick.id, tick])), readings, worktrees, sessions }
 }
 
 let feed = EMPTY_FEED

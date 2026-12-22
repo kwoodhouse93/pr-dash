@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { machines as demoMachines } from '../src/demo/data.ts'
-import type { MachineListing, MachineReading, MachineTick } from '../src/shared/machine-list.ts'
+import type { MachineListing, MachineReading, MachineSession, MachineTick } from '../src/shared/machine-list.ts'
 import type { MachineState } from '../src/shared/machines.ts'
 import { api } from '../src/web/api.ts'
 import { feedAfter, EMPTY_FEED } from '../src/web/machine-feed.ts'
@@ -111,11 +111,11 @@ describe('a machine in the popover', () => {
     vi.clearAllMocks()
   })
 
-  function render(listing: MachineListing, state: MachineTick | null, readings: MachineReading[] = [], onMachines = vi.fn()) {
+  function render(listing: MachineListing, state: MachineTick | null, readings: MachineReading[] = [], onMachines = vi.fn(), sessions: MachineSession[] = []) {
     const container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    act(() => root?.render(<MachineRow machine={listing} tick={state} readings={readings} onMachines={onMachines} />))
+    act(() => root?.render(<MachineRow machine={listing} tick={state} readings={readings} sessions={sessions} onMachines={onMachines} />))
     return onMachines
   }
 
@@ -184,6 +184,58 @@ describe('a machine in the popover', () => {
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.machine-confirm button')].find((button) => button.textContent === 'Stop')!.click())
     expect(api.machinePower).toHaveBeenCalledWith('devbox-ada', 'stop', true)
     expect(onMachines).toHaveBeenCalledWith([])
+  })
+
+  const sessions: MachineSession[] = [
+    { kind: 'agent', status: 'waiting', number: 1290, title: 'Merge conflict', harness: 'T3 Code', memoryBytes: 2 * GB, cpu: 0.1 },
+    { kind: 'agent', status: 'working', number: 806, title: 'CI failure', harness: 'Orca', memoryBytes: 9 * GB, cpu: 0.41 },
+    { kind: 'worktree', status: 'other', number: 77, title: 'Faster tests', harness: null, memoryBytes: 1 * GB, cpu: 0.02 },
+    { kind: 'docker', status: 'other', number: null, title: 'Docker', harness: null, memoryBytes: 3 * GB, cpu: 0.05 },
+  ]
+  const rows = () => [...document.querySelectorAll<HTMLElement>('.machine-session:not(.head)')]
+  const fold = () => document.querySelector<HTMLButtonElement>('.machine-fold')
+
+  it('keeps what runs folded shut on a machine that is coping, until opened', () => {
+    render(machine('devbox-ada'), tick('devbox-ada', 'busy'), [], vi.fn(), sessions)
+    expect(fold()?.textContent).toBe('4 running')
+    expect(fold()?.getAttribute('aria-expanded')).toBe('false')
+    expect(rows()).toHaveLength(0)
+    act(() => fold()!.click())
+    expect(
+      rows().map((row) => [
+        row.querySelector<HTMLElement>('.machine-session-dot')?.dataset.status,
+        row.querySelector('.machine-session-number')?.textContent,
+        row.querySelector('.machine-session-title')?.textContent,
+        [...row.querySelectorAll('.machine-figure')].map((cell) => cell.textContent),
+      ]),
+    ).toEqual([
+      ['waiting', '#1290', 'Merge conflict · T3 Code', ['2.0 GB', '10%']],
+      ['working', '#806', 'CI failure · Orca', ['9.0 GB', '41%']],
+      ['other', '#77', 'Faster tests · worktree', ['1.0 GB', '2%']],
+      ['other', '', 'Docker', ['3.0 GB', '5%']],
+    ])
+  })
+
+  it('opens what runs by itself on a struggling machine', () => {
+    render(machine('devbox-ada'), tick('devbox-ada', 'struggling'), [], vi.fn(), sessions)
+    expect(fold()?.getAttribute('aria-expanded')).toBe('true')
+    expect(rows()).toHaveLength(4)
+  })
+
+  it('marks in red the session holding the most memory, only while the machine is short of room', () => {
+    render(machine('devbox-ada'), tick('devbox-ada', 'struggling'), [], vi.fn(), sessions)
+    expect(document.querySelectorAll('[data-heaviest]')).toHaveLength(1)
+    expect(document.querySelector('[data-heaviest]')?.textContent).toBe('9.0 GB')
+    act(() => root?.unmount())
+    render(machine('devbox-ada'), tick('devbox-ada', 'fine'), [], vi.fn(), sessions)
+    act(() => fold()!.click())
+    expect(document.querySelectorAll('[data-heaviest]')).toHaveLength(0)
+  })
+
+  it('names the sessions that stop with a machine', () => {
+    render(machine('devbox-ada'), tick('devbox-ada', 'fine'), [], vi.fn(), sessions)
+    act(() => power()!.click())
+    expect(document.querySelector('.machine-confirm p')?.textContent).toBe('#1290 Merge conflict, #806 CI failure, #77 Faster tests, Docker stop with it.')
   })
 
   it('draws a trace for each resource, with the lines it must stay under', () => {

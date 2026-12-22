@@ -46,8 +46,9 @@ const SHAPES: Record<string, Shape> = {
     disk: 0.63,
     bootedAgo: 3 * HOUR + 12 * 60_000,
     worktrees: [
-      { path: '/home/ada/work/billing', branch: 'ada/invoice-retries', kind: 'worktree', memoryBytes: 7.4 * GB, cpu: 0.31 },
-      { path: '/home/ada/work/ledger', branch: 'feat/ledger-import', kind: 'worktree', memoryBytes: 4.2 * GB, cpu: 0.16 },
+      { path: '/home/ada/code/api', branch: 'ada/usage-counters', kind: 'worktree', memoryBytes: 11.2 * GB, cpu: 0.41 },
+      { path: '/home/ada/worktrees/api/rate-limit-by-key', branch: 'ada/rate-limit-by-key', kind: 'worktree', memoryBytes: 7.8 * GB, cpu: 0.29 },
+      { path: '/home/ada/worktrees/ledger/import', branch: 'feat/ledger-import', kind: 'worktree', memoryBytes: 5.1 * GB, cpu: 0.18 },
       { path: null, branch: null, kind: 'docker', memoryBytes: 2.9 * GB, cpu: 0.05 },
     ],
   },

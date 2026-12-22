@@ -1,10 +1,12 @@
 import { type ReactNode, useState } from 'react'
-import type { MachineListing, MachinePowerAction, MachineReading, MachineTick } from '../shared/machine-list.ts'
+import type { MachineListing, MachinePowerAction, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
 import { type Level, type MachineState, memoryLines, worstState } from '../shared/machines.ts'
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
 import { TRACE_MS, type MachineFeed, useMachineFeed } from './machine-feed.ts'
 import { ClickCard, CloseButton, PopBody, useMenuClose } from './menus.tsx'
+import { Fold } from './motion.tsx'
+import { fold } from './sounds.ts'
 import { toastError } from './toasts.tsx'
 
 const GB = 1024 ** 3
@@ -105,6 +107,7 @@ export function MachinesPanel({
             machine={machine}
             tick={feed.ticks.get(machine.id) ?? null}
             readings={feed.readings.get(machine.id) ?? []}
+            sessions={feed.sessions.get(machine.id) ?? []}
             onMachines={onMachines}
           />
         ))}
@@ -125,11 +128,13 @@ export function MachineRow({
   machine,
   tick,
   readings,
+  sessions = [],
   onMachines,
 }: {
   machine: MachineListing
   tick: MachineTick | null
   readings: MachineReading[]
+  sessions?: MachineSession[]
   onMachines: (machines: MachineListing[]) => void
 }) {
   const [confirming, setConfirming] = useState(false)
@@ -172,6 +177,7 @@ export function MachineRow({
       {confirming ? (
         <div className="menu-confirm machine-confirm" role="group" aria-label={`Stop ${machine.name}`}>
           <h4>Stop {machine.name}?</h4>
+          {sessions.length > 0 ? <p>{sessions.map(sessionName).join(', ')} stop with it.</p> : null}
           <div>
             <button type="button" className="ghost" autoFocus onClick={() => setConfirming(false)}>
               Cancel
@@ -182,7 +188,12 @@ export function MachineRow({
           </div>
         </div>
       ) : null}
-      {!quiet && reading ? <Stats machine={machine} tick={tick!} readings={readings} /> : null}
+      {!quiet && reading ? (
+        <>
+          <Stats machine={machine} tick={tick!} readings={readings} />
+          <Sessions sessions={sessions} state={state} />
+        </>
+      ) : null}
     </section>
   )
 }
@@ -293,5 +304,69 @@ export function Trace({
       ))}
       {d ? <path className="machine-trace-line" d={d} /> : null}
     </svg>
+  )
+}
+
+/** What a line is: an agent's harness, or a worktree. Docker's title says it already. */
+function tagOf(session: MachineSession): string | null {
+  return session.kind === 'agent' ? session.harness : session.kind === 'worktree' ? 'worktree' : null
+}
+
+function sessionName(session: MachineSession): string {
+  return session.number === null ? session.title : `#${session.number} ${session.title}`
+}
+
+/** A session's line shows its memory in red when it holds the most on a machine that is short of room. */
+export function heaviest(sessions: MachineSession[], state: MachineState): MachineSession | null {
+  if (state !== 'busy' && state !== 'struggling') return null
+  return sessions.reduce<MachineSession | null>((most, session) => ((session.memoryBytes ?? 0) > (most?.memoryBytes ?? 0) ? session : most), null)
+}
+
+/** The fold under a machine's resources. Shut until opened, except on a struggling machine, which opens it by itself. */
+export function Sessions({ sessions, state }: { sessions: MachineSession[]; state: MachineState }) {
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  if (sessions.length === 0) return <p className="machine-none">Nothing running</p>
+  const open = chosen ?? state === 'struggling'
+  const red = heaviest(sessions, state)
+  return (
+    <>
+      <button
+        type="button"
+        className="machine-fold"
+        aria-expanded={open}
+        onClick={() => {
+          fold(!open)
+          setChosen(!open)
+        }}
+      >
+        <Icon name="fold" />
+        {sessions.length} running
+      </button>
+      <Fold open={open}>
+        <div className="machine-sessions">
+          <div className="machine-session head">
+            <span />
+            <span />
+            <span />
+            <span className="machine-figure">Memory</span>
+            <span className="machine-figure">CPU</span>
+          </div>
+          {sessions.map((session, index) => (
+            <div key={`${session.number}:${session.title}:${index}`} className="machine-session">
+              <span className="machine-session-dot" data-status={session.status} aria-hidden="true" />
+              <span className="machine-session-number">{session.number === null ? '' : `#${session.number}`}</span>
+              <span className="machine-session-title">
+                {session.title}
+                {tagOf(session) ? <span className="machine-session-harness"> · {tagOf(session)}</span> : null}
+              </span>
+              <span className="machine-figure" data-heaviest={session === red ? '' : undefined}>
+                {session.memoryBytes === null ? '' : `${(session.memoryBytes / GB).toFixed(1)} GB`}
+              </span>
+              <span className="machine-figure">{session.cpu === null ? '' : `${Math.round(session.cpu * 100)}%`}</span>
+            </div>
+          ))}
+        </div>
+      </Fold>
+    </>
   )
 }

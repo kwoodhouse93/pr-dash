@@ -8,7 +8,10 @@ import { startChangeProbes } from './change-probes.ts'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
 import { openDatabase } from './db.ts'
+import { createSessionPlacer } from './machine-sessions.ts'
 import { createMachineStreams } from './machine-streams.ts'
+import { orcaEnvironments } from './orca.ts'
+import { readRemotes } from './t3-remotes.ts'
 import { createMachines } from './machines.ts'
 import { startMergeWorker } from './merge-worker.ts'
 import { isLoopback } from './origin.ts'
@@ -21,7 +24,17 @@ const db = openDatabase()
 const port = Number(process.env.PORT ?? 4317)
 const hostname = process.env.HOST ?? '127.0.0.1'
 const machines = createMachines(db)
-const machineStreams = createMachineStreams(() => machines.list())
+const machineStreams = createMachineStreams(() => machines.list(), {
+  sessions: createSessionPlacer({
+    writes: () => db.writes(),
+    pulls: () => {
+      const snap = db.snapshot()
+      return [...snap.pullRequests, ...snap.reviewPullRequests]
+    },
+    t3Origins: () => Object.fromEntries(Object.entries(readRemotes()).map(([id, remote]) => [id, remote.origin])),
+    orcaNames: async () => Object.fromEntries((await orcaEnvironments()).map((environment) => [environment.id, environment.name])),
+  }),
+})
 const app = createApp(db, { loopbackOnly: isLoopback(hostname), address: `http://${hostname}:${port}`, machines, machineStreams })
 
 const webRoot = path.resolve('dist/web')

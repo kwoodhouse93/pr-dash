@@ -45,7 +45,26 @@ export type MachineTick = {
   cost: { today: number; currency: string } | null
   /** Sent on the first tick and whenever they change. */
   worktrees?: WorktreeUsage[]
+  /** What is running there, most memory first. Sent on the first tick and whenever it changes. */
+  sessions?: MachineSession[]
 }
 
 /** A machine's last two minutes, sent when the stream opens, oldest first. */
 export type MachineHistory = { id: string; readings: MachineReading[] }
+
+/**
+ * One line in what runs on a machine: an agent session PR Dash started, a worktree its station reports, or Docker.
+ * A worktree on an agent session's branch is folded into that session's line.
+ */
+export type MachineSession = {
+  kind: 'agent' | 'worktree' | 'docker'
+  /** Working is an agent at it; waiting is an agent waiting for you; other is anything else using the machine. */
+  status: 'working' | 'waiting' | 'other'
+  number: number | null
+  title: string
+  /** The harness running it, such as `T3 Code`. Null for a worktree no agent session is known in. */
+  harness: string | null
+  /** Null when the station reports nothing for it. */
+  memoryBytes: number | null
+  cpu: number | null
+}
