@@ -7,7 +7,7 @@ import type { MachineListing, MachineReading, MachineSession, MachineTick } from
 import type { MachineState } from '../src/shared/machines.ts'
 import { api } from '../src/web/api.ts'
 import { feedAfter, EMPTY_FEED } from '../src/web/machine-feed.ts'
-import { buttonState, MachineRow, MachinesButton, stateWord, wantsMachinesButton } from '../src/web/machines.tsx'
+import { buttonState, MachineRow, MachinesButton, sessionCount, stateWord, wantsMachinesButton } from '../src/web/machines.tsx'
 import { MenuProvider } from '../src/web/menus.tsx'
 import { FakeEventSource } from './support/event-source.ts'
 
@@ -269,5 +269,25 @@ describe('the feed', () => {
     expect(feed.readings.get('devbox-ada')?.map((item) => item.at)).toEqual([3000, 122_500])
     // Worktrees not sent on a tick are the ones sent before.
     expect(feed.worktrees.get('devbox-ada')).toEqual([])
+  })
+})
+
+describe('how many are running', () => {
+  const line = (kind: 'agent' | 'worktree', status: 'working' | 'waiting' | 'other') => ({
+    kind,
+    status,
+    number: null,
+    title: '',
+    harness: null,
+    memoryBytes: null,
+    cpu: null,
+  })
+
+  it('leaves out agents between turns, but not other worktrees', () => {
+    expect(sessionCount([line('agent', 'working'), line('agent', 'waiting'), line('agent', 'other'), line('worktree', 'other')])).toBe('3 running')
+  })
+
+  it('says paused when that is all there is', () => {
+    expect(sessionCount([line('agent', 'other'), line('agent', 'other')])).toBe('2 paused')
   })
 })

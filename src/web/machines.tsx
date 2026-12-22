@@ -323,6 +323,12 @@ export function heaviest(sessions: MachineSession[], state: MachineState): Machi
   return sessions.reduce<MachineSession | null>((most, session) => ((session.memoryBytes ?? 0) > (most?.memoryBytes ?? 0) ? session : most), null)
 }
 
+/** What the fold says. An agent between turns is listed but is not running, so it counts only when nothing else is there. */
+export function sessionCount(sessions: MachineSession[]): string {
+  const paused = sessions.filter((session) => session.kind === 'agent' && session.status === 'other').length
+  return paused === sessions.length ? `${paused} paused` : `${sessions.length - paused} running`
+}
+
 /** The fold under a machine's resources. Shut until opened, except on a struggling machine, which opens it by itself. */
 export function Sessions({ sessions, state }: { sessions: MachineSession[]; state: MachineState }) {
   const [chosen, setChosen] = useState<boolean | null>(null)
@@ -341,7 +347,7 @@ export function Sessions({ sessions, state }: { sessions: MachineSession[]; stat
         }}
       >
         <Icon name="fold" />
-        {sessions.length} running
+        {sessionCount(sessions)}
       </button>
       <Fold open={open}>
         <div className="machine-sessions">
