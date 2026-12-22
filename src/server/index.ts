@@ -8,6 +8,7 @@ import { startChangeProbes } from './change-probes.ts'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
 import { openDatabase } from './db.ts'
+import { createMachineStreams } from './machine-streams.ts'
 import { createMachines } from './machines.ts'
 import { startMergeWorker } from './merge-worker.ts'
 import { isLoopback } from './origin.ts'
@@ -20,7 +21,8 @@ const db = openDatabase()
 const port = Number(process.env.PORT ?? 4317)
 const hostname = process.env.HOST ?? '127.0.0.1'
 const machines = createMachines(db)
-const app = createApp(db, { loopbackOnly: isLoopback(hostname), address: `http://${hostname}:${port}`, machines })
+const machineStreams = createMachineStreams(() => machines.list())
+const app = createApp(db, { loopbackOnly: isLoopback(hostname), address: `http://${hostname}:${port}`, machines, machineStreams })
 
 const webRoot = path.resolve('dist/web')
 if (existsSync(path.join(webRoot, 'index.html'))) {
@@ -34,6 +36,7 @@ const probes = startChangeProbes(db, tracker.note)
 startBackgroundSync(db, probes.live)
 startAgentWatch(db, agentProviders)
 machines.startWatch()
+machineStreams.start()
 
 serve({ fetch: app.fetch, port, hostname }, () => {
   console.log(`pr-dash API on http://${hostname}:${port}`)

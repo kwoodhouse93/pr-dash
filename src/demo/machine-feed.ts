@@ -1,0 +1,105 @@
+import type { Connect } from '../server/machine-streams.ts'
+import { HISTORY_MS } from '../server/machine-streams.ts'
+import type { Sample, WorktreeUsage } from '../shared/machines.ts'
+
+// Invented readings for the demo's machines, so the Machines popover moves as a real one would.
+// devbox-ada climbs towards struggling over a minute, stays there a while and falls back; the rest are calm.
+
+const GB = 1024 ** 3
+const HOUR = 60 * 60_000
+/** devbox-ada's climb, top and fall, in seconds, round and round. */
+const CYCLE_S = 150
+const CLIMB_S = 60
+const TOP_S = 40
+/** Where in its cycle devbox-ada starts, so a picture taken as the demo opens finds it near the top. */
+const START_S = 50
+
+type Shape = {
+  cpus: number
+  memoryGb: number
+  /** Each is a share at a moment `t` seconds into the demo. */
+  cpu: (t: number) => number
+  memory: (t: number) => number
+  disk: number
+  bootedAgo: number
+  worktrees?: WorktreeUsage[]
+}
+
+/** A wobble that looks like noise but is the same every run. */
+const wobble = (t: number, seed: number) => Math.sin(t / 3.1 + seed) * 0.5 + Math.sin(t / 1.3 + seed * 2.7) * 0.3 + Math.sin(t / 7.7 + seed * 1.9) * 0.2
+
+/** 0 when devbox-ada is calm, 1 at the top of its climb. */
+function strain(t: number): number {
+  const at = (((t + START_S) % CYCLE_S) + CYCLE_S) % CYCLE_S
+  if (at < CLIMB_S) return at / CLIMB_S
+  if (at < CLIMB_S + TOP_S) return 1
+  return Math.max(0, 1 - (at - CLIMB_S - TOP_S) / (CYCLE_S - CLIMB_S - TOP_S))
+}
+
+const SHAPES: Record<string, Shape> = {
+  'devbox-ada': {
+    cpus: 8,
+    memoryGb: 32,
+    cpu: (t) => 0.3 + 0.68 * strain(t) + 0.05 * wobble(t, 1),
+    memory: (t) => 0.46 + 0.42 * strain(t) + 0.008 * wobble(t, 2),
+    disk: 0.63,
+    bootedAgo: 3 * HOUR + 12 * 60_000,
+    worktrees: [
+      { path: '/home/ada/work/billing', branch: 'ada/invoice-retries', kind: 'worktree', memoryBytes: 7.4 * GB, cpu: 0.31 },
+      { path: '/home/ada/work/ledger', branch: 'feat/ledger-import', kind: 'worktree', memoryBytes: 4.2 * GB, cpu: 0.16 },
+      { path: null, branch: null, kind: 'docker', memoryBytes: 2.9 * GB, cpu: 0.05 },
+    ],
+  },
+  'devbox-milton': {
+    cpus: 4,
+    memoryGb: 16,
+    cpu: (t) => 0.14 + 0.06 * wobble(t, 3),
+    memory: (t) => 0.31 + 0.01 * wobble(t, 4),
+    disk: 0.44,
+    bootedAgo: 26 * HOUR,
+  },
+  local: {
+    cpus: 12,
+    memoryGb: 36,
+    cpu: (t) => 0.22 + 0.08 * wobble(t, 5),
+    memory: (t) => 0.58 + 0.01 * wobble(t, 6),
+    disk: 0.57,
+    bootedAgo: 5 * 24 * HOUR,
+  },
+}
+
+const clamp = (share: number) => Math.min(1, Math.max(0, share))
+
+function sampleOf(shape: Shape, at: number, started: number): Sample {
+  const t = (at - started) / 1000
+  const totalBytes = shape.memoryGb * GB
+  const usedBytes = Math.round(clamp(shape.memory(t)) * totalBytes)
+  return {
+    at,
+    cpu: clamp(shape.cpu(t)),
+    cpus: shape.cpus,
+    // The agents hold most of what is used; the rest is the system and Docker.
+    memory: { usedBytes, totalBytes, agentsBytes: Math.round(usedBytes * 0.92), swapUsedBytes: 0, swapTotalBytes: 0 },
+    pressure: { cpu: null, memory: null, io: null },
+    disks: [{ mount: '/', usedBytes: shape.disk * 500 * GB, totalBytes: 500 * GB, inodes: 0.2 }],
+    io: null,
+    oomKills: 0,
+    bootedAt: started - shape.bootedAgo,
+  }
+}
+
+/** Plays a demo machine: two minutes of past readings at once, then one a second, and its worktrees every few. */
+export function demoStations(started: number): Connect {
+  return (machine, events) => {
+    const shape = SHAPES[machine.id]
+    if (!shape) return { stop() {} }
+    const now = Date.now()
+    for (let at = now - HISTORY_MS + 1000; at <= now; at += 1000) events.sample(sampleOf(shape, at, started))
+    events.worktrees(shape.worktrees ?? [])
+    const timers = [
+      setInterval(() => events.sample(sampleOf(shape, Date.now(), started)), 1000),
+      setInterval(() => events.worktrees(shape.worktrees ?? []), 5000),
+    ]
+    return { stop: () => timers.forEach(clearInterval) }
+  }
+}
