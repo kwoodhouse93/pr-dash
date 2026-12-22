@@ -94,6 +94,7 @@ export async function recentInspectSessions(since: number): Promise<AgentThread[
       {
         provider: 'inspect',
         threadId: found.id,
+        place: 'Cloud',
         environmentId: null,
         title: found.title || 'Inspect session',
         status,

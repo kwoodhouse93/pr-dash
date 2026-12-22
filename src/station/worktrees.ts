@@ -56,6 +56,14 @@ export function readBranch(root: string): string | null {
   }
 }
 
+/** The git worktree a directory is inside, or null outside one. */
+export function worktreeRoot(dir: string): string | null {
+  for (let at = dir; ; at = path.dirname(at)) {
+    if (existsSync(path.join(at, '.git'))) return at
+    if (path.dirname(at) === at) return null
+  }
+}
+
 function read(file: string): string | null {
   try {
     return readFileSync(file, 'utf8')

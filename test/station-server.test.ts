@@ -155,3 +155,29 @@ describe('station worktrees', () => {
     expect(await (await fetch(`${base}/worktrees`)).json()).toEqual({ worktrees: usage })
   })
 })
+
+describe('station Claude Code sessions', () => {
+  const open = { id: 's1', title: 'Fix the build', status: 'waiting' as const, worktree: '/home/dev/repo', branch: 'main', startedAt: 1, viaT3: false }
+
+  it('serves the sessions, and streams them when a reader connects and when they change', async () => {
+    let sessions = [open]
+    const station = createStation({ sampler: fakeSampler(), manifestPath: null, claude: { sample: async () => sessions }, claudeIntervalMs: 5 })
+    const server = createServer(station.handle)
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+    running = { station, server }
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    station.start()
+    await new Promise((wait) => setTimeout(wait, 30))
+    expect(await (await fetch(`${base}/sessions`)).json()).toEqual({ sessions: [open] })
+
+    const reader = (await fetch(`${base}/stream`)).body!.pipeThrough(new TextDecoderStream()).getReader()
+    let text = ''
+    while (!text.includes('event: sessions\n')) text += (await reader.read()).value ?? ''
+    await new Promise((wait) => setTimeout(wait, 30))
+    sessions = []
+    while (!text.includes('event: sessions\ndata: []\n\n')) text += (await reader.read()).value ?? ''
+    // Reads that found nothing new sent nothing.
+    expect(text.match(/event: sessions\n/g)).toHaveLength(2)
+    await reader.cancel()
+  })
+})

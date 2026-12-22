@@ -43,9 +43,9 @@ describe('reading threads', () => {
   function reader(answer: (name: string, args: Record<string, unknown>) => unknown) {
     const clock = { now: 0 }
     const tool = vi.fn(async (name: string, args: Record<string, unknown>) => answer(name, args))
-    const { going: threads, unread } = createT3Threads(tool as never, () => clock.now)
+    const { going: threads, unread, listed } = createT3Threads(tool as never, () => clock.now)
     const calls = (name: string) => tool.mock.calls.filter(([called]) => called === name).length
-    return { clock, threads, unread, calls }
+    return { clock, threads, unread, listed, calls }
   }
 
   it('answers with what it knows, and reads each worktree once', async () => {
@@ -95,7 +95,7 @@ describe('reading threads', () => {
 
   it('keeps the last answer for a while when T3 Code stops answering, and waits longer to ask again', async () => {
     let up = true
-    const { clock, threads, calls } = reader((name) => {
+    const { clock, threads, listed, calls } = reader((name) => {
       if (!up) throw new Error('T3 Code is not running.')
       return name === 't3_thread_list' ? { threads: [{ threadId: 'a', status: 'running' }] } : { thread: {} }
     })
@@ -107,8 +107,10 @@ describe('reading threads', () => {
     await settle()
     clock.now = READ_MS + 1
     expect(threads([null])).toHaveLength(1)
+    expect(listed([null, 'never-asked'])).toEqual([null, 'never-asked'])
     clock.now = STALE_MS
     expect(threads([null])).toEqual([])
+    expect(listed([null])).toEqual([])
     expect(calls('t3_thread_list')).toBe(2)
     clock.now = READ_MS + RETRY_MS
     threads([null])

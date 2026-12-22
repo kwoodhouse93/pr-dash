@@ -1,12 +1,21 @@
-import { LOCAL_ENVIRONMENT, sessionActive } from './agents.ts'
+import { LOCAL_ENVIRONMENT, providerLabel, sessionActive } from './agents.ts'
 import type { AgentProviderId, AgentSession, AgentSessionStatus } from './types.ts'
+
+/** What lists a session: a provider PR Dash can start agents with, or Claude Code open on a machine, which its station reports. */
+export type ThreadSource = AgentProviderId | 'claude'
+
+export function sourceLabel(source: ThreadSource): string {
+  return source === 'claude' ? 'Claude Code' : providerLabel(source)
+}
 
 /** A session the Agents page lists from its provider's own list, whoever started it. */
 export type AgentThread = {
-  provider: AgentProviderId
+  provider: ThreadSource
   threadId: string
   /** The T3 Code environment it runs in. Null is this machine, and every session of another provider. */
   environmentId: string | null
+  /** The machine it runs on, or Cloud. Null when that is not known. */
+  place: string | null
   title: string
   status: ShownStatus
   /** Its pull requests that are not known to be closed, whether or not they are on a list here. */
@@ -34,7 +43,7 @@ export const NO_THREADS: AgentThreads = { threads: [], machines: {}, unread: [] 
 /** A session's status, or `paused` for one between turns, which only a list of threads can tell from waiting for an answer. */
 export type ShownStatus = AgentSessionStatus | 'paused'
 
-const threadKey = (provider: AgentProviderId, environmentId: string | null, threadId: string) => `${provider}:${environmentId ?? ''}:${threadId}`
+const threadKey = (provider: ThreadSource, environmentId: string | null, threadId: string) => `${provider}:${environmentId ?? ''}:${threadId}`
 const keyOf = (thread: AgentThread) => threadKey(thread.provider, thread.environmentId, thread.threadId)
 
 /** Where a thread was read from, as `unread` names it. */

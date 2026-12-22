@@ -1,9 +1,10 @@
-import type { AgentThreads } from '../shared/agent-threads.ts'
+import type { AgentThread, AgentThreads } from '../shared/agent-threads.ts'
 import { AGENT_PROVIDERS, isCloudProvider, LOCAL_ENVIRONMENT, providerEnabled, t3ThreadUrl } from '../shared/agents.ts'
 import type { MachineListing } from '../shared/machine-list.ts'
-import type { AgentRouting } from '../shared/types.ts'
+import type { ClaudeSession } from '../shared/machines.ts'
+import type { AgentRouting, PullRequest } from '../shared/types.ts'
 import type { CloudSessions } from './cloud-sessions.ts'
-import { machineOf } from './machine-sessions.ts'
+import { machineOf, openClaude, t3Machines } from './machine-sessions.ts'
 import type { T3Threads } from './t3-threads.ts'
 
 /** A machine is named as Settings has it. One that is not there goes by the first part of its T3 Code's address. */
@@ -17,11 +18,12 @@ function nameOf(environmentId: string | null, machines: MachineListing[], t3Orig
 
 /**
  * What each provider lists as the user's, for the Agents page: every thread going in this machine's T3 Code and in
- * each linked one PR Dash knows the address of, and the recent sessions at the cloud providers that are switched on.
- * Unlike the Machines popover's, these include threads on a machine that is not in Settings.
+ * each linked one PR Dash knows the address of, the Claude Code sessions open on each machine, and the recent sessions
+ * at the cloud providers that are switched on. Unlike the Machines popover's, these include threads on a machine that is
+ * not in Settings.
  */
 export function agentThreads(
-  from: { t3?: T3Threads; cloud?: CloudSessions },
+  from: { t3?: T3Threads; cloud?: CloudSessions; claude?: Map<string, ClaudeSession[]>; pulls?: PullRequest[] },
   t3Origins: Record<string, string>,
   machines: MachineListing[],
   routing: AgentRouting | null = null,
@@ -35,14 +37,31 @@ export function agentThreads(
   const going = (from.t3?.going(environments) ?? []).map(({ worktree: _, status, ...thread }) => ({
     ...thread,
     provider: 't3' as const,
+    place: nameOf(thread.environmentId, machines, t3Origins),
     status: status === 'working' ? ('running' as const) : status,
     // A browser paired with that machine's T3 Code shows the thread at its own address.
     url: t3ThreadUrl(thread.environmentId ? t3Origins[thread.environmentId] : null, thread.url) ?? thread.url,
     tookMs: null,
     costUsd: null,
   }))
+  const t3Listed = t3Machines(from.t3?.listed(environments) ?? [], machines, t3Origins)
+  const claude = openClaude(from.claude ?? new Map(), from.pulls ?? [], t3Listed).map(
+    ({ machine, session, pull }): AgentThread => ({
+      provider: 'claude',
+      threadId: session.id,
+      environmentId: null,
+      place: machines.find((item) => item.id === machine)?.name ?? null,
+      title: session.title,
+      status: session.status === 'idle' ? 'paused' : session.status === 'working' ? 'running' : 'waiting',
+      pulls: pull ? [{ repo: pull.repo, number: pull.number }] : [],
+      url: null,
+      createdAt: new Date(session.startedAt).toISOString(),
+      tookMs: null,
+      costUsd: null,
+    }),
+  )
   return {
-    threads: [...going, ...(from.cloud?.recent(clouds) ?? [])],
+    threads: [...going, ...claude, ...(from.cloud?.recent(clouds) ?? [])],
     machines: Object.fromEntries(names),
     unread: [...(from.t3?.unread(environments) ?? []).map((id) => id ?? LOCAL_ENVIRONMENT), ...(from.cloud?.unread(clouds) ?? [])],
   }

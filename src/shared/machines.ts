@@ -253,3 +253,17 @@ export type WorktreeUsage = {
   memoryBytes: number
   cpu: number
 }
+
+/** A Claude Code session open on a machine, as its station reports it. No prompt or reply is ever part of it. */
+export type ClaudeSession = {
+  id: string
+  title: string
+  /** Waiting is for an answer, such as a permission. Idle has finished its turn. */
+  status: 'working' | 'waiting' | 'idle'
+  /** The git worktree it was started in. Null outside one. */
+  worktree: string | null
+  branch: string | null
+  startedAt: number
+  /** T3 Code started it, so it is the engine under one of T3 Code's threads. */
+  viaT3: boolean
+}

@@ -1,8 +1,18 @@
 import type { Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { MachineHistory, MachineListing, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
-import { cpuLevel, diskLevel, diskUse, machineLevel, machineState, memoryLevel, type Sample, type WorktreeUsage } from '../shared/machines.ts'
-import { createBuffer, createSampler, createWorktreeSampler, type SampleBuffer } from '../station/index.ts'
+import {
+  cpuLevel,
+  diskLevel,
+  diskUse,
+  machineLevel,
+  machineState,
+  memoryLevel,
+  type ClaudeSession,
+  type Sample,
+  type WorktreeUsage,
+} from '../shared/machines.ts'
+import { createBuffer, createClaudeSampler, createSampler, createWorktreeSampler, type SampleBuffer } from '../station/index.ts'
 import { createSseParser } from './sse.ts'
 
 /** How much of each machine is kept, which is what the popover's traces cover. */
@@ -18,12 +28,16 @@ export const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000]
 const HOUR_MS = 60 * 60_000
 
 /** What a source hears from a machine. */
-export type FeedEvents = { sample(sample: Sample): void; worktrees(usage: WorktreeUsage[]): void }
+export type FeedEvents = { sample(sample: Sample): void; worktrees(usage: WorktreeUsage[]): void; claude(sessions: ClaudeSession[]): void }
 export type Source = { stop(): void }
 /** Starts listening to a machine. The demo hands in its own, to play invented machines. */
 export type Connect = (machine: MachineListing, events: FeedEvents) => Source
-/** What runs on each machine, from the machines and the worktrees their stations report. */
-export type PlaceSessions = (machines: MachineListing[], worktrees: Map<string, WorktreeUsage[]>) => Map<string, MachineSession[]>
+/** What runs on each machine, from the machines and the worktrees and Claude Code sessions their stations report. */
+export type PlaceSessions = (
+  machines: MachineListing[],
+  worktrees: Map<string, WorktreeUsage[]>,
+  claude: Map<string, ClaudeSession[]>,
+) => Map<string, MachineSession[]>
 
 type Feed = {
   /** What the source was started with. When it changes, the source is started again. */
@@ -32,6 +46,7 @@ type Feed = {
   buffer: SampleBuffer
   heardAt: number | null
   worktrees: WorktreeUsage[]
+  claude: ClaudeSession[]
 }
 
 /** The run a machine's cost today is counted from: when it booted, and when it was last heard from. */
@@ -41,6 +56,8 @@ export type MachineStreams = {
   start(): () => void
   ticks(): MachineTick[]
   history(): MachineHistory[]
+  /** The Claude Code sessions open on each shown machine that answers, by its id. */
+  claude(): Map<string, ClaudeSession[]>
   subscribe(listener: (ticks: MachineTick[]) => void): () => void
 }
 
@@ -69,7 +86,7 @@ export function createMachineStreams(
     for (const machine of wanted.values()) {
       if (feeds.has(machine.id)) continue
       const buffer = createBuffer(HISTORY_MS)
-      const feed: Feed = { stationUrl: machine.stationUrl, buffer, heardAt: null, worktrees: [], source: { stop() {} } }
+      const feed: Feed = { stationUrl: machine.stationUrl, buffer, heardAt: null, worktrees: [], claude: [], source: { stop() {} } }
       feeds.set(machine.id, feed)
       feed.source = connect(machine, {
         sample(sample) {
@@ -82,6 +99,9 @@ export function createMachineStreams(
         },
         worktrees(usage) {
           if (feeds.get(machine.id) === feed) feed.worktrees = usage
+        },
+        claude(sessions) {
+          if (feeds.get(machine.id) === feed) feed.claude = sessions
         },
       })
     }
@@ -111,11 +131,17 @@ export function createMachineStreams(
     }
   }
 
+  function claude(): Map<string, ClaudeSession[]> {
+    const at = now()
+    // What a machine last said of its sessions is not known to hold once it stops answering.
+    return new Map([...feeds].filter(([, feed]) => feed.heardAt !== null && at - feed.heardAt < SILENT_MS).map(([id, feed]) => [id, feed.claude]))
+  }
+
   function ticks(): MachineTick[] {
     const at = now()
     const shown = list().filter((machine) => machine.shown)
     const worktrees = new Map(shown.map((machine) => [machine.id, feeds.get(machine.id)?.worktrees ?? []]))
-    const placed = options.sessions?.(shown, worktrees)
+    const placed = options.sessions?.(shown, worktrees, claude())
     return shown.map((machine) => tickOf(machine, at, placed?.get(machine.id) ?? []))
   }
 
@@ -136,6 +162,7 @@ export function createMachineStreams(
       }
     },
     ticks,
+    claude,
     history() {
       return list().flatMap((machine) => {
         const feed = machine.shown ? feeds.get(machine.id) : undefined
@@ -186,6 +213,8 @@ export function costToday(perHour: number, run: Run | null, now: number, up: boo
 export function localSource(events: FeedEvents): Source {
   const sampler = createSampler({ disks: ['/'], agentsCgroup: null })
   const worktrees = createWorktreeSampler()
+  const claude = createClaudeSampler()
+  let asking = false
   let sampling = false
   const sample = async () => {
     // A slow sample is not stacked on: the next waits its turn.
@@ -206,9 +235,21 @@ export function localSource(events: FeedEvents): Source {
       console.error('machines: reading worktrees failed', error)
     }
   }
+  const ask = async () => {
+    if (asking) return
+    asking = true
+    try {
+      events.claude(await claude.sample())
+    } catch (error) {
+      console.error('machines: reading Claude Code sessions failed', error)
+    } finally {
+      asking = false
+    }
+  }
   void sample()
   void walk()
-  const timers = [setInterval(() => void sample(), TICK_MS), setInterval(() => void walk(), WORKTREES_MS)]
+  void ask()
+  const timers = [setInterval(() => void sample(), TICK_MS), setInterval(() => void walk(), WORKTREES_MS), setInterval(() => void ask(), WORKTREES_MS)]
   return { stop: () => timers.forEach(clearInterval) }
 }
 
@@ -255,6 +296,7 @@ export function stationSource(stationUrl: string, events: FeedEvents, fetcher: t
             events.sample(sample)
           })
         else if (event === 'worktrees') read(data, (usage) => Array.isArray(usage) && events.worktrees(usage as WorktreeUsage[]))
+        else if (event === 'sessions') read(data, (sessions) => Array.isArray(sessions) && events.claude(sessions as ClaudeSession[]))
       })
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
       for (;;) {

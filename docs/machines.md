@@ -19,6 +19,8 @@ Worktrees come from walking `/proc`: each process counts towards the git worktre
 
 On a Mac the same comes from `ps` and `lsof`. Processes working in `~/Library` are left out, since macOS may ask the user before letting PR Dash look in another app's folder. There is no `docker` group, because Docker's containers run inside a virtual machine there.
 
+Claude Code sessions come from `claude agents --json`, run as the station's own user, so sessions of another user are not seen. Each run costs about 0.2 s of CPU and 115 MB, so the station looks at the session files in `~/.claude/sessions` every 5 seconds and runs `claude` only when one has changed, or 30 seconds have passed. With no session open it is not run at all. The files are undocumented, so all that is read from them is whether T3 Code started a session. A session is reported with its name, status, worktree and branch, never its prompts or replies. PR Dash leaves out one that it already lists as a T3 Code thread or an Orca agent.
+
 Settings, as environment variables:
 
 | Variable | Default | |
@@ -36,7 +38,8 @@ Routes:
 | `GET /manifest` | The manifest file as it is. 404 when there is none |
 | `GET /samples?since=<ms>` | `{ "samples": [...] }`: readings newer than `since`, oldest first, from the last 15 minutes. Without `since`, all of them |
 | `GET /worktrees` | `{ "worktrees": [...] }`: memory and CPU by git worktree, and Docker's containers as one, measured every 5 seconds |
-| `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, and one `worktrees` event every 5 seconds, each starting with the latest |
+| `GET /sessions` | `{ "sessions": [...] }`: the Claude Code sessions open on the machine |
+| `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, and one `worktrees` event every 5 seconds, and one `sessions` event when the Claude Code sessions change, each starting with the latest |
 
 Any other route is 404. A station sends no CORS headers and refuses any request carrying an `Origin` header with 403: only PR Dash's server reads it, and refusing browsers stops a website open on a tailnet device from reading the wake URL. `/stream` takes at most 8 readers at once and answers 503 beyond that.
 

@@ -114,6 +114,7 @@ export function recentCursorAgents(since: number): Promise<AgentThread[]> {
           {
             provider: 'cursor',
             threadId: agent.id,
+            place: 'Cloud',
             environmentId: null,
             title: agent.name || 'Grok Build agent',
             status,
