@@ -11,16 +11,18 @@ import {
 } from '../../shared/agents.ts'
 import { threadFix } from '../../shared/feedback.ts'
 import type { AgentProviderId, PullRequest } from '../../shared/types.ts'
+import { agentThreads } from '../agent-threads.ts'
 import { agentChecks, launchAgent, wholeStackOf } from '../agents.ts'
 import { messageOf, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
 import { fetchPullFeedback } from '../github-feedback.ts'
 import { installedOrcaAgents, openOrcaWorktree, orcaEnvironments, replyToOrcaAgent } from '../orca.ts'
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
+import { t3Origins } from '../t3-remotes.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes } from './http.ts'
 
-export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
+export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, t3Threads }) => {
   app.post('/api/pulls/agents', async (c) => {
     const body = await read<{ key: string; provider: unknown }>(c)
     const parsed = parseAgentRequest(body)
@@ -49,6 +51,9 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address }) => {
 
   // The slow half of Settings' Agents card. The choices it sits beside come with the snapshot.
   app.get('/api/agents/checks', async (c) => c.json(await agentChecks(db)))
+
+  // Without a reader handed in, as in tests, T3 Code is not asked.
+  app.get('/api/agents/threads', (c) => c.json(agentThreads(t3Threads, t3Origins(), machines?.list() ?? [])))
 
   app.post('/api/agents', async (c) => {
     const { defaultProvider, fallbackProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup, provider, enabled } = await read<{

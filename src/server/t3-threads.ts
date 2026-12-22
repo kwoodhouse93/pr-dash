@@ -1,15 +1,9 @@
+import type { AgentThread } from '../shared/agent-threads.ts'
 import { t3Tool } from './t3-mcp.ts'
+import { remoteThreadLink } from './t3.ts'
 
 /** A T3 Code thread that is going, whoever started it. */
-export type T3LiveThread = {
-  threadId: string
-  /** Null is the T3 Code on this machine. */
-  environmentId: string | null
-  title: string
-  /** Waiting is for an answer from the user. Paused is between turns, such as while it watches a pull request. */
-  status: 'working' | 'waiting' | 'paused'
-  /** The pull requests T3 Code has linked to it that are still open. */
-  pulls: { repo: string; number: number }[]
+export type T3LiveThread = AgentThread & {
   /** Null while its worktree is being made, and for a thread that works in the project's own folder. */
   worktree: string | null
 }
@@ -20,6 +14,8 @@ type ListedThread = {
   status?: unknown
   waitingForInput?: unknown
   relationshipToParent?: unknown
+  link?: unknown
+  createdAt?: unknown
   pullRequests?: { repository?: unknown; number?: unknown; state?: unknown }[]
 }
 
@@ -33,6 +29,15 @@ export const READ_MS = 10_000
 export const RETRY_MS = 60_000
 /** How long the last answer stands while T3 Code does not give another. */
 export const STALE_MS = 60_000
+
+/**
+ * Where a thread opens. The list links to it as `[title](t3-thread://v2/environment/thread)`, which only T3 Code
+ * understands, but that names this machine's own environment, which a page's address needs.
+ */
+function pageOf(threadId: string, environmentId: string | null, link: unknown): string | null {
+  const id = environmentId ?? /\(t3-thread:\/\/v2\/([^/)]+)\//.exec(typeof link === 'string' ? link : '')?.[1]
+  return id ? remoteThreadLink(id, threadId) : null
+}
 
 /** The threads in what `t3_thread_list` answered. A subagent works in its parent's worktree, so it is not one of its own. */
 export function liveThreads(listed: ListedThread[], environmentId: string | null): Omit<T3LiveThread, 'worktree'>[] {
@@ -50,6 +55,8 @@ export function liveThreads(listed: ListedThread[], environmentId: string | null
             ? [{ repo: pull.repository, number: pull.number }]
             : [],
         ),
+        url: pageOf(thread.threadId, environmentId, thread.link),
+        createdAt: typeof thread.createdAt === 'string' ? thread.createdAt : new Date().toISOString(),
       } satisfies Omit<T3LiveThread, 'worktree'>,
     ]
   })
@@ -57,12 +64,19 @@ export function liveThreads(listed: ListedThread[], environmentId: string | null
 
 type Environment = { reading: boolean; nextAt: number; readAt: number; threads: T3LiveThread[]; worktrees: Map<string, string | null> }
 
+export type T3Threads = {
+  /** What is known now of the threads going in these environments, null being the one on this machine. */
+  going(environments: (string | null)[]): T3LiveThread[]
+  /** Which of these are being read with nothing recent known, so that they gave no threads says nothing. */
+  unread(environments: (string | null)[]): (string | null)[]
+}
+
 /**
  * The threads going in each T3 Code environment asked about. Asking answers at once with what is known and reads
  * again when that is old, so T3 Code is left alone while nobody is looking. Each environment is read on its own,
  * so one that is slow to answer holds up no other.
  */
-export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.now): (environments: (string | null)[]) => T3LiveThread[] {
+export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.now): T3Threads {
   const known = new Map<string | null, Environment>()
 
   async function read(id: string | null, environment: Environment) {
@@ -97,14 +111,23 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
     }
   }
 
-  return (environments) =>
-    environments.flatMap((id) => {
-      const environment = known.get(id) ?? { reading: false, nextAt: -Infinity, readAt: -Infinity, threads: [], worktrees: new Map() }
-      known.set(id, environment)
-      if (!environment.reading && now() >= environment.nextAt) {
-        environment.reading = true
-        void read(id, environment)
-      }
-      return now() - environment.readAt < STALE_MS ? environment.threads : []
-    })
+  const recent = (environment: Environment) => now() - environment.readAt < STALE_MS
+
+  return {
+    going: (environments) =>
+      environments.flatMap((id) => {
+        const environment = known.get(id) ?? { reading: false, nextAt: -Infinity, readAt: -Infinity, threads: [], worktrees: new Map() }
+        known.set(id, environment)
+        if (!environment.reading && now() >= environment.nextAt) {
+          environment.reading = true
+          void read(id, environment)
+        }
+        return recent(environment) ? environment.threads : []
+      }),
+    unread: (environments) =>
+      environments.filter((id) => {
+        const environment = known.get(id)
+        return environment?.reading === true && !recent(environment)
+      }),
+  }
 }

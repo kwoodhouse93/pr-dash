@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import { agentThreads } from '../src/server/agent-threads.ts'
+import type { T3LiveThread } from '../src/server/t3-threads.ts'
+import type { MachineListing } from '../src/shared/machine-list.ts'
+
+const machine = (over: Partial<MachineListing>) => ({ host: false, stationUrl: null, ...over }) as MachineListing
+
+describe('threads for the Agents page', () => {
+  it('asks every known environment, names its machine, and opens a thread where that machine answers', () => {
+    const threads: T3LiveThread[] = [
+      {
+        threadId: 'a',
+        environmentId: 'env-1',
+        title: 'A',
+        status: 'working',
+        pulls: [],
+        worktree: '/w/a',
+        url: 'https://app.t3.codes/threads/env-1/a',
+        createdAt: '2026-12-22T09:00:00Z',
+      },
+    ]
+    const asked: (string | null)[][] = []
+    const going = (environments: (string | null)[]) => {
+      asked.push(environments)
+      return threads
+    }
+    const answer = agentThreads({ going, unread: () => [null] }, { 'env-1': 'https://devbox-ada.example.net', 'env-2': 'https://spare.example.net' }, [
+      machine({ id: 'local', name: 'This Mac', host: true }),
+      machine({ id: 'devbox-ada', name: 'Ada', stationUrl: 'https://devbox-ada.example.net:7311' }),
+    ])
+    expect(asked).toEqual([[null, 'env-1', 'env-2']])
+    expect(answer.machines).toEqual({ local: 'This Mac', 'env-1': 'Ada', 'env-2': 'spare' })
+    expect(answer.unread).toEqual(['local'])
+    expect(answer.threads[0]?.url).toBe('https://devbox-ada.example.net/threads/env-1/a')
+    expect(answer.threads[0]).not.toHaveProperty('worktree')
+  })
+})

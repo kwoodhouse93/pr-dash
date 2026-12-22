@@ -25,6 +25,7 @@ const server = vi.hoisted(() => ({
   agentChecks: vi.fn(),
   trains: vi.fn(),
   machines: vi.fn(),
+  agentThreads: vi.fn(),
 }))
 
 vi.mock('../src/web/api.ts', async (original) => ({
@@ -82,6 +83,7 @@ describe('the dashboard', () => {
     server.trains.mockResolvedValue({ source: null, lines: [], shipping: [], readAt: null, error: null } satisfies TrainsSnapshot)
     server.activity.mockRejectedValue(new Error('not asked for'))
     server.machines.mockResolvedValue({ machines: [] })
+    server.agentThreads.mockResolvedValue({ threads: [], machines: {}, unread: [] })
     // The providers never answer here, so the Settings button has nothing to say.
     server.agentChecks.mockReturnValue(new Promise(() => {}))
     server.feedback.mockImplementation(async () => ({ snapshot: snapshot({ mineSyncedAt: new Date().toISOString() }), pending: 0, paused: false }))

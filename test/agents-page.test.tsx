@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentsSummary } from '../src/shared/agents.ts'
 import type { AgentSession, PullRequest } from '../src/shared/types.ts'
 import { AgentProvider, type StartAgent } from '../src/web/agent-launch.tsx'
-import { agentItems, AgentsPage } from '../src/web/agents.tsx'
+import type { AgentThread } from '../src/shared/agent-threads.ts'
+import { agentItems, agentStatuses, AgentsPage } from '../src/web/agents.tsx'
+import { keepUnread } from '../src/web/use-agent-threads.ts'
 import { loadPreferences, locationSearch, withLocation } from '../src/web/prefs.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -56,6 +58,39 @@ describe('agents summary', () => {
   })
 })
 
+function thread(patch: Partial<AgentThread>): AgentThread {
+  return {
+    threadId: 'thread-1',
+    environmentId: null,
+    title: 'Import the ledger',
+    status: 'working',
+    pulls: [],
+    url: 'https://app.t3.codes/threads/home/thread-1',
+    createdAt: '2026-10-20T12:00:00Z',
+    ...patch,
+  }
+}
+
+describe('threads started in T3 Code', () => {
+  it('keeps what was known of an environment that has not answered yet', () => {
+    const before = { threads: [thread({ threadId: 'far', environmentId: 'env' }), thread({ threadId: 'old' })], machines: {}, unread: [] }
+    const next = keepUnread(before, { threads: [thread({ threadId: 'new' })], machines: {}, unread: ['env'] })
+    expect(next.threads.map((item) => item.threadId)).toEqual(['new', 'far'])
+    expect(keepUnread(before, { threads: [], machines: {}, unread: [] }).threads).toEqual([])
+  })
+
+  it('counts them once each, and one between turns as neither running nor waiting', () => {
+    const own = agentItems([pull(1, [session({ provider: 't3', agentId: 'mine', status: 'waiting' })])])
+    const statuses = agentStatuses(own, [
+      thread({ threadId: 'mine', status: 'paused' }),
+      thread({ threadId: 'other' }),
+      thread({ threadId: 'asks', status: 'waiting' }),
+    ])
+    expect(statuses).toEqual(['paused', 'running', 'waiting'])
+    expect(agentsSummary(statuses)).toMatchObject({ running: 1, waiting: 1 })
+  })
+})
+
 describe('agents page', () => {
   let root: Root | null = null
 
@@ -65,10 +100,11 @@ describe('agents page', () => {
     document.body.innerHTML = ''
   })
 
-  function show(prs: PullRequest[]) {
+  function show(prs: PullRequest[], threads: AgentThread[] = []) {
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
-    act(() => root!.render(<AgentsPage items={agentItems(prs)} />))
+    const running = { threads, machines: { local: 'This Mac', env: 'devbox-ada' }, unread: [] }
+    act(() => root!.render(<AgentsPage items={agentItems(prs)} running={running} />))
     return host
   }
 
@@ -93,6 +129,29 @@ describe('agents page', () => {
     act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
     expect(host.querySelector('.agent-prompt')?.textContent).toBe('Tidy the imports')
     expect(host.querySelector<HTMLAnchorElement>('.agent-detail a')?.textContent).toBe('#4 Pull 4')
+  })
+
+  it('lists the threads started in T3 Code, with their machine, pull requests and link', () => {
+    const host = show(
+      [pull(1, [session({ agentId: 'cloud' })])],
+      [
+        thread({ environmentId: 'env', status: 'waiting', pulls: [{ repo: 'acme/app', number: 9 }] }),
+        thread({ threadId: 'thread-2', title: 'Watch the build', status: 'paused' }),
+      ],
+    )
+    expect([...host.querySelectorAll('h2')].map((head) => head.textContent)).toEqual(['Waiting for you1', 'Running1', 'Between turns1'])
+    expect([...host.querySelectorAll('.agent-age')].map((age) => age.textContent?.split(' · ')[0])).toEqual(['devbox-ada', 'Cloud', 'This Mac'])
+    act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
+    expect([...host.querySelectorAll<HTMLAnchorElement>('.agent-detail a')].map((link) => link.href)).toEqual([
+      'https://github.com/acme/app/pull/9',
+      'https://app.t3.codes/threads/home/thread-1',
+    ])
+  })
+
+  it('lists a thread PR Dash started once, as its session', () => {
+    const host = show([pull(1, [session({ provider: 't3', agentId: 'mine', status: 'waiting' })])], [thread({ threadId: 'mine', status: 'paused' })])
+    expect(host.querySelectorAll('.agent-row')).toHaveLength(1)
+    expect(host.querySelector('.agent-title')?.textContent).toBe('#1 · CI failure · Between turns')
   })
 
   it('tries a failed run again with the chosen fallback', async () => {

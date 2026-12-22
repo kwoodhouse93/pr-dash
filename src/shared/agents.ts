@@ -181,8 +181,8 @@ export function sessionStatusLabel(status: AgentSessionStatus): string {
 
 export type AgentsSummary = { running: number; waiting: number; label: string }
 
-/** How many agents are at work and how many wait for an answer, in the few words a button has room for. */
-export function agentsSummary(statuses: AgentSessionStatus[]): AgentsSummary {
+/** How many agents are at work and how many wait for an answer, in the few words a button has room for. One between turns is neither. */
+export function agentsSummary(statuses: (AgentSessionStatus | 'paused')[]): AgentsSummary {
   const running = statuses.filter((status) => status === 'creating' || status === 'running').length
   const waiting = statuses.filter((status) => status === 'waiting').length
   const parts = [running > 0 ? `${running} running` : null, waiting > 0 ? `${waiting} waiting for you` : null].filter(Boolean)

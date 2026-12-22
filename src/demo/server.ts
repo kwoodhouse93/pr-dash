@@ -4,8 +4,10 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { createChangeFeed } from '../server/change-feed.ts'
+import { agentThreads } from '../server/agent-threads.ts'
 import { machineSessions } from '../server/machine-sessions.ts'
 import { createMachineStreams, machineStream } from '../server/machine-streams.ts'
+import type { T3LiveThread } from '../server/t3-threads.ts'
 import { tagOf } from '../server/tag.ts'
 import { parseAgentRequest, providerFor, sessionNote } from '../shared/agents.ts'
 import { stackMethodOf, type MergeEntry, type StackMethod } from '../shared/queue.ts'
@@ -402,26 +404,34 @@ app.post('/api/review', (c) => c.json({ ok: true }))
 
 app.get('/api/machines', (c) => c.json({ machines }))
 // T3 Code's demo environment is devbox-ada, so the sessions started there are listed under it.
+const t3Origins = () => ({ 'env-studio': machines.find((machine) => machine.id === 'devbox-ada')?.stationUrl ?? '' })
+// Threads ada started in T3 Code itself: one on work that has no pull request yet, and one watching a pull request.
+const t3Threads: T3LiveThread[] = [
+  {
+    threadId: 'demo-ledger',
+    environmentId: 'env-studio',
+    title: 'Import ledger entries from CSV',
+    status: 'waiting',
+    pulls: [],
+    worktree: '/home/ada/worktrees/ledger/import',
+    url: 'https://t3.example/threads/env-studio/demo-ledger',
+    createdAt: new Date(Date.now() - 40 * 60_000).toISOString(),
+  },
+  {
+    threadId: 'demo-watch',
+    environmentId: null,
+    title: 'See the guest checkout form through review',
+    status: 'paused',
+    pulls: snap.pullRequests.filter((pr) => pr.number === 812).map(({ repo, number }) => ({ repo, number })),
+    worktree: null,
+    url: 'https://t3.example/threads/local/demo-watch',
+    createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
+  },
+]
+app.get('/api/agents/threads', (c) => c.json(agentThreads({ going: () => t3Threads, unread: () => [] }, t3Origins(), machines)))
 const machineStreams = createMachineStreams(() => machines, {
   connect: demoStations(Date.now()),
-  sessions: (shown, worktrees) =>
-    machineSessions(
-      shown,
-      everyPull(),
-      worktrees,
-      { t3Origins: { 'env-studio': machines.find((machine) => machine.id === 'devbox-ada')?.stationUrl ?? '' }, orcaNames: {} },
-      // A thread ada started in T3 Code itself, on work that has no pull request yet.
-      [
-        {
-          threadId: 'demo-ledger',
-          environmentId: 'env-studio',
-          title: 'Import ledger entries from CSV',
-          status: 'waiting',
-          pulls: [],
-          worktree: '/home/ada/worktrees/ledger/import',
-        },
-      ],
-    ),
+  sessions: (shown, worktrees) => machineSessions(shown, everyPull(), worktrees, { t3Origins: t3Origins(), orcaNames: {} }, t3Threads),
 })
 machineStreams.start()
 app.get('/api/machines/stream', machineStream(machineStreams))

@@ -25,7 +25,8 @@ import { MarkdownCommentsContext } from './markdown.tsx'
 import { ReviewPageProvider } from './review-page.tsx'
 import { MergeQueuePage } from './queue.tsx'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
-import { agentItems, AgentsPage } from './agents.tsx'
+import { agentItems, agentStatuses, AgentsPage } from './agents.tsx'
+import { useAgentThreads } from './use-agent-threads.ts'
 import { SETTINGS_TABS, SettingsPage, settingsAttention } from './settings.tsx'
 import { fold, setSoundsEnabled } from './sounds.ts'
 import { pressBox, QUEUE_BUTTON, sendOff } from './send-off.ts'
@@ -246,6 +247,7 @@ export function App() {
     [data?.reviewPullRequests, watched, starting],
   )
   const agents = useMemo(() => agentItems([...mine, ...review]), [mine, review])
+  const threads = useAgentThreads(page === 'agents')
   // A pull request that merged stays listed for a moment, so its row can show the merge before it goes.
   const merged = useMemo(() => new Map((data?.departed ?? []).filter((pr) => pr.outcome === 'merged').map((pr) => [pr.key, pr])), [data?.departed])
   const justMerged = (pr: { key: string }) => {
@@ -595,7 +597,7 @@ export function App() {
                         />
                       )}
                       <AgentsButton
-                        statuses={agents.map((item) => item.session.status)}
+                        statuses={agentStatuses(agents, threads.threads)}
                         pressed={page === 'agents'}
                         onClick={() => setPrefs((current) => ({ ...current, page: 'agents' }))}
                       />
@@ -771,7 +773,7 @@ export function App() {
                     ) : null}
                     {page === 'agents' ? (
                       <AgentProvider start={startAgent} routing={data?.agents} t3Origin={prefs.t3Origin}>
-                        <AgentsPage items={agents} />
+                        <AgentsPage items={agents} running={threads} />
                       </AgentProvider>
                     ) : null}
                     {page === 'releases' ? (

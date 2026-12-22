@@ -69,6 +69,8 @@ const thread = (over: Partial<T3LiveThread>): T3LiveThread => ({
   status: 'working',
   pulls: [],
   worktree: null,
+  url: null,
+  createdAt: '2026-12-22T09:00:00Z',
   ...over,
 })
 
