@@ -187,10 +187,10 @@ describe('a machine in the popover', () => {
   })
 
   const sessions: MachineSession[] = [
-    { kind: 'agent', status: 'waiting', number: 1290, title: 'Merge conflict', harness: 'T3 Code', memoryBytes: 2 * GB, cpu: 0.1 },
-    { kind: 'agent', status: 'working', number: 806, title: 'CI failure', harness: 'Orca', memoryBytes: 9 * GB, cpu: 0.41 },
-    { kind: 'worktree', status: 'other', number: 77, title: 'Faster tests', harness: null, memoryBytes: 1 * GB, cpu: 0.02 },
-    { kind: 'docker', status: 'other', number: null, title: 'Docker', harness: null, memoryBytes: 3 * GB, cpu: 0.05 },
+    { id: null, kind: 'agent', status: 'waiting', number: 1290, title: 'Merge conflict', harness: 'T3 Code', memoryBytes: 2 * GB, cpu: 0.1 },
+    { id: null, kind: 'agent', status: 'working', number: 806, title: 'CI failure', harness: 'Orca', memoryBytes: 9 * GB, cpu: 0.41 },
+    { id: null, kind: 'worktree', status: 'other', number: 77, title: 'Faster tests', harness: null, memoryBytes: 1 * GB, cpu: 0.02 },
+    { id: null, kind: 'docker', status: 'other', number: null, title: 'Docker', harness: null, memoryBytes: 3 * GB, cpu: 0.05 },
   ]
   const rows = () => [...document.querySelectorAll<HTMLElement>('.machine-session:not(.head)')]
   const fold = () => document.querySelector<HTMLButtonElement>('.machine-fold')
@@ -274,6 +274,7 @@ describe('the feed', () => {
 
 describe('how many are running', () => {
   const line = (kind: 'agent' | 'worktree', status: 'working' | 'waiting' | 'other') => ({
+    id: null,
     kind,
     status,
     number: null,

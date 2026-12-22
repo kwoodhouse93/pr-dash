@@ -1,0 +1,273 @@
+/**
+ * What ran where and when, kept in a file of its own beside the dashboard's. It can be deleted at any time and loses
+ * only the past. Being apart also means that writing to it every minute does not look like a change to the dashboard's
+ * data, which would have every open page and the session placer read it all again. docs/history.md has the tables.
+ */
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { databasePath } from './db.ts'
+
+/** A session as it is at one moment. */
+export type SessionMoment = {
+  /** The same for as long as the session lasts, and for no other: its provider, environment and id there. */
+  key: string
+  source: string
+  /** The id of the machine it runs on. Null for a cloud agent, and where that is not known. */
+  machine: string | null
+  title: string
+  repo: string | null
+  number: number | null
+  /** What it is doing, or null when it is over or is only counted by its provider, as a cloud agent is. */
+  doing: 'working' | 'waiting' | 'idle' | null
+  /** Its provider's word for where it has got to, such as `finished`. */
+  status: string
+  startedAt: number
+  /** How long its provider says it took. */
+  tookMs: number | null
+  /** What its provider says it cost. This is never worked out from tokens, which a subscription may cover. */
+  reportedCostUsd: number | null
+  memoryBytes: number | null
+  cpu: number | null
+}
+
+/** A machine over one minute. `cpu` and `disk` are shares of the whole. */
+export type MachineMinute = {
+  machine: string
+  minute: number
+  cpu: number
+  cpuPeak: number
+  memoryUsed: number
+  memoryTotal: number
+  disk: number
+}
+
+export type History = {
+  /** Writes what is so in this minute. A second call in the same minute counts no time twice. */
+  record(at: number, sessions: SessionMoment[], machines: MachineMinute[]): void
+  /** Adds the last few days up, then drops what is past its time. */
+  tidy(at: number): void
+  close(): void
+}
+
+export const MINUTE_MS = 60_000
+const DAY_MS = 24 * 60 * MINUTE_MS
+/** How long each minute is kept, and each session. Daily totals are kept for ever. */
+export const MINUTES_KEPT_MS = 30 * DAY_MS
+export const SESSIONS_KEPT_MS = 365 * DAY_MS
+/** Days that are added up again each time, since a cloud session is listed for three days after it ends and may change until then. */
+const OPEN_DAYS = 4
+
+const TABLES = `
+  CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    source TEXT NOT NULL,
+    machine TEXT,
+    title TEXT NOT NULL,
+    repo TEXT,
+    number INTEGER,
+    status TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    first_seen_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    working_minutes INTEGER NOT NULL DEFAULT 0,
+    waiting_minutes INTEGER NOT NULL DEFAULT 0,
+    idle_minutes INTEGER NOT NULL DEFAULT 0,
+    took_ms INTEGER,
+    reported_cost_usd REAL
+  );
+  CREATE INDEX IF NOT EXISTS sessions_by_start ON sessions (started_at);
+  CREATE TABLE IF NOT EXISTS session_minutes (
+    session INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    minute INTEGER NOT NULL,
+    doing TEXT NOT NULL,
+    memory_mb INTEGER,
+    cpu REAL,
+    PRIMARY KEY (session, minute)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS session_minutes_by_minute ON session_minutes (minute);
+  CREATE TABLE IF NOT EXISTS machine_minutes (
+    minute INTEGER NOT NULL,
+    machine TEXT NOT NULL,
+    cpu REAL NOT NULL,
+    cpu_peak REAL NOT NULL,
+    memory_mb INTEGER NOT NULL,
+    memory_total_mb INTEGER NOT NULL,
+    disk REAL NOT NULL,
+    PRIMARY KEY (minute, machine)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS session_days (
+    day TEXT NOT NULL,
+    machine TEXT NOT NULL,
+    source TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    sessions INTEGER NOT NULL,
+    working_minutes INTEGER NOT NULL,
+    waiting_minutes INTEGER NOT NULL,
+    idle_minutes INTEGER NOT NULL,
+    reported_cost_usd REAL,
+    PRIMARY KEY (day, machine, source, repo)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS machine_days (
+    day TEXT NOT NULL,
+    machine TEXT NOT NULL,
+    minutes INTEGER NOT NULL,
+    cpu REAL NOT NULL,
+    cpu_peak REAL NOT NULL,
+    memory_mb INTEGER NOT NULL,
+    memory_peak_mb INTEGER NOT NULL,
+    memory_total_mb INTEGER NOT NULL,
+    PRIMARY KEY (day, machine)
+  ) WITHOUT ROWID;
+`
+
+const mb = (bytes: number) => Math.round(bytes / 1024 ** 2)
+const share = (value: number) => Math.round(value * 1000) / 1000
+
+/** The day a moment falls on where PR Dash runs, as `2026-11-30`. */
+export function dayOf(at: number): string {
+  const date = new Date(at)
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
+}
+
+function midnightOf(day: string): number {
+  const [year, month, date] = day.split('-').map(Number)
+  return new Date(year!, month! - 1, date!).getTime()
+}
+
+export function historyPath(): string {
+  return path.join(path.dirname(databasePath()), 'history.sqlite')
+}
+
+export function openHistory(file = historyPath()): History {
+  if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true })
+  const db = new DatabaseSync(file)
+  db.exec('PRAGMA journal_mode = WAL')
+  db.exec('PRAGMA synchronous = NORMAL')
+  db.exec('PRAGMA foreign_keys = ON')
+  db.exec(TABLES)
+
+  // What is found out later is kept: a session names its pull request once it has one, and may stop naming it when that closes.
+  const writeSession = db.prepare(`
+    INSERT INTO sessions (key, source, machine, title, repo, number, status, started_at, first_seen_at, last_seen_at, took_ms, reported_cost_usd)
+    VALUES (:key, :source, :machine, :title, :repo, :number, :status, :startedAt, :at, :at, :tookMs, :cost)
+    ON CONFLICT (key) DO UPDATE SET
+      machine = COALESCE(excluded.machine, machine),
+      title = excluded.title,
+      number = CASE WHEN excluded.repo IS NULL THEN number ELSE excluded.number END,
+      repo = COALESCE(excluded.repo, repo),
+      status = excluded.status,
+      last_seen_at = CASE WHEN :live THEN excluded.last_seen_at ELSE last_seen_at END,
+      took_ms = COALESCE(excluded.took_ms, took_ms),
+      reported_cost_usd = COALESCE(excluded.reported_cost_usd, reported_cost_usd)
+    RETURNING id
+  `)
+  const writeMinute = db.prepare('INSERT OR IGNORE INTO session_minutes (session, minute, doing, memory_mb, cpu) VALUES (?, ?, ?, ?, ?)')
+  const addMinute = {
+    working: db.prepare('UPDATE sessions SET working_minutes = working_minutes + 1 WHERE id = ?'),
+    waiting: db.prepare('UPDATE sessions SET waiting_minutes = waiting_minutes + 1 WHERE id = ?'),
+    idle: db.prepare('UPDATE sessions SET idle_minutes = idle_minutes + 1 WHERE id = ?'),
+  }
+  const writeMachine = db.prepare(`
+    INSERT OR IGNORE INTO machine_minutes (minute, machine, cpu, cpu_peak, memory_mb, memory_total_mb, disk) VALUES (?, ?, ?, ?, ?, ?, ?)
+  `)
+  const latestDay = db.prepare('SELECT max(day) AS day FROM (SELECT max(day) AS day FROM session_days UNION ALL SELECT max(day) FROM machine_days)')
+  const clearSessionDay = db.prepare('DELETE FROM session_days WHERE day = ?')
+  // A session with minutes counts on each day it has them. One without, as in the cloud, counts on the day it started, for as long as its provider says it took.
+  const addSessionDay = db.prepare(`
+    INSERT INTO session_days (day, machine, source, repo, sessions, working_minutes, waiting_minutes, idle_minutes, reported_cost_usd)
+    WITH spent AS (
+      SELECT session AS id, sum(doing = 'working') AS working, sum(doing = 'waiting') AS waiting, sum(doing = 'idle') AS idle
+      FROM session_minutes WHERE minute >= :from / 60000 AND minute < :to / 60000 GROUP BY session
+    ), counted AS (
+      SELECT id, working, waiting, idle FROM spent
+      UNION ALL
+      SELECT id, CAST(round(COALESCE(took_ms, 0) / 60000.0) AS INTEGER), 0, 0 FROM sessions
+      WHERE started_at >= :from AND started_at < :to AND working_minutes + waiting_minutes + idle_minutes = 0
+    )
+    SELECT :day, COALESCE(s.machine, ''), s.source, COALESCE(s.repo, ''), count(*), sum(c.working), sum(c.waiting), sum(c.idle),
+      sum(CASE WHEN s.started_at >= :from THEN s.reported_cost_usd END)
+    FROM counted c JOIN sessions s ON s.id = c.id
+    GROUP BY 2, 3, 4
+  `)
+  const addMachineDay = db.prepare(`
+    INSERT OR REPLACE INTO machine_days (day, machine, minutes, cpu, cpu_peak, memory_mb, memory_peak_mb, memory_total_mb)
+    SELECT :day, machine, count(*), round(avg(cpu), 3), max(cpu_peak), CAST(round(avg(memory_mb)) AS INTEGER), max(memory_mb), max(memory_total_mb)
+    FROM machine_minutes WHERE minute >= :from / 60000 AND minute < :to / 60000 GROUP BY machine
+  `)
+  const hasMinutes = db.prepare(`
+    SELECT 1 FROM session_minutes WHERE minute >= ? AND minute < ? UNION ALL SELECT 1 FROM machine_minutes WHERE minute >= ? AND minute < ? LIMIT 1
+  `)
+  const dropSessionMinutes = db.prepare('DELETE FROM session_minutes WHERE minute < ?')
+  const dropMachineMinutes = db.prepare('DELETE FROM machine_minutes WHERE minute < ?')
+  const dropSessions = db.prepare('DELETE FROM sessions WHERE last_seen_at < ? AND started_at < ?')
+
+  function together(write: () => void) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      write()
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  return {
+    record(at, sessions, machines) {
+      const minute = Math.floor(at / MINUTE_MS)
+      together(() => {
+        for (const item of sessions) {
+          const { id } = writeSession.get({
+            key: item.key,
+            source: item.source,
+            machine: item.machine,
+            title: item.title,
+            repo: item.repo,
+            number: item.number,
+            status: item.status,
+            startedAt: item.startedAt,
+            at,
+            tookMs: item.tookMs,
+            cost: item.reportedCostUsd,
+            live: item.doing ? 1 : 0,
+          }) as { id: number }
+          if (!item.doing) continue
+          const memory = item.memoryBytes === null ? null : mb(item.memoryBytes)
+          const written = writeMinute.run(id, minute, item.doing, memory, item.cpu === null ? null : share(item.cpu))
+          if (written.changes > 0) addMinute[item.doing].run(id)
+        }
+        for (const item of machines)
+          writeMachine.run(item.minute, item.machine, share(item.cpu), share(item.cpuPeak), mb(item.memoryUsed), mb(item.memoryTotal), share(item.disk))
+      })
+    },
+    tidy(at) {
+      const last = (latestDay.get() as { day: string | null }).day
+      const open = new Date(at).setHours(0, 0, 0, 0) - (OPEN_DAYS - 1) * DAY_MS
+      // After a while away, from the last day added up, which may have been cut short.
+      const from = Math.min(open, last ? midnightOf(last) : open)
+      together(() => {
+        for (let day = dayOf(from); day <= dayOf(at); ) {
+          const start = midnightOf(day)
+          // Noon tomorrow is tomorrow whether or not the clocks change tonight.
+          const next = dayOf(start + 1.5 * DAY_MS)
+          const span = { day, from: start, to: midnightOf(next) }
+          // An older day whose minutes have been dropped keeps the total it has.
+          if (start >= open || hasMinutes.get(start / MINUTE_MS, span.to / MINUTE_MS, start / MINUTE_MS, span.to / MINUTE_MS)) {
+            clearSessionDay.run(day)
+            addSessionDay.run(span)
+            addMachineDay.run(span)
+          }
+          day = next
+        }
+        // By whole days, so that no day is ever added up from a part of itself.
+        const minutesFrom = midnightOf(dayOf(at - MINUTES_KEPT_MS)) / MINUTE_MS
+        dropSessionMinutes.run(minutesFrom)
+        dropMachineMinutes.run(minutesFrom)
+        dropSessions.run(at - SESSIONS_KEPT_MS, at - SESSIONS_KEPT_MS)
+      })
+    },
+    close: () => db.close(),
+  }
+}
