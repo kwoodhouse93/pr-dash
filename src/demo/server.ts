@@ -9,6 +9,7 @@ import { parseAgentRequest, providerFor, sessionNote } from '../shared/agents.ts
 import { stackMethodOf, type MergeEntry, type StackMethod } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentProviderId, AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
+import type { MachineListing } from '../shared/machine-list.ts'
 import {
   mergedPulls,
   activity,
@@ -27,6 +28,7 @@ import {
   withApprovals,
   botLists,
   trains,
+  machines as demoMachines,
   VIEWER,
 } from './data.ts'
 
@@ -38,6 +40,7 @@ const merges = queue(snap)
 const events = activity()
 const releases = trains()
 let made = 0
+let machines: MachineListing[] = demoMachines()
 
 const app = new Hono()
 
@@ -393,6 +396,41 @@ app.get('/api/attachment', (c) =>
 )
 // A review is taken and forgotten: the demo shows the drawer, and GitHub hears nothing.
 app.post('/api/review', (c) => c.json({ ok: true }))
+
+app.get('/api/machines', (c) => c.json({ machines }))
+app.get('/api/machines/suggestions', (c) =>
+  c.json({
+    suggestions: [
+      { name: 'devbox-peter', online: true },
+      { name: 'devbox-samir', online: false },
+    ],
+  }),
+)
+// Nothing is on the demo's tailnet, so adding a machine says what a real one would on a name it cannot reach.
+app.post('/api/machines', async (c) => {
+  const { name, stationUrl } = await body<{ name: string; stationUrl: string }>(c)
+  return c.json(
+    {
+      error: `Nothing answered at ${stationUrl || `https://${name}.tailinitech.ts.net:7311`}. Check the machine is running and its station is served to the tailnet.`,
+    },
+    503,
+  )
+})
+app.patch('/api/machines/:id', async (c) => {
+  const { shown, alert } = await body<{ shown: boolean; alert: boolean }>(c)
+  machines = machines.map((machine) =>
+    machine.id === c.req.param('id') ? { ...machine, shown: shown ?? machine.shown, alert: alert ?? machine.alert } : machine,
+  )
+  return c.json({ machines })
+})
+app.delete('/api/machines/:id', (c) => {
+  machines = machines.filter((machine) => machine.host || machine.id !== c.req.param('id'))
+  return c.json({ machines })
+})
+app.post('/api/machines/:id/manifest', (c) => {
+  machines = machines.map((machine) => (machine.id === c.req.param('id') ? { ...machine, manifestReadAt: Date.now() } : machine))
+  return c.json({ machines })
+})
 
 app.all('/api/*', (c) => c.json({ error: 'The demo does not do that.' }, 501))
 

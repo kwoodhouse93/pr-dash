@@ -54,6 +54,12 @@ describe('settings search', () => {
     expect(titles('no such thing')).toEqual([])
   })
 
+  it('finds Machines by other words for a machine, and each added machine by its name', () => {
+    expect(titles('station')).toEqual(['Machines', 'Add a devbox'])
+    expect(titles('devbox-a', { machines: ['devbox-ada'] })).toEqual(['devbox-ada'])
+    expect(titles('ada', { machines: ['devbox-ada'] })).toEqual(['devbox-ada'])
+  })
+
   it('leaves out what is not on offer: a page that is not shown, and Christmas out of season', () => {
     expect(titles('orca')).toEqual(['Orca'])
     expect(titles('orca', { offered: (tab: SettingsTab) => tab !== 'agents' })).toEqual([])

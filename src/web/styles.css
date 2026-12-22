@@ -1152,6 +1152,26 @@ div.agent-scan { padding-left: 20px; }
 .agent-provider[data-state="unreachable"] .agent-health-dot { background: var(--red); }
 .agent-provider[data-off] .agent-health-dot { background: var(--faint); }
 .agent-health-name .panel-note { margin-left: 8px; }
+/* A machine's card is an agent provider's card, its dot coloured by what the machine's power says. Unknown stays faint. */
+.machine-card[data-state="running"] .agent-health-dot { background: var(--green); }
+.machine-card[data-state="starting"] .agent-health-dot,
+.machine-card[data-state="stopping"] .agent-health-dot { background: var(--blue); }
+.machine-card[data-state="stopped"] .agent-health-name { color: var(--muted); }
+.machine-summary { text-align: right; }
+.panel .machine-caps { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px 18px; }
+.machine-caps li { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 99px; font-size: 13px; }
+.machine-caps svg { width: 11px; height: 11px; color: var(--green); }
+/* A harness the machine lacks keeps its place, so machines can be told apart at a glance. */
+.machine-caps li[data-missing] { border-style: dashed; color: var(--faint); }
+.machine-figure { color: var(--muted); font-variant-numeric: tabular-nums; }
+.machine-add-form { padding: 10px 16px; }
+.machine-add-form .search { flex: 1; min-width: 0; }
+.machine-add-form .search:focus { outline: 0; border-color: var(--accent); }
+.machine-add-form .primary { padding: 6px 16px; }
+.machine-found { flex-wrap: wrap; gap: 6px; padding: 0 16px 10px; border-top: 0; }
+.machine-found .chip { height: 26px; font-size: 13px; }
+.machine-found .chip[data-offline] { color: var(--faint); }
+.machine-other { margin-left: auto; }
 .agent-health-state { color: var(--muted); font-size: 14px; }
 .panel .agent-provider-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 2px 18px; font-size: 14px; }
 /* As tall as its tallest button, so a line does not grow when a second button joins the first. */
