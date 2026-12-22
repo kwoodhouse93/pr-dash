@@ -6,6 +6,7 @@ import { messageOf, pullGone, Refused } from '../errors.ts'
 import type { History } from '../history.ts'
 import type { MachineStreams } from '../machine-streams.ts'
 import type { Machines } from '../machines.ts'
+import type { SessionTokens } from '../session-tokens.ts'
 import type { T3Threads } from '../t3-threads.ts'
 import type { CloudSessions } from '../cloud-sessions.ts'
 import { tagOf } from '../tag.ts'
@@ -14,8 +15,9 @@ import { tagOf } from '../tag.ts'
  * `loopbackOnly` is true when the dashboard serves this machine alone. `address` is where this server answers, such as `http://127.0.0.1:4317`.
  * `machines` is the one whose power checks run in the background, so the routes report what they found, and
  * `machineStreams` the one following each machine's station. `t3Threads` gives the threads going in T3 Code, and `cloudSessions` the user's
- * own at Inspect and Grok Build. `history` is what ran before, or left out where its file could not be opened. `trainsFile` is where the
- * last read of the release trains is kept.
+ * own at Inspect and Grok Build. `history` is what ran before, or left out where its file could not be opened.
+ * `sessionTokens` tells what each T3 Code thread has used.
+ * `trainsFile` is where the last read of the release trains is kept.
  */
 export type RouteOptions = {
   loopbackOnly: boolean
@@ -25,6 +27,7 @@ export type RouteOptions = {
   t3Threads?: T3Threads
   cloudSessions?: CloudSessions
   history?: History
+  sessionTokens?: SessionTokens
   trainsFile?: string
 }
 

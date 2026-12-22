@@ -23,6 +23,8 @@ Claude Code sessions come from `claude agents --json`, run as the station's own 
 
 Codex sessions come from the server that every Codex terminal of a user shares, asked every 5 seconds over its socket, `~/.codex/app-server-control/app-server-control.sock`, with the app-server protocol's `thread/loaded/list` and `thread/list`. That takes a few milliseconds and starts nothing. The station only lists: it never joins a session, so it is never sent an approval to answer. The server keeps a session as idle for about a minute after its terminal closes, so an idle one counts only while a Codex terminal is open in its folder. One at work or waiting counts either way, since it carries on without its terminal. Not seen are the desktop app's sessions, `codex exec`, and a Codex started with `--no-daemon`, none of which use that server.
 
+Each Claude Code and Codex session is reported with the tokens it has used, by model. These are added up from the transcript the program keeps, `~/.claude/projects/*/<session>.jsonl` with its `subagents` folder, or `~/.codex/sessions/<day>/rollout-*-<session>.jsonl`. Only the counts and the model's name are taken from it. Each file is read on from where the last read stopped, so 190 MB of them takes about 0.7 s once and then about 17 ms each time. The files are undocumented, so a session whose file is not found or has another shape is reported without tokens. `input` leaves out what was read from the cache or written to it. A session that was forked counts what it carried over too. T3 Code counts no tokens itself: PR Dash gives a thread what the programs in its worktree have used, and nothing when two threads share the worktree or the thread works in the project's own folder. The program closes while a thread is between turns, so a thread that has not worked since PR Dash started has no count until its next turn.
+
 Settings, as environment variables:
 
 | Variable | Default | |
@@ -40,7 +42,7 @@ Routes:
 | `GET /manifest` | The manifest file as it is. 404 when there is none |
 | `GET /samples?since=<ms>` | `{ "samples": [...] }`: readings newer than `since`, oldest first, from the last 15 minutes. Without `since`, all of them |
 | `GET /worktrees` | `{ "worktrees": [...] }`: memory and CPU by git worktree, and Docker's containers as one, measured every 5 seconds |
-| `GET /sessions` | `{ "sessions": [...] }`: the Claude Code and Codex sessions open on the machine, each with its `harness`, `claude` or `codex` |
+| `GET /sessions` | `{ "sessions": [...] }`: the Claude Code and Codex sessions open on the machine, each with its `harness`, `claude` or `codex`, and its `tokens` where they are known |
 | `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, and one `worktrees` event every 5 seconds, and one `sessions` event when those sessions change, each starting with the latest |
 
 Any other route is 404. A station sends no CORS headers and refuses any request carrying an `Origin` header with 403: only PR Dash's server reads it, and refusing browsers stops a website open on a tailnet device from reading the wake URL. `/stream` takes at most 8 readers at once and answers 503 beyond that.

@@ -7,6 +7,8 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ThreadSource } from '../shared/agent-threads.ts'
+import type { ModelTokens } from '../shared/machines.ts'
+import { tokenTotal } from '../shared/tokens.ts'
 import { type Doing, type HistoryDays, type HistorySession, type HistorySpan, type HistoryUsage, USAGE_STEP_MS } from '../shared/history.ts'
 import { databasePath } from './db.ts'
 
@@ -29,6 +31,8 @@ export type SessionMoment = {
   tookMs: number | null
   /** What its provider says it cost. This is never worked out from tokens, which a subscription may cover. */
   reportedCostUsd: number | null
+  /** What it has used so far, by model. */
+  tokens: ModelTokens[] | null
   memoryBytes: number | null
   cpu: number | null
 }
@@ -89,7 +93,9 @@ const TABLES = `
     waiting_minutes INTEGER NOT NULL DEFAULT 0,
     idle_minutes INTEGER NOT NULL DEFAULT 0,
     took_ms INTEGER,
-    reported_cost_usd REAL
+    reported_cost_usd REAL,
+    tokens TEXT,
+    token_count INTEGER
   );
   CREATE INDEX IF NOT EXISTS sessions_by_start ON sessions (started_at);
   CREATE TABLE IF NOT EXISTS session_minutes (
@@ -184,11 +190,14 @@ export function openHistory(file = historyPath()): History {
   db.exec('PRAGMA synchronous = NORMAL')
   db.exec('PRAGMA foreign_keys = ON')
   db.exec(TABLES)
+  // A file from before tokens were counted.
+  const columns = (db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((column) => column.name)
+  if (!columns.includes('tokens')) db.exec('ALTER TABLE sessions ADD COLUMN tokens TEXT; ALTER TABLE sessions ADD COLUMN token_count INTEGER')
 
   // What is found out later is kept: a session names its pull request once it has one, and may stop naming it when that closes.
   const writeSession = db.prepare(`
-    INSERT INTO sessions (key, source, machine, title, repo, number, status, started_at, first_seen_at, last_seen_at, took_ms, reported_cost_usd)
-    VALUES (:key, :source, :machine, :title, :repo, :number, :status, :startedAt, :at, :at, :tookMs, :cost)
+    INSERT INTO sessions (key, source, machine, title, repo, number, status, started_at, first_seen_at, last_seen_at, took_ms, reported_cost_usd, tokens, token_count)
+    VALUES (:key, :source, :machine, :title, :repo, :number, :status, :startedAt, :at, :at, :tookMs, :cost, :tokens, :tokenCount)
     ON CONFLICT (key) DO UPDATE SET
       machine = COALESCE(excluded.machine, machine),
       title = excluded.title,
@@ -197,6 +206,8 @@ export function openHistory(file = historyPath()): History {
       status = excluded.status,
       last_seen_at = CASE WHEN :live THEN excluded.last_seen_at ELSE last_seen_at END,
       took_ms = COALESCE(excluded.took_ms, took_ms),
+      tokens = CASE WHEN excluded.token_count >= COALESCE(token_count, 0) THEN excluded.tokens ELSE tokens END,
+      token_count = max(COALESCE(excluded.token_count, 0), COALESCE(token_count, 0)),
       reported_cost_usd = COALESCE(excluded.reported_cost_usd, reported_cost_usd)
     RETURNING id
   `)
@@ -259,7 +270,7 @@ export function openHistory(file = historyPath()): History {
     SELECT session, minute, doing FROM session_minutes WHERE minute >= :from / ${MINUTE_MS} AND minute < :to / ${MINUTE_MS} ORDER BY session, minute
   `)
   const readSessions = db.prepare(`
-    SELECT id, key, source, machine, title, repo, number, started_at AS startedAt, took_ms AS tookMs, reported_cost_usd AS reportedCostUsd
+    SELECT id, key, source, machine, title, repo, number, started_at AS startedAt, took_ms AS tookMs, reported_cost_usd AS reportedCostUsd, tokens
     FROM sessions
     WHERE id IN (SELECT session FROM session_minutes WHERE minute >= :from / ${MINUTE_MS} AND minute < :to / ${MINUTE_MS})
       OR (started_at >= :from AND started_at < :to AND working_minutes + waiting_minutes + idle_minutes = 0)
@@ -293,6 +304,8 @@ export function openHistory(file = historyPath()): History {
             at,
             tookMs: item.tookMs,
             cost: item.reportedCostUsd,
+            tokens: item.tokens && JSON.stringify(item.tokens),
+            tokenCount: item.tokens && tokenTotal(item.tokens),
             live: item.doing ? 1 : 0,
           }) as { id: number }
           if (!item.doing) continue
@@ -359,13 +372,14 @@ export function openHistory(file = historyPath()): History {
         if (list) list.push(row)
         else minutes.set(row.session, [row])
       }
-      const rows = readSessions.all(span) as (Omit<HistorySession, 'working' | 'waiting' | 'spans' | 'source'> & {
+      const rows = readSessions.all(span) as (Omit<HistorySession, 'working' | 'waiting' | 'spans' | 'source' | 'tokens'> & {
+        tokens: string | null
         id: number
         source: string
         machine: string | null
         tookMs: number | null
       })[]
-      const sessions = rows.map(({ id, tookMs, source, key, machine, title, repo, number, startedAt, reportedCostUsd }) => {
+      const sessions = rows.map(({ id, tookMs, source, key, machine, title, repo, number, startedAt, reportedCostUsd, tokens }) => {
         const during = minutes.get(id)
         const ended = startedAt + (tookMs ?? 0)
         const spans: HistorySpan[] = during ? spansOf(during) : tookMs ? [{ from: startedAt, to: Math.min(ended, span.to), doing: 'working' }] : []
@@ -379,6 +393,7 @@ export function openHistory(file = historyPath()): History {
           number,
           startedAt,
           reportedCostUsd,
+          tokens: tokens === null ? null : (JSON.parse(tokens) as ModelTokens[]),
           spans,
           working: during ? count('working') : Math.round((tookMs ?? 0) / MINUTE_MS),
           waiting: count('waiting'),

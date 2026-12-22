@@ -1,10 +1,12 @@
 import type { AgentThread, AgentThreads } from '../shared/agent-threads.ts'
+import { sessionKey } from '../shared/agent-threads.ts'
 import { AGENT_PROVIDERS, isCloudProvider, LOCAL_ENVIRONMENT, providerEnabled, t3ThreadUrl } from '../shared/agents.ts'
 import type { MachineListing } from '../shared/machine-list.ts'
 import type { OpenSession } from '../shared/machines.ts'
 import type { AgentRouting, PullRequest } from '../shared/types.ts'
 import type { CloudSessions } from './cloud-sessions.ts'
 import { machineOf, startedByHand, t3Machines } from './machine-sessions.ts'
+import type { SessionTokens } from './session-tokens.ts'
 import type { T3Threads } from './t3-threads.ts'
 
 /** A machine is named as Settings has it. One that is not there goes by the first part of its T3 Code's address. */
@@ -23,7 +25,7 @@ function nameOf(environmentId: string | null, machines: MachineListing[], t3Orig
  * not in Settings.
  */
 export function agentThreads(
-  from: { t3?: T3Threads; cloud?: CloudSessions; open?: Map<string, OpenSession[]>; pulls?: PullRequest[] },
+  from: { t3?: T3Threads; cloud?: CloudSessions; open?: Map<string, OpenSession[]>; pulls?: PullRequest[]; tokens?: SessionTokens },
   t3Origins: Record<string, string>,
   machines: MachineListing[],
   routing: AgentRouting | null = null,
@@ -34,7 +36,9 @@ export function agentThreads(
     const name = nameOf(id, machines, t3Origins)
     return name ? [[id ?? LOCAL_ENVIRONMENT, name] as const] : []
   })
-  const going = (from.t3?.going(environments) ?? []).map(({ worktree: _, status, ...thread }) => ({
+  const live = from.t3?.going(environments) ?? []
+  const used = from.tokens?.ofThreads(live, from.open ?? new Map(), machines, t3Origins)
+  const going = live.map(({ worktree: _, status, ...thread }) => ({
     ...thread,
     provider: 't3' as const,
     place: nameOf(thread.environmentId, machines, t3Origins),
@@ -43,6 +47,7 @@ export function agentThreads(
     url: t3ThreadUrl(thread.environmentId ? t3Origins[thread.environmentId] : null, thread.url) ?? thread.url,
     tookMs: null,
     costUsd: null,
+    tokens: used?.get(sessionKey('t3', thread.environmentId, thread.threadId)),
   }))
   const t3Listed = t3Machines(from.t3?.listed(environments) ?? [], machines, t3Origins)
   const open = startedByHand(from.open ?? new Map(), from.pulls ?? [], t3Listed).map(
@@ -58,6 +63,7 @@ export function agentThreads(
       createdAt: new Date(session.startedAt).toISOString(),
       tookMs: null,
       costUsd: null,
+      tokens: session.tokens,
     }),
   )
   return {

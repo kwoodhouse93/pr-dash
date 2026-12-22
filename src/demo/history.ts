@@ -3,6 +3,7 @@ import { historyDay } from '../server/routes/history.ts'
 import type { HistoryDay, HistoryDays, HistorySession, HistorySpan } from '../shared/history.ts'
 import { USAGE_STEP_MS } from '../shared/history.ts'
 import type { MachineListing } from '../shared/machine-list.ts'
+import { demoTokens } from './machine-feed.ts'
 
 // An invented past for the demo's machines: the same few kinds of work each weekday, moved about by the date.
 
@@ -110,7 +111,17 @@ function sessionsOn(day: string, now: number): (HistorySession & { machine: stri
     if (spans.length === 0) return []
     const spent = (doing: HistorySpan['doing']) => Math.round(spans.reduce((sum, span) => sum + (span.doing === doing ? span.to - span.from : 0), 0) / MINUTE)
     return [
-      { ...rest, machine, key: `${day} ${rest.title}`, startedAt, spans, working: spent('working'), waiting: spent('waiting'), reportedCostUsd: cost ?? null },
+      {
+        ...rest,
+        machine,
+        key: `${day} ${rest.title}`,
+        startedAt,
+        spans,
+        working: spent('working'),
+        waiting: spent('waiting'),
+        reportedCostUsd: cost ?? null,
+        tokens: cost ? null : demoTokens(rest.source === 'codex' ? 'gpt-6.1-sol' : 'claude-opus-5-6', spent('working')),
+      },
     ]
   })
 }

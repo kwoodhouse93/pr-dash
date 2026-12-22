@@ -12,6 +12,7 @@ import { agentThreads } from './agent-threads.ts'
 import { type History, openHistory } from './history.ts'
 import { startHistory } from './history-recorder.ts'
 import { createSessionPlacer } from './machine-sessions.ts'
+import { createSessionTokens } from './session-tokens.ts'
 import { createCloudSessions } from './cloud-sessions.ts'
 import { createMachineStreams } from './machine-streams.ts'
 import { orcaEnvironments } from './orca.ts'
@@ -52,6 +53,8 @@ const machineStreams = createMachineStreams(() => machines.list(), {
   }),
 })
 const cloudSessions = createCloudSessions()
+// One for the page and the recorder, so both know what a thread used before its program closed.
+const sessionTokens = createSessionTokens()
 let history: History | undefined
 try {
   history = openHistory()
@@ -67,6 +70,7 @@ const app = createApp(db, {
   t3Threads,
   cloudSessions,
   history,
+  sessionTokens,
   trainsFile: path.join(path.dirname(databasePath()), 'trains.json'),
 })
 
@@ -91,7 +95,7 @@ if (history) {
       ticks: machineStreams.ticks(),
       readings: machineStreams.history(),
       threads: agentThreads(
-        { t3: t3Threads, cloud: cloud ? cloudSessions : undefined, open: machineStreams.open(), pulls: pulls() },
+        { t3: t3Threads, cloud: cloud ? cloudSessions : undefined, open: machineStreams.open(), pulls: pulls(), tokens: sessionTokens },
         t3Origins(),
         listed,
         db.agentRouting(),

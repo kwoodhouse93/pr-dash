@@ -1,5 +1,5 @@
 import { type PointerEvent, type ReactNode, useEffect, useState } from 'react'
-import { inTerminal, sourceLabel } from '../shared/agent-threads.ts'
+import { sourceLabel } from '../shared/agent-threads.ts'
 import {
   type Doing,
   type HistoryDay,
@@ -10,6 +10,7 @@ import {
   type HistoryUsage,
   USAGE_STEP_MS,
 } from '../shared/history.ts'
+import { formatTokens, tokensSaid, tokenTotal } from '../shared/tokens.ts'
 import { Chart, Legend, type Series } from './activity.tsx'
 import { api } from './api.ts'
 import { hearing } from './changes.ts'
@@ -292,7 +293,6 @@ function Session({ session, at, across, cross, from, to }: { session: HistorySes
         <span title={session.title}>{session.title}</span>
         <span className="history-sub">
           {sourceLabel(source)}
-          {inTerminal(source) ? ' in a terminal' : ''}
           {repo && number !== null ? (
             <>
               {' · '}
@@ -302,6 +302,7 @@ function Session({ session, at, across, cross, from, to }: { session: HistorySes
             </>
           ) : null}
           {session.reportedCostUsd === null ? null : ` · ${dollars.format(session.reportedCostUsd)}`}
+          {session.tokens ? <span title={`The whole session, ${tokensSaid(session.tokens)}`}> · {formatTokens(tokenTotal(session.tokens))} tokens</span> : null}
         </span>
       </div>
       <div className="history-track" role="img" aria-label={sessionSummary(session)}>

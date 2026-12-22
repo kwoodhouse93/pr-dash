@@ -1,6 +1,6 @@
 import type { Connect } from '../server/machine-streams.ts'
 import { HISTORY_MS } from '../server/machine-streams.ts'
-import type { OpenSession, Sample, WorktreeUsage } from '../shared/machines.ts'
+import type { ModelTokens, OpenSession, Sample, WorktreeUsage } from '../shared/machines.ts'
 
 // Invented readings for the demo's machines, so the Machines popover moves as a real one would.
 // devbox-ada climbs towards struggling over a minute, stays there a while and falls back; the rest are calm.
@@ -13,6 +13,11 @@ const CLIMB_S = 60
 const TOP_S = 40
 /** Where in its cycle devbox-ada starts, so a picture taken as the demo opens finds it near the top. */
 const START_S = 50
+
+/** What an agent would have used in this many minutes of work: mostly its own conversation, read again for each reply. */
+export function demoTokens(model: string, minutes: number): ModelTokens[] {
+  return [{ model, input: minutes * 310, cacheRead: minutes * 58_000, cacheWrite: minutes * 2_900, output: minutes * 640 }]
+}
 
 type Shape = {
   cpus: number
@@ -53,6 +58,20 @@ const SHAPES: Record<string, Shape> = {
       { path: '/home/ada/worktrees/ledger/import', branch: 'feat/ledger-import', kind: 'worktree', memoryBytes: 5.1 * GB, cpu: 0.18 },
       { path: null, branch: null, kind: 'docker', memoryBytes: 2.9 * GB, cpu: 0.05 },
     ],
+    // The program under the thread in T3 Code, which is listed as the thread.
+    open: (started) => [
+      {
+        harness: 'claude',
+        id: 'demo-ledger-engine',
+        title: 'Import ledger entries from CSV',
+        status: 'waiting',
+        worktree: '/home/ada/worktrees/ledger/import',
+        branch: 'feat/ledger-import',
+        startedAt: started - 40 * 60_000,
+        viaT3: true,
+        tokens: demoTokens('claude-opus-5-6', 26),
+      },
+    ],
   },
   'devbox-milton': {
     cpus: 4,
@@ -71,6 +90,7 @@ const SHAPES: Record<string, Shape> = {
         branch: 'main',
         startedAt: started - 48 * 60_000,
         viaT3: false,
+        tokens: demoTokens('claude-opus-5-6', 33),
       },
       {
         harness: 'codex',
@@ -81,6 +101,7 @@ const SHAPES: Record<string, Shape> = {
         branch: 'spike/parser',
         startedAt: started - 11 * 60_000,
         viaT3: false,
+        tokens: demoTokens('gpt-6.1-sol', 11),
       },
     ],
   },

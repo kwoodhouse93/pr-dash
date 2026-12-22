@@ -10,7 +10,7 @@ It is shown under **History** on the Agents page: a column for each of the last 
 |---|---|---|
 | `session_minutes` | Each minute of a session on a machine: working, waiting for you or idle, with its worktree's memory and CPU where known | 30 days |
 | `machine_minutes` | Each minute of a machine shown in the popover: average and highest CPU, highest memory, fullest disk | 30 days |
-| `sessions` | Each session: title, provider, machine, pull request, when it was seen and its minutes of each kind | A year |
+| `sessions` | Each session: title, provider, machine, pull request, when it was seen, its minutes of each kind and the tokens it used | A year |
 | `session_days` | Each day, machine, provider and repository: sessions and their minutes | For ever |
 | `machine_days` | Each day and machine: minutes heard from, CPU and memory | For ever |
 
@@ -19,5 +19,6 @@ With five sessions going around the clock on three machines it comes to about 20
 - A session is known by its provider, environment and id there, so one that PR Dash started and T3 Code also lists is one row.
 - Cloud agents have no minutes. They count on the day they started, for as long as their provider says they took, so a gap here loses nothing.
 - `reported_cost_usd` is only ever what a provider says a session cost, which today is Inspect. It is never worked out from tokens: usage at API prices is not what a subscription bills.
+- `tokens` is what a session had used when it was last seen, by model, for Claude Code, Codex and the T3 Code threads that run them. It is for the whole session and not for a day of it. No price is put on it.
 - Days are the local ones. The last four are added up again every hour, since a cloud session is listed for three days after it ends.
 - An agent sharing a worktree with another has no memory or CPU of its own.

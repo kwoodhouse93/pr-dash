@@ -61,6 +61,7 @@ export function sessionsNow({ machines, ticks, threads, pulls }: Now, at: number
         startedAt: Date.parse(thread.createdAt),
         tookMs: thread.tookMs,
         reportedCostUsd: thread.costUsd,
+        tokens: thread.tokens ?? null,
       },
       cloud ? null : thread.place,
     )
@@ -91,6 +92,7 @@ function ownMoment(
     startedAt: Date.parse(session.createdAt),
     tookMs: thread?.tookMs ?? (over && cloud ? Math.max(0, Date.parse(session.updatedAt) - Date.parse(session.createdAt)) : null),
     reportedCostUsd: thread?.costUsd ?? null,
+    tokens: thread?.tokens ?? null,
   }
 }
 

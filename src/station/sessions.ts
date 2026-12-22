@@ -1,6 +1,7 @@
 import type { OpenSession } from '../shared/machines.ts'
 import { createClaudeSampler } from './claude-sessions.ts'
 import { createCodexSampler } from './codex-sessions.ts'
+import { createTokenCounter, type TokenCounter } from './tokens.ts'
 
 export type SessionSampler = { sample(): Promise<OpenSession[]> }
 
@@ -10,6 +11,7 @@ const MAX_FAILURES = 3
 /** The sessions of every program that can be read. One that cannot be read just now leaves the others' as they are. */
 export function createSessionSampler(
   samplers: Record<string, SessionSampler> = { 'Claude Code': createClaudeSampler(), Codex: createCodexSampler() },
+  tokens: TokenCounter = createTokenCounter(),
 ): SessionSampler {
   const known = new Map<string, { sessions: OpenSession[]; failures: number }>()
   return {
@@ -29,7 +31,7 @@ export function createSessionSampler(
           return sessions
         }
       })
-      return (await Promise.all(read)).flat()
+      return tokens.count((await Promise.all(read)).flat())
     },
   }
 }
