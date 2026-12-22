@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### Start things from ⌘K
+
+The ⌘K box now does things as well as finding them. Type `start` and a machine's name, `merge` and a number, or `cut` for a release train; merging, cutting a train and stopping a machine ask first. Press Tab on a pull request, or type its number and a space, to see what can be done there: merge it, or start an agent on its conflict, failing checks or threads. Anything else you type becomes the agent's prompt.
+
+![The command box narrowed to one pull request, with a prompt typed for an agent](media/2026-12-22/command-actions.png)
+
 ### Inspect and Grok Build conversations
 
 Open an Inspect or Grok Build session on the Agents page to read its conversation, send it a message or stop it, the same way as a T3 Code session. A message also starts a finished one again. Grok Build shares what was said but not the commands it ran, so those are left out.

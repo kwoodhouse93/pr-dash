@@ -24,3 +24,8 @@
 .command-detail { flex: 0 1 auto; max-width: 45%; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .modal .command-none { padding: 14px 16px; }
 .modal .command-none:empty { padding: 0; }
+.command-about { flex: 0 1 auto; max-width: 55%; padding: 2px 8px; overflow: hidden; border-radius: 6px; background: var(--chip-strong); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.command-more { flex: none; color: var(--muted); font-size: 12px; }
+.command-more kbd { font-size: 11px; }
+.command-ask ul { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.command-ask .modal-head { margin-bottom: 4px; }

@@ -11,6 +11,8 @@ export type CommandItem = {
   detail?: string
   /** Other things it is found by. A query that is one of them exactly, such as a pull request's number, finds it first. */
   keywords?: string[]
+  /** The pull request it stands for, by key. Tab narrows the box to what can be done there. */
+  pull?: string
   run: () => void
 }
 

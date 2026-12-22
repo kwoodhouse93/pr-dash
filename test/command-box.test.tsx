@@ -3,6 +3,8 @@ import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { machines as demoMachines } from '../src/demo/data.ts'
+import { AgentProvider } from '../src/web/agent-launch.tsx'
+import { api } from '../src/web/api.ts'
 import { NO_THREADS, type AgentThread } from '../src/shared/agent-threads.ts'
 import { CommandBox } from '../src/web/command-box.tsx'
 import { OpenReviewContext } from '../src/web/pr-links.tsx'
@@ -32,11 +34,30 @@ const waitingThread: AgentThread = {
 
 describe('the command box', () => {
   let root: Root | null = null
-  const on = { open: vi.fn(), close: vi.fn(), go: vi.fn(), setting: vi.fn(), shortcuts: vi.fn() }
+  const on = {
+    open: vi.fn(),
+    close: vi.fn(),
+    go: vi.fn(),
+    setting: vi.fn(),
+    shortcuts: vi.fn(),
+    merge: vi.fn(),
+    machines: vi.fn(),
+    trains: vi.fn(),
+    agent: vi.fn(),
+  }
 
   beforeEach(() => {
     localStorage.clear()
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        addEventListener() {}
+        close() {}
+      },
+    )
     for (const call of Object.values(on)) call.mockReset()
+    on.merge.mockResolvedValue(undefined)
+    on.agent.mockResolvedValue({ url: null })
     Element.prototype.scrollIntoView = () => {}
   })
 
@@ -44,6 +65,7 @@ describe('the command box', () => {
     act(() => root?.unmount())
     root = null
     document.body.innerHTML = ''
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
@@ -53,24 +75,32 @@ describe('the command box', () => {
       root!.render(
         <OpenReviewContext.Provider value={{ open: on.open, shown: null, close: on.close }}>
           <input className="elsewhere" />
-          <CommandBox
-            prefs={loadPreferences()}
-            mine={[
-              pullRequest(1, { title: 'Quiet one' }),
-              pullRequest(2, { title: 'Answer me', awaitingYouCount: 1, linearIssues: [{ identifier: 'ENG-77' } as never] }),
-            ]}
-            review={[pullRequest(3, { title: 'Look at me', reviewPending: true })]}
-            agents={[]}
-            threads={NO_THREADS}
-            repos={['initech/frontend']}
-            machines={null}
-            releases={false}
-            wantedTab={null}
-            onGo={on.go}
-            onSetting={on.setting}
-            onShortcuts={on.shortcuts}
-            {...over}
-          />
+          <AgentProvider start={on.agent}>
+            <CommandBox
+              prefs={loadPreferences()}
+              mine={[
+                pullRequest(1, { title: 'Quiet one', mergeStateStatus: 'BLOCKED' }),
+                pullRequest(2, { title: 'Answer me', awaitingYouCount: 1, unresolvedCount: 1, linearIssues: [{ identifier: 'ENG-77' } as never] }),
+              ]}
+              review={[pullRequest(3, { title: 'Look at me', reviewPending: true })]}
+              agents={[]}
+              threads={NO_THREADS}
+              repos={['initech/frontend']}
+              machines={null}
+              releases={false}
+              wantedTab={null}
+              onGo={on.go}
+              onSetting={on.setting}
+              onShortcuts={on.shortcuts}
+              queue={[]}
+              trains={null}
+              now={Date.now()}
+              onMerge={on.merge}
+              onMachines={on.machines}
+              onTrains={on.trains}
+              {...over}
+            />
+          </AgentProvider>
         </OpenReviewContext.Provider>,
       ),
     )
@@ -230,6 +260,131 @@ describe('the command box', () => {
     key('ArrowDown')
     key('Enter')
     expect(field()).not.toBeNull()
+  })
+
+  const dialog = () => document.querySelector('[role="dialog"]')
+  const press = () => act(() => (document.activeElement as HTMLElement).click())
+  const ready = [
+    pullRequest(4, { title: 'Bottom' }),
+    pullRequest(5, { title: 'Top', baseRef: 'branch-4', reviewers: [{ login: 'grace', state: 'APPROVED' } as never] }),
+    pullRequest(6, { title: 'Alone' }),
+  ]
+
+  it('merges once it has been asked about, a stack with those below it', () => {
+    render({ mine: ready, review: [] })
+    toggle()
+    // The bottom of the stack is not listed as well, since the top takes it along.
+    expect(labels().slice(0, 3)).toEqual(['Merge #5 and 1 below', 'Merge #6', 'My PRs'])
+    key('Enter')
+    expect(field()).toBeNull()
+    expect(on.merge).not.toHaveBeenCalled()
+    expect(dialog()!.textContent).toContain('Merge #5 and 1 below?')
+    expect(dialog()!.textContent).toContain('Bottom')
+    press()
+    expect(on.merge).toHaveBeenCalledWith('initech/frontend#5', 2)
+    expect(dialog()).toBeNull()
+  })
+
+  it('does not offer a merge that is already queued, and Escape calls one off', () => {
+    const entry = { id: 'q', status: 'running', error: null, steps: [{ prKey: 'initech/frontend#6', status: 'merging', detail: null }] }
+    render({ mine: ready, review: [], queue: [entry as never] })
+    toggle()
+    type('merge')
+    expect(labels()).toEqual(expect.arrayContaining(['Merge #4', 'Merge #5 and 1 below']))
+    expect(labels()).not.toContain('Merge #6')
+    type('merge 4')
+    key('Enter')
+    key('Escape')
+    expect(dialog()).toBeNull()
+    expect(on.merge).not.toHaveBeenCalled()
+  })
+
+  it('starts a stopped machine at once, and asks before it stops one', async () => {
+    const power = vi.spyOn(api, 'machinePower').mockResolvedValue({ machines: [] } as never)
+    const [first] = demoMachines().filter((machine) => machine.manifest?.power && !machine.host)
+    const off = { ...first!, id: 'off', name: 'spare', shown: true, power: 'stopped' as const }
+    const up = { ...first!, id: 'up', name: 'main', shown: true, power: 'running' as const }
+    render({ machines: [off, up] })
+    toggle()
+    type('start spare')
+    expect(picked()).toBe('Start spare')
+    await act(async () => void key('Enter'))
+    expect(power).toHaveBeenCalledWith('off', 'start', false)
+    expect(on.machines).toHaveBeenCalled()
+    toggle()
+    type('stop main')
+    key('Enter')
+    expect(power).toHaveBeenCalledTimes(1)
+    // Cancel is in hand, as it is on the Machines page.
+    expect(document.activeElement!.textContent).toBe('Cancel')
+    await act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent === 'Stop')!.click())
+    expect(power).toHaveBeenLastCalledWith('up', 'stop', true)
+  })
+
+  it('narrows to a pull request with Tab, or its number and a space, and Backspace goes back', async () => {
+    render()
+    toggle()
+    expect(picked()).toBe('Answer me')
+    key('Tab')
+    expect(document.querySelector('.command-about')!.textContent).toBe('#2 Answer me')
+    expect(labels()).toEqual(['Open', 'Fix all threads'])
+    key('Backspace')
+    expect(document.querySelector('.command-about')).toBeNull()
+    expect(field()!.value).toBe('#2')
+    type('#2 thr')
+    expect(document.querySelector('.command-about')).not.toBeNull()
+    expect(field()!.value).toBe('thr')
+    expect(labels()).toEqual(['Fix all threads', 'Start an agent with “thr”'])
+    await act(async () => void key('Enter'))
+    expect(on.agent).toHaveBeenCalledWith('initech/frontend#2', { kind: 'threads' }, undefined)
+  })
+
+  it('gives an agent anything else typed as its prompt', async () => {
+    render()
+    toggle()
+    type('2 rename the button')
+    expect(labels()).toEqual(['Start an agent with “rename the button”'])
+    await act(async () => void key('Enter'))
+    expect(on.agent).toHaveBeenCalledWith('initech/frontend#2', { kind: 'prompt', prompt: 'rename the button' }, undefined)
+  })
+
+  it('starts no agent on a pull request from a fork', () => {
+    render({ review: [pullRequest(9, { title: 'From afar', fromFork: true })] })
+    toggle()
+    type('9 rename it')
+    expect(labels()).toEqual([])
+  })
+
+  it('leaves a number two repositories share as it was typed', () => {
+    render({ review: [pullRequest(2, { key: 'initech/api#2', repo: 'initech/api', repoName: 'api' })] })
+    toggle()
+    type('2 ')
+    expect(document.querySelector('.command-about')).toBeNull()
+  })
+
+  it('opens the train dialog to cut one, and cuts it from there', async () => {
+    const cut = vi.spyOn(api, 'cutTrain').mockResolvedValue({ lines: [] } as never)
+    const line = {
+      repo: 'initech/api',
+      name: 'API',
+      cutUrl: 'https://github.com/x',
+      hold: null,
+      holdChange: null,
+      cut: null,
+      next: null,
+      unshipped: 3,
+      current: null,
+    }
+    render({ trains: { lines: [line], shipping: [] } as never })
+    toggle()
+    type('cut')
+    key('Enter')
+    expect(dialog()!.textContent).toContain('Cut API train now?')
+    expect(document.activeElement!.textContent).toBe('Cut train')
+    await act(async () => press())
+    expect(cut).toHaveBeenCalledWith('initech/api')
+    expect(on.trains).toHaveBeenCalled()
+    expect(dialog()).toBeNull()
   })
 
   it('closes on a press outside it', () => {

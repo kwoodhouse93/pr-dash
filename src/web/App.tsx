@@ -505,20 +505,30 @@ export function App() {
                 t3Origin={prefs.t3Origin}
                 onStartAgent={startAgent}
               >
-                <CommandBox
-                  prefs={prefs}
-                  mine={mine}
-                  review={review}
-                  agents={agents}
-                  threads={threads}
-                  repos={data?.repos ?? []}
-                  machines={machines}
-                  releases={releasesSetUp}
-                  wantedTab={wantedTab}
-                  onGo={(patch) => setPrefs((current) => ({ ...current, ...patch }))}
-                  onSetting={setSoughtSetting}
-                  onShortcuts={openShortcuts}
-                />
+                <AgentProvider start={startAgent} routing={data?.agents} t3Origin={prefs.t3Origin}>
+                  <CommandBox
+                    prefs={prefs}
+                    mine={mine}
+                    review={review}
+                    agents={agents}
+                    threads={threads}
+                    repos={data?.repos ?? []}
+                    machines={machines}
+                    releases={releasesSetUp}
+                    wantedTab={wantedTab}
+                    onGo={(patch) => setPrefs((current) => ({ ...current, ...patch }))}
+                    onSetting={setSoughtSetting}
+                    onShortcuts={openShortcuts}
+                    queue={queue?.entries ?? []}
+                    trains={trains}
+                    now={now}
+                    onMerge={(key, count) =>
+                      count > 1 ? queueMerge(key, 'downstack', prefs.stackMethod) : queueMerge(key, 'pr', pullMethodFor(prefs.stackMethod))
+                    }
+                    onMachines={setMachines}
+                    onTrains={setTrains}
+                  />
+                </AgentProvider>
                 {christmas && christmas.snow !== 'off' ? <SnowploughButton /> : null}
                 <div className="app">
                   <div className="app-body">

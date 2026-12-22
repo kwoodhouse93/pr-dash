@@ -120,6 +120,29 @@ function money(amount: number, currency: string): string {
   }
 }
 
+/** A machine's state now. Until the first tick, only what its power last said is known. */
+export function machineState(machine: MachineListing, tick: MachineTick | null | undefined): MachineState {
+  return tick?.state ?? (machine.power === 'stopped' ? 'stopped' : 'fine')
+}
+
+/** Starts or stops a machine, and says so if it could not. Stopping is confirmed before this is called. Resolves true once it was asked. */
+export async function changePower(machine: MachineListing, action: MachinePowerAction, onMachines: (machines: MachineListing[]) => void): Promise<boolean> {
+  try {
+    onMachines((await api.machinePower(machine.id, action, action === 'stop')).machines)
+    return true
+  } catch (caught) {
+    toastError(caught instanceof Error ? caught.message : 'The wake URL did not answer', {
+      heading: `Could not ${action} ${machine.name}`,
+    })
+    return false
+  }
+}
+
+/** The sessions that stop with a machine, or null when none are known. */
+export function stopsWithIt(sessions: MachineSession[]): string | null {
+  return sessions.length > 0 ? `${sessions.map(sessionName).join(', ')} stop with it.` : null
+}
+
 export function MachineRow({
   machine,
   tick,
@@ -135,9 +158,8 @@ export function MachineRow({
 }) {
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState<MachinePowerAction | null>(null)
-  // Until the first tick, only what the machine's power last said is known.
   const known = tick?.state ?? null
-  const state: MachineState = known ?? (machine.power === 'stopped' ? 'stopped' : 'fine')
+  const state = machineState(machine, tick)
   const word = known ? stateWord(known) : null
   const reading = tick?.reading ?? null
   const quiet = state === 'stopped' || state === 'starting' || state === 'stopping'
@@ -145,15 +167,8 @@ export function MachineRow({
   async function power(action: MachinePowerAction) {
     setConfirming(false)
     setPending(action)
-    try {
-      onMachines((await api.machinePower(machine.id, action, action === 'stop')).machines)
-    } catch (caught) {
-      toastError(caught instanceof Error ? caught.message : 'The wake URL did not answer', {
-        heading: `Could not ${action} ${machine.name}`,
-      })
-    } finally {
-      setPending(null)
-    }
+    await changePower(machine, action, onMachines)
+    setPending(null)
   }
 
   return (
@@ -173,7 +188,7 @@ export function MachineRow({
       {confirming ? (
         <div className="menu-confirm machine-confirm" role="group" aria-label={`Stop ${machine.name}`}>
           <h4>Stop {machine.name}?</h4>
-          {sessions.length > 0 ? <p>{sessions.map(sessionName).join(', ')} stop with it.</p> : null}
+          {stopsWithIt(sessions) ? <p>{stopsWithIt(sessions)}</p> : null}
           <div>
             <button type="button" className="ghost" autoFocus onClick={() => setConfirming(false)}>
               Cancel
