@@ -602,7 +602,7 @@ export function App() {
                         statuses={agentStatuses(agents, threads.threads)}
                         pressed={page === 'agents'}
                         // It counts what is going, so it opens at that.
-                        onClick={() => setPrefs((current) => ({ ...current, page: 'agents', agentsView: 'now' }))}
+                        onClick={() => setPrefs((current) => ({ ...current, page: 'agents', agentsView: 'now', agentsSession: null }))}
                       />
                       {trains?.source || page === 'releases' ? (
                         <ReleasesButton
@@ -776,13 +776,21 @@ export function App() {
                     ) : null}
                     {page === 'agents' ? (
                       <AgentProvider start={startAgent} routing={data?.agents} t3Origin={prefs.t3Origin}>
-                        <AgentsTabs view={prefs.agentsView} onView={(agentsView) => setPrefs((current) => ({ ...current, agentsView }))}>
+                        <AgentsTabs view={prefs.agentsView} onView={(agentsView) => setPrefs((current) => ({ ...current, agentsView, agentsSession: null }))}>
                           <AgentsGroups group={prefs.agentsGroup} onGroup={(agentsGroup) => setPrefs((current) => ({ ...current, agentsGroup }))} />
                         </AgentsTabs>
                         {prefs.agentsView === 'history' ? (
                           <HistoryPage />
                         ) : (
-                          <AgentsPage items={agents} pulls={[...mine, ...review]} running={threads} group={prefs.agentsGroup} now={now} />
+                          <AgentsPage
+                            items={agents}
+                            pulls={[...mine, ...review]}
+                            running={threads}
+                            group={prefs.agentsGroup}
+                            now={now}
+                            open={prefs.agentsSession}
+                            onOpen={(agentsSession) => setPrefs((current) => ({ ...current, agentsSession }))}
+                          />
                         )}
                       </AgentProvider>
                     ) : null}

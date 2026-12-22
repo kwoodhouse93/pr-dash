@@ -1,0 +1,246 @@
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+import { inTerminal, sourceLabel } from '../shared/agent-threads.ts'
+import { isStartingSession } from '../shared/agents.ts'
+import { formatTokens, tokenParts } from '../shared/tokens.ts'
+import { stepsSaid, type Transcript, type TranscriptPart, transcriptParts } from '../shared/transcript.ts'
+import type { PullRequest } from '../shared/types.ts'
+import { type AgentGroup, type AgentLine, going, statusLabel, timeOf } from './agent-lines.ts'
+import { dollars, PullChip, usedBy } from './agent-parts.tsx'
+import { CopyReply, SessionLinks, SessionReport, TryAgain, withCode } from './agents.tsx'
+import { formatExact } from './format.ts'
+import { Icon } from './icons.tsx'
+import { Markdown } from './markdown.tsx'
+import { type Conversation, useTranscript } from './use-transcript.ts'
+
+/** How near the end of a conversation counts as reading along with it. */
+const NEAR_PX = 120
+
+/** One session: what is known of it, its conversation where that can be read, and the other sessions beside it. */
+export function SessionPage({
+  line: seen,
+  listed,
+  groups,
+  known,
+  now,
+  onOpen,
+}: {
+  line: AgentLine
+  /** False once it has left the list, as a T3 Code thread does when it ends. */
+  listed: boolean
+  groups: AgentGroup[]
+  known: Map<string, PullRequest>
+  now: number
+  onOpen: (key: string | null) => void
+}) {
+  const { item, thread } = seen
+  const threadOf = () => {
+    if (seen.source !== 't3') return null
+    if (thread) return { threadId: thread.threadId, environmentId: thread.environmentId }
+    return item && !isStartingSession(item.session) ? { threadId: item.session.agentId, environmentId: item.session.environmentId } : null
+  }
+  const reads = threadOf()
+  const conversation = useTranscript(reads, listed && going(seen.status))
+  // Off the list, only the conversation says how it ended.
+  const line: AgentLine = listed
+    ? seen
+    : { ...seen, status: conversation.transcript?.ended ?? 'finished', endedAt: seen.endedAt ?? seen.spans.at(-1)?.to ?? now }
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      // A popup or a drawer closes first, and a field is left before the page is.
+      if (document.querySelector('.popover, .drawer-back, dialog[open]') || (event.target as HTMLElement).closest?.('input, textarea, select')) return
+      onOpen(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  return (
+    <div className="session-desk">
+      <nav className="session-side" aria-label="Sessions">
+        {groups.map((group) => (
+          <section key={group.id}>
+            <h3>{group.title}</h3>
+            {group.lines.map((other) => (
+              <button key={other.id} type="button" aria-current={other.key === seen.key || undefined} onClick={() => onOpen(other.key)}>
+                <i className={`agent-dot ${other.status}`} aria-hidden="true" />
+                <span>{other.title}</span>
+                <em>{timeOf(other, now).main}</em>
+              </button>
+            ))}
+          </section>
+        ))}
+      </nav>
+      <article className="session-main">
+        <header className="session-head">
+          <button type="button" className="session-back" aria-label="All sessions" title="All sessions (Esc)" onClick={() => onOpen(null)}>
+            <Icon name="back" />
+          </button>
+          <i className={`agent-dot ${line.status}`} aria-hidden="true" />
+          <h2 ref={heading} tabIndex={-1}>
+            {line.title}
+          </h2>
+          {line.pulls.map((pull) => (
+            <PullChip key={`${pull.repo}#${pull.number}`} pull={pull} known={known} />
+          ))}
+          <div className="agent-links">
+            {item ? <TryAgain item={item} /> : null}
+            {item ? <SessionLinks session={item.session} /> : null}
+            {item ? <CopyReply session={item.session} /> : null}
+            {!item && thread && !inTerminal(thread.provider) ? (
+              <SessionLinks
+                session={{ provider: thread.provider, agentId: thread.threadId, environmentId: thread.environmentId, url: thread.url, status: 'running' }}
+              />
+            ) : null}
+          </div>
+        </header>
+        <Facts line={line} now={now} />
+        <Body line={line} reading={reads !== null} conversation={conversation} />
+      </article>
+    </div>
+  )
+}
+
+function Facts({ line, now }: { line: AgentLine; now: number }) {
+  const { tokens, costUsd, item } = line
+  const parts = tokens ? tokenParts(tokens) : null
+  const time = timeOf(line, now)
+  const branch = item?.session.branch ?? line.branch
+  const facts: [string, ReactNode, string?][] = [
+    ['State', statusLabel(line.status)],
+    ['Time', time.sub ? `${time.main} ${time.sub}` : time.main, `Started ${formatExact(new Date(line.startedAt).toISOString())}`],
+    ['Where', line.place ?? '–'],
+    ['Runs in', sourceLabel(line.source)],
+  ]
+  if (parts) {
+    facts.push([
+      'Tokens',
+      usedBy(line),
+      `${formatTokens(parts.read)} read, ${formatTokens(parts.cached)} from the cache, ${formatTokens(parts.written)} written`,
+    ])
+    facts.push([parts.models.length > 1 ? 'Models' : 'Model', parts.models.join(', ')])
+  }
+  if (costUsd !== null) facts.push(['Cost', dollars(costUsd)])
+  if (branch) facts.push(['Branch', <code key="branch">{branch}</code>])
+  return (
+    <dl className="session-facts">
+      {facts.map(([name, value, title]) => (
+        <div key={name} title={title}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Body({ line, reading, conversation }: { line: AgentLine; reading: boolean; conversation: Conversation }) {
+  const { item, thread, source } = line
+  const { transcript, error } = conversation
+  if (transcript) return <Log line={line} transcript={transcript} conversation={conversation} />
+  if (reading && !error) return <p className="session-note">Reading the conversation…</p>
+  return (
+    <div className="session-log">
+      {error ? <p className="session-note session-error">{error}</p> : null}
+      {item ? (
+        <SessionReport item={item} waiting={line.status === 'waiting'} />
+      ) : (
+        <>
+          {thread?.activity?.note ? <p>{thread.activity.note}</p> : null}
+          {error ? null : (
+            <p className="session-note">
+              {inTerminal(source)
+                ? `This conversation is in its terminal${line.place ? ` on ${line.place}` : ''}.`
+                : `This conversation is in ${sourceLabel(source)}.`}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The conversation, held at its end while the reader is there. */
+function Log({ line, transcript, conversation: { error, readEarlier } }: { line: AgentLine; transcript: Transcript; conversation: Conversation }) {
+  const log = useRef<HTMLDivElement>(null)
+  const atEnd = useRef(true)
+  /** The first entry and the height when last drawn, to hold the place when earlier ones are put above. */
+  const drawn = useRef<{ first: string | undefined; height: number } | null>(null)
+  const { items } = transcript
+
+  useEffect(() => {
+    const scroller = log.current?.closest('.scroll')
+    if (!scroller) return
+    const onScroll = () => {
+      atEnd.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_PX
+    }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useLayoutEffect(() => {
+    const scroller = log.current?.closest('.scroll')
+    if (!scroller) return
+    const before = drawn.current
+    const first = items[0]?.id
+    if (before && before.first !== first && !atEnd.current) scroller.scrollTop += scroller.scrollHeight - before.height
+    else if (!before || atEnd.current) scroller.scrollTop = scroller.scrollHeight
+    drawn.current = { first, height: scroller.scrollHeight }
+  }, [items, line.says])
+
+  const parts = transcriptParts(items)
+  return (
+    <div className="session-log" ref={log}>
+      {transcript.earlier !== null ? (
+        <button
+          type="button"
+          className="ghost session-earlier"
+          disabled={!readEarlier}
+          onClick={() => {
+            // Reading back is not reading along, even where the whole conversation fits on the page.
+            atEnd.current = false
+            readEarlier?.()
+          }}
+        >
+          {readEarlier ? 'Show earlier' : 'Reading…'}
+        </button>
+      ) : null}
+      {parts.map((part) => (
+        <Part key={part.id} part={part} />
+      ))}
+      {line.status === 'running' || line.status === 'creating' ? (
+        <p className="agent-doing" aria-live="polite">
+          <i aria-hidden="true" />
+          <span>{withCode(line.says)}</span>
+        </p>
+      ) : null}
+      {line.status === 'waiting' ? <p className="session-asks">{withCode(line.says)}</p> : null}
+      {error ? <p className="session-note session-error">{error}</p> : null}
+    </div>
+  )
+}
+
+function Part({ part }: { part: TranscriptPart }) {
+  if (part.type === 'steps') {
+    if (part.steps.length === 1) return <p className="session-step">{withCode(part.steps[0]!.text)}</p>
+    return (
+      <details className="session-steps">
+        <summary>{stepsSaid(part.steps)}</summary>
+        {part.steps.map((step) => (
+          <p key={step.id} className="session-step">
+            {withCode(step.text)}
+          </p>
+        ))}
+      </details>
+    )
+  }
+  return (
+    <div className={part.type === 'user' ? 'session-said' : 'session-reply'}>
+      <Markdown text={part.text} />
+      {part.cut ? <p className="session-note">The rest is too long to show here.</p> : null}
+    </div>
+  )
+}

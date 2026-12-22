@@ -1,4 +1,5 @@
 import { firstLine } from '../shared/agents.ts'
+import type { StepKind } from '../shared/transcript.ts'
 import type { AgentActivity, AgentSession } from '../shared/types.ts'
 
 /** The most of a note that is kept. A note is a sentence; anything longer is the agent's answer, not a note. */
@@ -66,6 +67,27 @@ export function t3Doing(item: T3ActivityItem): string | null {
     default:
       return null
   }
+}
+
+const TOOL_KINDS: Record<string, StepKind> = {
+  bash: 'run',
+  read: 'read',
+  edit: 'edit',
+  multiedit: 'edit',
+  write: 'edit',
+  notebookedit: 'edit',
+  grep: 'search',
+  glob: 'search',
+  webfetch: 'search',
+  websearch: 'search',
+}
+
+/** What sort of step an item of a thread was. */
+export function stepKind(item: T3ActivityItem): StepKind {
+  if (item.type === 'command_execution') return 'run'
+  if (item.type === 'file_change') return 'edit'
+  if (item.type === 'web_search') return 'search'
+  return TOOL_KINDS[field(item.text ?? '', 'toolName')?.toLowerCase() ?? ''] ?? 'other'
 }
 
 function commandDoing(text: string): string {

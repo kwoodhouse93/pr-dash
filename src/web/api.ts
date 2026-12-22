@@ -1,4 +1,5 @@
 import type { Activity } from '../shared/activity.ts'
+import type { Transcript } from '../shared/transcript.ts'
 import type { AgentThreads } from '../shared/agent-threads.ts'
 import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
@@ -116,6 +117,12 @@ export const api = {
   history: () => request<HistoryDays>('/api/history'),
   historyDay: (day: string) => request<HistoryDay>(`/api/history/${day}`),
   agentThreads: (shown: boolean) => request<AgentThreads>(`/api/agents/threads${shown ? '?shown=1' : ''}`),
+  agentSession: (threadId: string, environmentId: string | null, before: number | null = null) => {
+    const params = new URLSearchParams({ thread: threadId })
+    if (environmentId) params.set('environment', environmentId)
+    if (before !== null) params.set('before', String(before))
+    return request<Transcript>(`/api/agents/session?${params}`)
+  },
   pairT3: () => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', {}),
   pairT3Remote: (environmentId: string, ssh: string) => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', { environmentId, ssh }),
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),

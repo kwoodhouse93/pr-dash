@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### Read a session's conversation
+
+Click a line on the Agents page to open the session, with the others listed beside it. A T3 Code thread shows its conversation as it happens: your messages, the agent's replies, and the commands and edits between them. Esc goes back to the list. To answer or stop a session, open it in its own app from the link at the top.
+
+![An open session, with its conversation and the other sessions beside it](media/2026-12-22/open-session.png)
+
 ### Machines in the desktop app's sidebar
 
 Once you add a devbox in Settings, the desktop app's sidebar has a Machines link at the bottom, between Merge queue and Settings. It opens the same list as the Machines button in the top bar, and shows the same dot when a machine wants a look. The sidebar is part of the app itself, so the app has to be installed again to get it.
@@ -12,7 +18,7 @@ Once you add a devbox in Settings, the desktop app's sidebar has a Machines link
 
 ### The Agents page, a line for each session
 
-Each session on the Agents page is one line: what it is doing now or asking you, its pull request and checks, a strip of its last two hours, where it runs, how long it has been at it, and its tokens. Group the lines by state, machine or pull request with the buttons at the top right. Click a line for the rest.
+Each session on the Agents page is one line: what it is doing now or asking you, its pull request and checks, a strip of its last two hours, where it runs, how long it has been at it, and its tokens. Group the lines by state, machine or pull request with the buttons at the top right.
 
 ![The Agents page, with sessions waiting, running and between turns on several machines](media/2026-12-22/agents-rows.png)
 
