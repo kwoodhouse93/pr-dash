@@ -3,9 +3,11 @@ import type { FeedbackCounts } from '../shared/feedback.ts'
 import type { AgentRouting, PullRequest } from '../shared/types.ts'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
 import { useReviewPage } from './diff/open.ts'
+import { unsentOn } from './diff/store.ts'
 import { DiffView } from './diff/view.tsx'
 import { FeedbackProvider } from './feedback.tsx'
 import { OpenReviewContext } from './pr-links.tsx'
+import { toastUnsent } from './toasts.tsx'
 
 /**
  * The review page, over whichever page is showing. Pull requests on either list open at once; any other is read
@@ -38,7 +40,18 @@ export function ReviewPageProvider({
     document.documentElement.classList.toggle('opening-review', review.opening)
   }, [review.opening])
   const pr = review.pr
-  const opener = useMemo(() => ({ open: review.open, shown: pr?.key ?? null }), [review.open, pr?.key])
+  const { stack, close } = review
+  const opener = useMemo(
+    () => ({
+      open: review.open,
+      shown: pr?.key ?? null,
+      close: () => {
+        if (pr) toastUnsent(unsentOn(stack.length > 0 ? stack : [pr]))
+        close()
+      },
+    }),
+    [review.open, pr, stack, close],
+  )
   return (
     <OpenReviewContext.Provider value={opener}>
       {children}

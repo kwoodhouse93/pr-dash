@@ -10,6 +10,8 @@ Sort, filters, and which stacks are expanded are remembered in this browser. The
 
 ## Keyboard
 
+⌘K, or Ctrl+K off a Mac, opens the command box from anywhere on the dashboard, including the review page and a field you are typing in, but not over another dialog. With nothing typed it lists a few pull requests and agents waiting on you, then the pages. Typing finds pages, pull requests on either list by title, number, repository or Linear issue, and settings, with the best match first. The arrow keys move, Enter goes there, and Escape or ⌘K closes it. A pull request opens where its title in the list would, and a setting is marked on its page. In a GitHub or Linear tab of the desktop app, ⌘K belongs to that site.
+
 Press `/` to search, `j` and `k` to move through the rows, `.` to open the menu for the row, and `?` for the full list of keys. A popup closes with its cross, with Escape, or with a click outside it; one with a prompt typed into it stays until it is closed with its cross or Escape. In a popup the arrow keys move between its lines, and a line that shows a letter is pressed by that letter. The keyboard button in the header shows the same list.
 
 ## Settings

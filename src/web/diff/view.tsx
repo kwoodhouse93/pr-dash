@@ -37,7 +37,7 @@ import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FI
 import { cardElement, clearMatches, type FindMatch, type FindResult, findMatches, findPattern, matchElements, paintMatches } from './find.ts'
 import { FindBar } from './find-bar.tsx'
 import { Resizer } from './resize.tsx'
-import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, useDiffPrefs, useDrafts, useViewed } from './store.ts'
+import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, unsentOn, useDiffPrefs, useDrafts, useViewed } from './store.ts'
 import { reviewMark, StackStrip } from './stack-strip.tsx'
 import { About } from './about.tsx'
 import { FileTree } from './tree.tsx'
@@ -116,8 +116,7 @@ export function DiffView({
   const [closing, shut] = useClosing(onClose, 170)
   // Unsent comments are kept, but are easy to forget once the page is gone.
   const close = useCallback(() => {
-    const line = stack.length > 0 ? stack : [pr]
-    toastUnsent(line.map((item) => ({ number: item.number, count: pendingCount(item.key) })).filter((item) => item.count > 0))
+    toastUnsent(unsentOn(stack.length > 0 ? stack : [pr]))
     shut()
   }, [stack, pr, shut])
   const tourNow = useMemo(() => tourState(pr.agentSessions ?? [], pr.tour ?? null), [pr.agentSessions, pr.tour])

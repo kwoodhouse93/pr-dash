@@ -45,7 +45,7 @@ describe('PrLink', () => {
     act(() =>
       root.render(
         <PrLinksProvider host={linkHost}>
-          <OpenReviewContext.Provider value={{ open, shown }}>
+          <OpenReviewContext.Provider value={{ open, shown, close: () => {} }}>
             <PrLink url={url} reviewKey={reviewKey} onOpen={left}>
               Ship it
             </PrLink>

@@ -1,5 +1,7 @@
 import { EditorView } from '@codemirror/view'
 
+export const ON_A_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+
 /** The key went to somewhere text is written (a field, a list box, the markdown editor), so page shortcuts leave it alone. */
 export function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))

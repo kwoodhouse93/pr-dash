@@ -3,7 +3,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SettingsPage, type SettingsTab } from '../src/web/settings.tsx'
-import { searchSettings } from '../src/web/settings-search.ts'
+import { searchSettings, type SettingEntry } from '../src/web/settings-search.ts'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -67,11 +67,14 @@ describe('settings search', () => {
     expect(titles('snow', { christmas: true })).toEqual(['Snow'])
   })
 
-  function Page() {
+  function Page({ seek }: { seek?: SettingEntry }) {
     const [tab, setTab] = useState<SettingsTab>('repositories')
+    const [sought, setSought] = useState(seek ?? null)
     return (
       <SettingsPage
         tab={tab}
+        seek={sought}
+        onSeek={() => setSought(null)}
         onTab={setTab}
         status={null}
         repos={['acme/app']}
@@ -84,6 +87,13 @@ describe('settings search', () => {
       />
     )
   }
+
+  it('goes to a setting it is opened at, and marks it', async () => {
+    root = createRoot(document.body.appendChild(document.createElement('div')))
+    await act(async () => root?.render(<Page seek={searchSettings('unapproved', about)[0]!} />))
+    expect(document.querySelector('.settings-rail button[aria-pressed="true"]')?.textContent).toBe('Pull requests')
+    expect(document.querySelector('[data-found] h3')?.firstChild?.textContent).toBe('Allow merge without approval')
+  })
 
   it('lists what it finds in place of the page, and goes to the one picked and marks it', async () => {
     const container = document.createElement('div')

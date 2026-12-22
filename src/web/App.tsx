@@ -16,6 +16,7 @@ import { ActivityPage, type ActivityView } from './activity.tsx'
 import { api } from './api.ts'
 import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
+import { CommandBox } from './command-box.tsx'
 import { MachinesButton, wantsMachinesButton } from './machines.tsx'
 import { MenuProvider } from './menus.tsx'
 import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
@@ -30,6 +31,7 @@ import { agentItems, agentStatuses } from './agents.tsx'
 import { AgentsGroups, AgentsPage } from './agents-page.tsx'
 import { useAgentThreads } from './use-agent-threads.ts'
 import { SETTINGS_TABS, SettingsPage, settingsAttention } from './settings.tsx'
+import type { SettingEntry } from './settings-search.ts'
 import { fold, setSoundsEnabled } from './sounds.ts'
 import { pressBox, QUEUE_BUTTON, sendOff } from './send-off.ts'
 import { applyAnimations } from './animations.ts'
@@ -380,6 +382,7 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const openShortcuts = useCallback(() => setShortcutsOpen(true), [])
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), [])
+  const [soughtSetting, setSoughtSetting] = useState<SettingEntry | null>(null)
   const visible = !outlineEmpty(outline)
   const reviewBadge = review.filter((pr) => pr.reviewPending || needsAttention(pr, 'reviewer')).length
   const listPage = isListName(page)
@@ -488,6 +491,20 @@ export function App() {
                 t3Origin={prefs.t3Origin}
                 onStartAgent={startAgent}
               >
+                <CommandBox
+                  prefs={prefs}
+                  mine={mine}
+                  review={review}
+                  agents={agents}
+                  threads={threads}
+                  repos={data?.repos ?? []}
+                  machines={machines}
+                  releases={releasesSetUp}
+                  wantedTab={wantedTab}
+                  onGo={(patch) => setPrefs((current) => ({ ...current, ...patch }))}
+                  onSetting={setSoughtSetting}
+                  onShortcuts={openShortcuts}
+                />
                 {christmas && christmas.snow !== 'off' ? <SnowploughButton /> : null}
                 <div className="app">
                   <header className="top">
@@ -672,6 +689,8 @@ export function App() {
                     {page === 'settings' ? (
                       <SettingsPage
                         tab={prefs.settingsTab}
+                        seek={soughtSetting}
+                        onSeek={() => setSoughtSetting(null)}
                         onTab={(settingsTab) => setPrefs((current) => ({ ...current, settingsTab }))}
                         status={sync}
                         repos={data?.repos ?? []}

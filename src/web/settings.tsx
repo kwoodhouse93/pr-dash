@@ -40,7 +40,7 @@ const SETTINGS_GROUPS: readonly { name: string; tabs: readonly SettingsTab[] }[]
 ]
 export const SETTINGS_TABS: readonly SettingsTab[] = SETTINGS_GROUPS.flatMap((group) => group.tabs)
 
-const TAB_NAMES: Record<SettingsTab, string> = {
+export const TAB_NAMES: Record<SettingsTab, string> = {
   repositories: 'Repositories',
   pulls: 'Pull requests',
   agents: 'Agents',
@@ -109,6 +109,8 @@ export function SettingsPage({
   seasonal = true,
   onSeasonal = () => {},
   christmas = null,
+  seek = null,
+  onSeek,
   mergeUnapproved = false,
   stackMethod = 'one-at-a-time',
   onStackMethod,
@@ -164,6 +166,9 @@ export function SettingsPage({
   onNotification?: (kind: NotificationKind, on: boolean) => void
   animations?: Animations
   onAnimations?: (choice: Animations) => void
+  /** A setting the command box led to, to mark as a search result is. `onSeek` says it was taken. */
+  seek?: SettingEntry | null
+  onSeek?: () => void
   /** Whether decorations are offered for the time of year. */
   seasonal?: boolean
   onSeasonal?: (on: boolean) => void
@@ -237,9 +242,16 @@ export function SettingsPage({
 
   useEffect(() => {
     if (!sought || sought.tab !== shown) return
-    if (sought.find && main.current) revealSetting(main.current, sought.find)
-    setSought(null)
-  }, [sought, shown])
+    const revealed = !sought.find || (main.current && revealSetting(main.current, sought.find))
+    // A machine is listed a moment after the page is, so its name is looked for again then.
+    if (revealed || machines) setSought(null)
+  }, [sought, shown, machines])
+
+  useEffect(() => {
+    if (!seek) return
+    go(seek)
+    onSeek?.()
+  }, [seek])
 
   useEffect(() => {
     let cancel = false

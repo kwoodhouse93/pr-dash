@@ -11,6 +11,7 @@ import { applyTheme } from './theme.ts'
 import './themes.css'
 import './styles.css'
 import './scene.css'
+import './command-box.css'
 
 applyTheme(loadPreferences().theme)
 installSounds()
