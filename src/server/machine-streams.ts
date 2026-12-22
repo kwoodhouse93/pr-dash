@@ -182,7 +182,7 @@ export function costToday(perHour: number, run: Run | null, now: number, up: boo
   return (perHour * Math.max(0, end - since)) / HOUR_MS
 }
 
-/** The machine PR Dash runs on, sampled here every second as its station would be. A Mac has no worktrees to report. */
+/** The machine PR Dash runs on, sampled here every second as its station would be. */
 export function localSource(events: FeedEvents): Source {
   const sampler = createSampler({ disks: ['/'], agentsCgroup: null })
   const worktrees = createWorktreeSampler()

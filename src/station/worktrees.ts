@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'n
 import os from 'node:os'
 import path from 'node:path'
 import type { WorktreeUsage } from '../shared/machines.ts'
+import { readDarwinProcesses } from './darwin-processes.ts'
 
 /** Linux counts CPU time in ticks of 1/100 s. */
 const TICKS_PER_SECOND = 100
@@ -15,6 +16,11 @@ const MIN_MEMORY_BYTES = 50 * 1024 ** 2
 const MIN_CPU = 0.01
 
 export type WorktreeSampler = { sample(): Promise<WorktreeUsage[]> }
+
+/** A process as either platform reads it. Its memory is asked for only once it is known to count. */
+export type ProcessReading = { pid: number; cpuSeconds: number; docker: boolean; cwd: string | null; memoryBytes: () => number }
+/** Every process on the machine. CPU time is counted from when each one started. */
+export type ReadProcesses = () => ProcessReading[] | Promise<ProcessReading[]>
 
 /** User and system CPU ticks from /proc/[pid]/stat. The name in brackets may hold spaces, so fields count from its end. */
 export function parseProcessTicks(stat: string): number | null {
@@ -58,18 +64,38 @@ function read(file: string): string | null {
   }
 }
 
+/** Every process in /proc. */
+function readProc(procRoot: string): ProcessReading[] {
+  return readdirSafe(procRoot).flatMap((name) => {
+    const pid = Number(name)
+    if (!Number.isInteger(pid)) return []
+    const dir = path.join(procRoot, name)
+    const ticks = parseProcessTicks(read(path.join(dir, 'stat')) ?? '')
+    if (ticks === null) return []
+    const docker = inDocker(read(path.join(dir, 'cgroup')) ?? '')
+    return [
+      {
+        pid,
+        cpuSeconds: ticks / TICKS_PER_SECOND,
+        docker,
+        cwd: docker ? null : cwdOf(dir),
+        memoryBytes: () => parseResidentBytes(read(path.join(dir, 'status')) ?? ''),
+      },
+    ]
+  })
+}
+
 /**
- * Walks /proc every time it is asked. `procRoot` is injectable for tests. CPU is the ticks a process used
- * since the last walk; a process first seen after the first walk started since then, so all its ticks count.
- * macOS has no /proc and no cheap way to read another process's working directory, so there it finds nothing for now.
+ * Reads every process each time it is asked. `procRoot` and `processes` are injectable for tests. CPU is the time a
+ * process used since the last read; a process first seen after the first read started since then, so all of its counts.
  */
-export function createWorktreeSampler(options: { procRoot?: string; now?: () => number; cpus?: number } = {}): WorktreeSampler {
-  if (!options.procRoot && process.platform !== 'linux') return { sample: async () => [] }
-  const procRoot = options.procRoot ?? '/proc'
+export function createWorktreeSampler(options: { procRoot?: string; processes?: ReadProcesses; now?: () => number; cpus?: number } = {}): WorktreeSampler {
+  const onMac = !options.procRoot && process.platform === 'darwin'
+  const processes = options.processes ?? (onMac ? readDarwinProcesses : () => readProc(options.procRoot ?? '/proc'))
   const now = options.now ?? Date.now
   const cpus = options.cpus ?? os.availableParallelism()
   const roots = new Map<string, string | null>()
-  let last: { at: number; ticks: Map<number, number> } | null = null
+  let last: { at: number; cpuSeconds: Map<number, number> } | null = null
 
   /** The worktree a directory is inside. Agents sit in the same few directories, so answers are remembered. */
   function worktreeOf(dir: string): string | null {
@@ -85,32 +111,28 @@ export function createWorktreeSampler(options: { procRoot?: string; now?: () => 
 
   return {
     async sample() {
+      const found = await processes()
       const at = now()
-      const ticks = new Map<number, number>()
+      const cpuSeconds = new Map<number, number>()
       const groups = new Map<string, WorktreeUsage>()
       const seconds = last ? (at - last.at) / 1000 : 0
 
-      for (const name of readdirSafe(procRoot)) {
-        const pid = Number(name)
-        if (!Number.isInteger(pid)) continue
-        const dir = path.join(procRoot, name)
-        const used = parseProcessTicks(read(path.join(dir, 'stat')) ?? '')
-        if (used === null) continue
-        ticks.set(pid, used)
-        const key = inDocker(read(path.join(dir, 'cgroup')) ?? '') ? 'docker' : worktreeOf(cwdOf(dir) ?? '/')
+      for (const item of found) {
+        cpuSeconds.set(item.pid, item.cpuSeconds)
+        const key = item.docker ? 'docker' : item.cwd ? worktreeOf(item.cwd) : null
         if (!key) continue
         const group = groups.get(key) ?? {
-          path: key === 'docker' ? null : key,
+          path: item.docker ? null : key,
           branch: null,
-          kind: key === 'docker' ? 'docker' : 'worktree',
+          kind: item.docker ? 'docker' : 'worktree',
           memoryBytes: 0,
           cpu: 0,
         }
-        group.memoryBytes += parseResidentBytes(read(path.join(dir, 'status')) ?? '')
-        if (last && seconds > 0) group.cpu += Math.max(0, used - (last.ticks.get(pid) ?? 0)) / (seconds * TICKS_PER_SECOND * cpus)
+        group.memoryBytes += item.memoryBytes()
+        if (last && seconds > 0) group.cpu += Math.max(0, item.cpuSeconds - (last.cpuSeconds.get(item.pid) ?? 0)) / (seconds * cpus)
         groups.set(key, group)
       }
-      last = { at, ticks }
+      last = { at, cpuSeconds }
 
       return [...groups.values()]
         .filter((group) => group.memoryBytes >= MIN_MEMORY_BYTES || group.cpu > MIN_CPU)
