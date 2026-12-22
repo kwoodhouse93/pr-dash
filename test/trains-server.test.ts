@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { KeptTrains } from '../src/server/kept-trains.ts'
 import { createTrains } from '../src/server/trains.ts'
-import type { TrainSource } from '../src/shared/trains.ts'
+import type { TrainSource, TrainsSnapshot } from '../src/shared/trains.ts'
 import type { DepartedPull } from '../src/shared/types.ts'
 
 const REPO = 'acme/api'
@@ -127,11 +128,12 @@ function github(state: State) {
   return { fetcher, reads, sent }
 }
 
-function trains(gh: ReturnType<typeof github>, departed: DepartedPull[], clock = { now: NOW }) {
-  const source: TrainSource = { repo: 'acme/config', path: 'trains.json' }
+function trains(gh: ReturnType<typeof github>, departed: DepartedPull[], clock = { now: NOW }, keep?: KeptTrains, path = 'trains.json') {
+  const source: TrainSource = { repo: 'acme/config', path }
   return createTrains({
     db: { trainSource: () => source, setTrainSource: () => {}, snapshot: () => ({ departed }) },
     token: () => 'token',
+    keep,
     fetch: gh.fetcher as typeof fetch,
     now: () => clock.now,
   })
@@ -220,6 +222,51 @@ describe('the trains read', () => {
     ])('is $name', async ({ state, want }) => {
       expect(await nextOf(state)).toEqual(want)
     })
+  })
+})
+
+describe('the last read, kept for the next start', () => {
+  const memory = () => {
+    let text = 'null'
+    const keep: KeptTrains = {
+      read: () => JSON.parse(text) as TrainsSnapshot | null,
+      write: (snapshot) => {
+        text = JSON.stringify(snapshot)
+      },
+    }
+    return keep
+  }
+  const state: State = { commits: [{ sha: 'c1', message: 'Fix checkout (#7)' }], pulls: [pull(7)], verify: { c1: 'success' } }
+
+  it('is given by a new start without asking GitHub, marked as kept', async () => {
+    const keep = memory()
+    const before = await trains(github(state), [merged(7)], undefined, keep).read()
+    const gh = github(state)
+    expect(trains(gh, [], undefined, keep).kept()).toEqual({ ...before, kept: true })
+    expect(gh.reads).toEqual([])
+  })
+
+  it('is not given for another config', async () => {
+    const keep = memory()
+    await trains(github(state), [], undefined, keep).read()
+    expect(trains(github(state), [], undefined, keep, 'other.json').kept()).toBeNull()
+  })
+
+  it('is not replaced by a read that failed', async () => {
+    const keep = memory()
+    await trains(github(state), [], undefined, keep).read()
+    const down = { ...github(state), fetcher: async () => new Response('', { status: 500 }) }
+    const after = trains(down, [], undefined, keep)
+    expect((await after.read()).error).not.toBeNull()
+    expect(after.kept()?.lines).toHaveLength(1)
+  })
+
+  it('fills in what an older version did not keep', async () => {
+    const keep = memory()
+    const before = await trains(github(state), [], undefined, keep).read()
+    const { recent: _, ...old } = before.lines[0]!
+    keep.write({ ...before, lines: [old as (typeof before.lines)[number]] })
+    expect(trains(github(state), [], undefined, keep).kept()?.lines[0]?.recent).toEqual([])
   })
 })
 

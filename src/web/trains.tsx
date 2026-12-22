@@ -136,6 +136,7 @@ export function ReleasesPage({ trains, viewer, now: pageNow, onSettings, onTrain
   }
   return (
     <div className="queue-page releases-page">
+      {trains.kept && trains.readAt ? <p className="release-kept">Last read {formatAgo(trains.readAt, now)}. Checking GitHub for changes…</p> : null}
       {trains.error ? <p className="queue-error">{trains.error}</p> : null}
       {needs.length > 0 ? <NeedsYou needs={needs} rerunning={rerunning} onAsk={ask} /> : null}
       {trains.lines.length > 0 ? (

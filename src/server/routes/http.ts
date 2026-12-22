@@ -14,7 +14,8 @@ import { tagOf } from '../tag.ts'
  * `loopbackOnly` is true when the dashboard serves this machine alone. `address` is where this server answers, such as `http://127.0.0.1:4317`.
  * `machines` is the one whose power checks run in the background, so the routes report what they found, and
  * `machineStreams` the one following each machine's station. `t3Threads` gives the threads going in T3 Code, and `cloudSessions` the user's
- * own at Inspect and Grok Build. `history` is what ran before, or left out where its file could not be opened.
+ * own at Inspect and Grok Build. `history` is what ran before, or left out where its file could not be opened. `trainsFile` is where the
+ * last read of the release trains is kept.
  */
 export type RouteOptions = {
   loopbackOnly: boolean
@@ -24,6 +25,7 @@ export type RouteOptions = {
   t3Threads?: T3Threads
   cloudSessions?: CloudSessions
   history?: History
+  trainsFile?: string
 }
 
 /** What each group of routes is handed. */

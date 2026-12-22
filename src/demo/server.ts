@@ -77,6 +77,7 @@ app.get('/api/repos', (c) => c.json(catalog(snap)))
 app.get('/api/agents/checks', (c) => c.json(agentChecks(snap)))
 app.get('/api/merge-queue', (c) => c.json(merges))
 app.get('/api/trains', (c) => c.json(releases))
+app.get('/api/trains/kept', (c) => c.json(null))
 app.post('/api/trains/source', (c) => c.json(releases))
 // A hold is set or lifted a few seconds later, as the workflow would. Nothing else changes the trains.
 app.post('/api/trains/hold', async (c) => {

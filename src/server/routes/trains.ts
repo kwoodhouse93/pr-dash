@@ -1,14 +1,18 @@
 import { parseTrainSource } from '../../shared/trains.ts'
 import { messageOf, Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
+import { keepTrains } from '../kept-trains.ts'
 import { createTrains } from '../trains.ts'
 import { read, tagged, type Routes } from './http.ts'
 
 /** Release trains, read from GitHub, and the few things you can ask of them: approve, hold, run failed checks again. */
-export const trainRoutes: Routes = (app, db) => {
-  const trains = createTrains({ db, token: loadGithubToken })
+export const trainRoutes: Routes = (app, db, { trainsFile }) => {
+  const trains = createTrains({ db, token: loadGithubToken, keep: trainsFile ? keepTrains(trainsFile) : undefined })
 
   app.get('/api/trains', async (c) => tagged(c, JSON.stringify(await trains.read())))
+
+  /** The last read from before, or null, for a page to show while the one above asks GitHub. */
+  app.get('/api/trains/kept', (c) => c.json(trains.kept()))
 
   /** GitHub's refusal, or a check here failing, goes back as the reason, not a server error. */
   async function act(run: () => Promise<unknown>) {

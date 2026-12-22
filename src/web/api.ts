@@ -143,6 +143,7 @@ export const api = {
   activity: () => request<Activity>('/api/activity'),
   mergeQueue: () => readTagged<QueueSnapshot>('mergeQueue', '/api/merge-queue'),
   trains: () => readTagged<TrainsSnapshot>('trains', '/api/trains'),
+  keptTrains: () => request<TrainsSnapshot | null>('/api/trains/kept'),
   setTrainSource: (source: string | null) => post<TrainsSnapshot>('/api/trains/source', { source }),
   approveTrain: (repo: string, runId: number, decision: 'approved' | 'rejected', comment: string) =>
     post<TrainsSnapshot>('/api/trains/approve', { repo, runId, decision, comment }),
