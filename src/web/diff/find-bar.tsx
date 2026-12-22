@@ -1,8 +1,9 @@
 import type { RefObject } from 'react'
 import { formatCount } from '../format.ts'
 import { Icon } from '../icons.tsx'
+import { ON_A_MAC } from '../typing.ts'
 
-const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
+const MOD = ON_A_MAC ? '⌘' : 'Ctrl+'
 
 /** The find box in the review page's header, or the button that opens it. */
 export function FindBar({

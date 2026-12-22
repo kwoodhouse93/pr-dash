@@ -45,6 +45,7 @@ const ICONS = {
   alert: { draw: lines('M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z', 'M8 4.8v3.6M8 11v.2') },
   link: { draw: lines('M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8', 'M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.300 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8') },
   tag: { draw: lines('M2 2.5h5.5l6.2 6.2-5 5L2.5 7.5Z', 'M6.2 5.3a.9.9 0 1 1-1.8 0a.9.9 0 0 1 1.8 0Z') },
+  activity: { draw: lines('M1.8 8.5h2.7l2-5 3 9 2-4h2.7') },
   // Arrows and marks.
   fold: { width: 1.6, draw: lines('M6 3.5 11 8 6 12.5') },
   caret: { box: 10, draw: lines('M2 3.5 5 6.5 8 3.5') },

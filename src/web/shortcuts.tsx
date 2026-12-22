@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { CloseButton } from './menus.tsx'
 import { dismiss } from './sounds.ts'
-import { isTyping } from './typing.ts'
+import { isTyping, ON_A_MAC } from './typing.ts'
 
 const SHORTCUTS: { keys: string[]; does: string }[] = [
+  { keys: [ON_A_MAC ? '⌘K' : 'Ctrl+K'], does: 'Go to a page, a pull request or a setting' },
   { keys: ['/'], does: 'Search the list' },
   { keys: ['j'], does: 'Move down a row' },
   { keys: ['k'], does: 'Move up a row' },

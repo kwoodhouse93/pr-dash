@@ -92,10 +92,12 @@ type ReviewOpener = {
   open: (key: string, focus?: ReviewFocus) => void
   /** The pull request on the review page now, whose own links go to the host instead of opening it again. */
   shown: string | null
+  /** Puts the review page away, if it is open, for whatever is under it. */
+  close: () => void
 }
 
 /** Set by the review page's provider. */
-export const OpenReviewContext = createContext<ReviewOpener>({ open: () => {}, shown: null })
+export const OpenReviewContext = createContext<ReviewOpener>({ open: () => {}, shown: null, close: () => {} })
 
 /** Opens a pull request on the review page, by its key, whether or not it is on a list. */
 export function useOpenReview(): ReviewOpener['open'] {

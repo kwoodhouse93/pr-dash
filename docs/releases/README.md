@@ -22,6 +22,12 @@ An open T3 Code session can be answered and messaged from PR Dash. Its questions
 
 ![A session's question, with an option picked](media/2026-12-22/answer-session.png)
 
+### Go anywhere with ⌘K
+
+Press ⌘K, or Ctrl+K off a Mac, to open a box that goes to a page, a pull request or a setting by name. It starts with what is waiting on you. Type a title, a number, a Linear issue or a setting, move with the arrow keys, and press Enter to go there.
+
+![The command box, with a few pull requests and agents waiting on you above the pages](media/2026-12-22/command-box.png)
+
 ### Read a session's conversation
 
 Click a line on the Agents page to open the session, with the others listed beside it. A T3 Code thread shows its conversation as it happens: your messages, the agent's replies, and the commands and edits between them. Esc goes back to the list.

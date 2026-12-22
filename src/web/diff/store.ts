@@ -31,6 +31,11 @@ export function pendingCount(prKey: string): number {
   return readDrafts(prKey).comments.length
 }
 
+/** Which of these pull requests have comments waiting to be sent, and how many. */
+export function unsentOn(prs: { key: string; number: number }[]): { number: number; count: number }[] {
+  return prs.map((pr) => ({ number: pr.number, count: pendingCount(pr.key) })).filter((pr) => pr.count > 0)
+}
+
 /** The review being written, kept until it is sent so closing the page loses nothing. */
 export function useDrafts(prKey: string): [Drafts, (next: Drafts) => void] {
   const [drafts, setDrafts] = useState(() => readDrafts(prKey))
