@@ -26,6 +26,11 @@ export function readRemotes(file = remotesFile()): Record<string, T3Remote> {
   }
 }
 
+/** Where each linked environment's T3 Code answers, by its id. */
+export function t3Origins(): Record<string, string> {
+  return Object.fromEntries(Object.entries(readRemotes()).map(([id, remote]) => [id, remote.origin]))
+}
+
 export function saveRemote(environmentId: string, remote: T3Remote, file = remotesFile()): void {
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, JSON.stringify({ ...readRemotes(file), [environmentId]: remote }))

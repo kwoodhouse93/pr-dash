@@ -1,4 +1,5 @@
 import type { Activity } from '../shared/activity.ts'
+import type { AgentThreads } from '../shared/agent-threads.ts'
 import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
@@ -111,6 +112,7 @@ export const api = {
       provider,
     }),
   agentChecks: () => request<AgentChecks>('/api/agents/checks'),
+  agentThreads: () => request<AgentThreads>('/api/agents/threads'),
   pairT3: () => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', {}),
   pairT3Remote: (environmentId: string, ssh: string) => post<{ pairUrl: string; origin: string }>('/api/agents/t3/pair', { environmentId, ssh }),
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),

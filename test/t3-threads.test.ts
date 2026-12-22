@@ -28,13 +28,24 @@ describe('live threads', () => {
   })
 })
 
+describe('where a thread opens', () => {
+  const page = (environmentId: string | null, link?: string) => liveThreads([{ threadId: 'mcp:1', status: 'running', link }], environmentId)[0]?.url
+
+  it("is its environment's page, or the web link T3 Code gives for one on this machine", () => {
+    expect(page('env')).toBe('https://app.t3.codes/threads/env/mcp%3A1')
+    expect(page(null, 'https://app.t3.codes/threads/home-env/mcp%3A1')).toBe('https://app.t3.codes/threads/home-env/mcp%3A1')
+    expect(page(null, '[Fix a thing](t3-thread://v2/home-env/mcp:1)')).toBeNull()
+    expect(page(null)).toBeNull()
+  })
+})
+
 describe('reading threads', () => {
   function reader(answer: (name: string, args: Record<string, unknown>) => unknown) {
     const clock = { now: 0 }
     const tool = vi.fn(async (name: string, args: Record<string, unknown>) => answer(name, args))
-    const threads = createT3Threads(tool as never, () => clock.now)
+    const { going: threads, unread } = createT3Threads(tool as never, () => clock.now)
     const calls = (name: string) => tool.mock.calls.filter(([called]) => called === name).length
-    return { clock, threads, calls }
+    return { clock, threads, unread, calls }
   }
 
   it('answers with what it knows, and reads each worktree once', async () => {
@@ -50,6 +61,21 @@ describe('reading threads', () => {
     await settle()
     expect(calls('t3_thread_list')).toBe(2)
     expect(calls('t3_thread_read')).toBe(1)
+  })
+
+  it('says which environments are still being read with nothing recent known', async () => {
+    const { clock, threads, unread } = reader(() => ({ threads: [] }))
+    threads([null, 'env'])
+    expect(unread([null, 'env'])).toEqual([null, 'env'])
+    await settle()
+    expect(unread([null, 'env'])).toEqual([])
+    clock.now = READ_MS
+    threads(['env'])
+    expect(unread(['env'])).toEqual([])
+    await settle()
+    clock.now = READ_MS + STALE_MS
+    threads(['env'])
+    expect(unread(['env'])).toEqual(['env'])
   })
 
   it('asks again for the worktree of a thread that was still being set up', async () => {

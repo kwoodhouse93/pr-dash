@@ -11,7 +11,7 @@ import { openDatabase } from './db.ts'
 import { createSessionPlacer } from './machine-sessions.ts'
 import { createMachineStreams } from './machine-streams.ts'
 import { orcaEnvironments } from './orca.ts'
-import { readRemotes } from './t3-remotes.ts'
+import { t3Origins } from './t3-remotes.ts'
 import { createMachines } from './machines.ts'
 import { startMergeWorker } from './merge-worker.ts'
 import { isLoopback } from './origin.ts'
@@ -25,6 +25,8 @@ const db = openDatabase()
 const port = Number(process.env.PORT ?? 4317)
 const hostname = process.env.HOST ?? '127.0.0.1'
 const machines = createMachines(db)
+// One reader for the Machines popover and the Agents page, so each environment is asked once for both.
+const t3Threads = createT3Threads()
 const machineStreams = createMachineStreams(() => machines.list(), {
   sessions: createSessionPlacer({
     writes: () => db.writes(),
@@ -32,12 +34,12 @@ const machineStreams = createMachineStreams(() => machines.list(), {
       const snap = db.snapshot()
       return [...snap.pullRequests, ...snap.reviewPullRequests]
     },
-    t3Origins: () => Object.fromEntries(Object.entries(readRemotes()).map(([id, remote]) => [id, remote.origin])),
+    t3Origins,
     orcaNames: async () => Object.fromEntries((await orcaEnvironments()).map((environment) => [environment.id, environment.name])),
-    t3Threads: createT3Threads(),
+    t3Threads: t3Threads.going,
   }),
 })
-const app = createApp(db, { loopbackOnly: isLoopback(hostname), address: `http://${hostname}:${port}`, machines, machineStreams })
+const app = createApp(db, { loopbackOnly: isLoopback(hostname), address: `http://${hostname}:${port}`, machines, machineStreams, t3Threads })
 
 const webRoot = path.resolve('dist/web')
 if (existsSync(path.join(webRoot, 'index.html'))) {

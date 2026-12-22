@@ -1,6 +1,6 @@
+import type { ShownStatus } from '../shared/agent-threads.ts'
 import { agentsSummary } from '../shared/agents.ts'
 import { queueSummary, type QueueSnapshot } from '../shared/queue.ts'
-import type { AgentSessionStatus } from '../shared/types.ts'
 import { formatExact } from './format.ts'
 import { Roll } from './motion.tsx'
 import type { RefreshProgress } from './use-snapshot.ts'
@@ -77,8 +77,8 @@ export function RefreshControl({
   )
 }
 
-export function AgentsButton({ statuses, pressed, onClick }: { statuses: AgentSessionStatus[]; pressed: boolean; onClick: () => void }) {
-  const { running, waiting, label } = agentsSummary(statuses)
+export function AgentsButton({ statuses, pressed, onClick }: { statuses: ShownStatus[]; pressed: boolean; onClick: () => void }) {
+  const { running, label } = agentsSummary(statuses)
   return (
     <button
       type="button"
@@ -91,7 +91,6 @@ export function AgentsButton({ statuses, pressed, onClick }: { statuses: AgentSe
     >
       <Icon name="agents" />
       {running > 0 ? <Roll className="tool-count" value={running} /> : null}
-      {waiting > 0 ? <span className="pip waiting" /> : null}
     </button>
   )
 }

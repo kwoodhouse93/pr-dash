@@ -22,6 +22,12 @@ Under each running machine in the Machines popover, a line opens to what runs on
 
 ![A busy devbox with what runs on it open](media/2026-12-22/machine-sessions.png)
 
+### Every T3 Code thread on the Agents page
+
+The Agents page lists every thread going in T3 Code, not only the ones you started from PR Dash, and including those with no pull request yet. Each agent shows the machine it runs on, or Cloud, and one that is only between turns, such as while it watches a pull request, has a group of its own instead of saying it needs you. T3 Code has to be connected in Settings → Agents, and another machine's T3 Code paired there.
+
+![The Agents page, with a thread waiting on a devbox and another between turns on the Mac](media/2026-12-22/agents-page.png)
+
 ### Machines in Settings
 
 Settings has a Machines page under Workspace, after Agents, for the devboxes your agents run on. Add a devbox by its name on your tailnet, or pick one PR Dash finds there, and each machine gets a card showing what it supports, whether it alerts you when it's struggling, and when its manifest was last read. The Mac PR Dash runs on is always listed.
@@ -30,6 +36,7 @@ Settings has a Machines page under Workspace, after Agents, for the devboxes you
 
 ### Also
 
+- The robot button in the top bar no longer has a yellow dot, which covered its count. Hover the button to see how many agents wait for you.
 - A notification when a machine starts struggling, switched per machine in Settings → Machines.
 - The Machines popover lists the worktrees in use on the Mac PR Dash runs on, with their memory and CPU, as it does for a devbox.
 - Settings → Machines ticks the tools a machine runs, such as T3 Code and Orca. They showed as not there.
