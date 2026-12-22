@@ -3,7 +3,7 @@ import { InfoTip } from './info-tip.tsx'
 import { askDesktopPermission, desktopPermission, type DesktopKind, type NotificationKind, type Notifications, type ToastKind } from './notifications.ts'
 import { Switch } from './switch.tsx'
 
-type Event = { name: string; about?: string; toast: ToastKind | 'Always'; desktop: DesktopKind | 'Never' }
+type Event = { name: string; about?: string; toast: ToastKind | 'Always' | 'Never'; desktop: DesktopKind | 'Never' }
 
 /**
  * Each thing you can be told about, grouped by what it is about, and the switch it has in each column. Without one, the
@@ -32,6 +32,13 @@ const GROUPS: { name: string; events: Event[] }[] = [
     events: [
       { name: 'A refresh had problems', about: 'An automatic refresh fails, or any refresh finishes with problems.', toast: 'problems', desktop: 'problems' },
       { name: 'Linear key not set', about: 'Pull requests link to Linear issues and there is no key to read them.', toast: 'linear', desktop: 'linear' },
+      // The Machines button's pip already says so in the dashboard.
+      {
+        name: 'A machine is struggling',
+        about: "For each machine whose Alert when it's struggling is on in Settings › Machines.",
+        toast: 'Never',
+        desktop: 'struggling',
+      },
     ],
   },
 ]
@@ -97,7 +104,7 @@ export function NotificationSettingsPanel({
                   {about ? <InfoTip about={name}>{about}</InfoTip> : null}
                 </th>
                 <td>
-                  {toast === 'Always' ? (
+                  {toast === 'Always' || toast === 'Never' ? (
                     <span className="panel-note">{toast}</span>
                   ) : (
                     <Switch label={`${name}, in the dashboard`} on={notifications[toast]} onChange={(on) => onChange(toast, on)} />

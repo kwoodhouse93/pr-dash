@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { MachineHistory, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
-import type { WorktreeUsage } from '../shared/machines.ts'
+import type { MachineHistory, MachineListing, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
+import type { MachineState, WorktreeUsage } from '../shared/machines.ts'
+import { hearing } from './changes.ts'
+import { sendDesktop } from './notifications.ts'
 
 /** How much each trace covers. The server keeps the same. */
 export const TRACE_MS = 2 * 60_000
@@ -41,6 +43,56 @@ export function feedAfter(feed: MachineFeed, event: string, data: unknown): Mach
   return { ticks: new Map(ticks.map((tick) => [tick.id, tick])), readings, worktrees, sessions }
 }
 
+/** A machine is alerted on at most this often, so one that keeps tipping over is not a stream of notices. */
+export const ALERT_EVERY_MS = 10 * 60_000
+
+/**
+ * The machines that have just gone from anything else to struggling, and are to be alerted on. Nothing is new on
+ * the first tick after the page loads, since a machine already struggling then was so while nobody was told.
+ */
+export function newlyStruggling(
+  before: Map<string, MachineState> | null,
+  ticks: MachineTick[],
+  alerting: Set<string>,
+  sent: Map<string, number>,
+  now: number,
+): string[] {
+  if (!before) return []
+  return ticks
+    .filter((tick) => tick.state === 'struggling' && before.get(tick.id) !== 'struggling')
+    .filter((tick) => alerting.has(tick.id) && now - (sent.get(tick.id) ?? Number.NEGATIVE_INFINITY) >= ALERT_EVERY_MS)
+    .map((tick) => tick.id)
+}
+
+const GB = 1024 ** 3
+
+function alertOn(tick: MachineTick, name: string) {
+  const reading = tick.reading
+  const body = reading
+    ? `CPU ${Math.round(reading.cpu * 100)}% · Memory ${(reading.memoryUsed / GB).toFixed(1)}/${Math.round(reading.memoryTotal / GB)}G · Disk ${Math.round(reading.disk * 100)}%`
+    : ''
+  void sendDesktop('struggling', `${name} is struggling`, body, `struggling-${tick.id}`)
+}
+
+/** The shown machines whose switch says to alert on them, by id, with their names. */
+let alerting = new Map<string, string>()
+let states: Map<string, MachineState> | null = null
+const sent = new Map<string, number>()
+
+export function setAlerting(machines: MachineListing[]) {
+  alerting = new Map(machines.filter((machine) => machine.shown && machine.alert).map((machine) => [machine.id, machine.name]))
+}
+
+function alert(ticks: MachineTick[]) {
+  const now = Date.now()
+  for (const id of newlyStruggling(states, ticks, new Set(alerting.keys()), sent, now)) {
+    sent.set(id, now)
+    const tick = ticks.find((item) => item.id === id)!
+    alertOn(tick, alerting.get(id) ?? id)
+  }
+  states = new Map(ticks.map((tick) => [tick.id, tick.state]))
+}
+
 let feed = EMPTY_FEED
 let source: EventSource | null = null
 let followers = 0
@@ -51,14 +103,19 @@ function take(next: MachineFeed) {
   for (const listener of listeners) listener()
 }
 
+/** Whether this tab follows the machines: it is in view, or it is the one tab out of view that listens for desktop notifications. */
+const wanted = () => followers > 0 && hearing()
+
 function connect() {
-  if (source || followers === 0 || document.visibilityState !== 'visible') return
+  if (source || !wanted()) return
   const opened = new EventSource('/api/machines/stream')
   source = opened
   const hear = (event: MessageEvent<string>) => {
     if (source !== opened) return
     try {
-      take(feedAfter(feed, event.type, JSON.parse(event.data)))
+      const data: unknown = JSON.parse(event.data)
+      if (event.type === 'tick') alert((data as { machines?: MachineTick[] }).machines ?? [])
+      take(feedAfter(feed, event.type, data))
     } catch {
       // A line that cannot be read is skipped; the next comes a second later.
     }
@@ -72,23 +129,30 @@ function disconnect() {
   source = null
 }
 
-// A tab out of view lets its connection go, as the change feed's does: a browser allows few to one address.
-function onVisibility() {
-  if (document.visibilityState === 'visible') connect()
+// A tab out of view lets its connection go, as the change feed's does, since a browser allows few to one address,
+// unless it is the one listening for desktop notifications. That is settled a moment after it goes out of view,
+// so it is looked at again every few seconds.
+function check() {
+  if (wanted()) connect()
   else disconnect()
 }
+let checking = 0
 
 /** Holds the stream open while anything on the page follows the machines. */
 export function useMachineFeed(follow: boolean): MachineFeed {
   useEffect(() => {
     if (!follow) return
     followers += 1
-    if (followers === 1) document.addEventListener('visibilitychange', onVisibility)
+    if (followers === 1) {
+      document.addEventListener('visibilitychange', check)
+      checking = window.setInterval(check, 5000)
+    }
     connect()
     return () => {
       followers -= 1
       if (followers > 0) return
-      document.removeEventListener('visibilitychange', onVisibility)
+      document.removeEventListener('visibilitychange', check)
+      window.clearInterval(checking)
       disconnect()
     }
   }, [follow])

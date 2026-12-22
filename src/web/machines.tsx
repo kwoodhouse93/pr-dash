@@ -1,9 +1,9 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import type { MachineListing, MachinePowerAction, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
 import { type Level, type MachineState, memoryLines, worstState } from '../shared/machines.ts'
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
-import { TRACE_MS, type MachineFeed, useMachineFeed } from './machine-feed.ts'
+import { type MachineFeed, setAlerting, TRACE_MS, useMachineFeed } from './machine-feed.ts'
 import { ClickCard, CloseButton, PopBody, useMenuClose } from './menus.tsx'
 import { Fold } from './motion.tsx'
 import { fold } from './sounds.ts'
@@ -47,6 +47,7 @@ export function MachinesButton({
   onAllMachines: () => void
 }) {
   const feed = useMachineFeed(true)
+  useEffect(() => setAlerting(machines), [machines])
   const shown = machines.filter((machine) => machine.shown)
   const states = shown.flatMap((machine) => feed.ticks.get(machine.id)?.state ?? [])
   const pip = buttonState(states)

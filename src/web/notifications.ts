@@ -1,7 +1,7 @@
 /** What shows as a toast in the page. Failures of something you did always do, so they are not a choice here. */
 const TOASTS = ['merged', 'live', 'best', 'held', 'problems', 'unsent', 'linear', 'confirmations'] as const
 /** What also goes to the desktop while the dashboard is not in front. Unsent comments are found as you leave a review, when it always is. */
-const DESKTOP = ['merged', 'live', 'best', 'held', 'problems', 'linear', 'confirmations', 'failures'] as const
+const DESKTOP = ['merged', 'live', 'best', 'held', 'problems', 'linear', 'confirmations', 'failures', 'struggling'] as const
 export type ToastKind = (typeof TOASTS)[number]
 export type DesktopKind = (typeof DESKTOP)[number]
 export type NotificationKind = ToastKind | `${DesktopKind}Desktop`
@@ -9,7 +9,7 @@ export type Notifications = Record<NotificationKind, boolean>
 
 const ALL: NotificationKind[] = [...TOASTS, ...DESKTOP.map((kind) => `${kind}Desktop` as const)]
 /** The ones that come up by themselves, so are worth listening for while the page is out of view. */
-const UNPROMPTED: DesktopKind[] = ['merged', 'live', 'best', 'held', 'problems', 'linear']
+const UNPROMPTED: DesktopKind[] = ['merged', 'live', 'best', 'held', 'problems', 'linear', 'struggling']
 
 /** Set by "Don't show again" on the Linear notice before it was one of these choices. */
 const LINEAR_HINT_HIDDEN = 'pr-dash:linear-hint-hidden'
