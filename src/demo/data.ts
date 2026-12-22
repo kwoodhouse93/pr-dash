@@ -1407,7 +1407,7 @@ export function trains(): TrainsSnapshot {
   const slots = (offset: number) => [-4, -2, 0, 2].map((hours) => cut + offset + hours * HOUR)
   const apiSlots = slots(0)
   const webSlots = slots(-45 * 60 * 1000)
-  const holdUrl = (repo: string) => `https://github.com/${ORG}/${repo}/actions/workflows/release-hold.yml`
+  const workflowUrl = (repo: string, workflow: string) => `https://github.com/${ORG}/${repo}/actions/workflows/${workflow}`
   const day = (times: number[], runs: TrainRun[]): TrainsSnapshot['lines'][number]['day'] => ({
     slots: times.map(iso),
     runs: runs.map((item) => ({ tag: item.tag, stage: item.stage, at: item.startedAt })),
@@ -1459,8 +1459,10 @@ export function trains(): TrainsSnapshot {
         hold: null,
         nextCut: iso(apiSlots[3]!),
         unshipped: 5,
-        holdUrl: holdUrl('api'),
+        holdUrl: workflowUrl('api', 'release-hold.yml'),
         holdChange: null,
+        cutUrl: workflowUrl('api', 'release-train-cut.yml'),
+        cut: null,
         rerunId: 1293,
         day: day(apiSlots, [apiFirst, apiShipped, apiDeploying]),
         error: null,
@@ -1487,8 +1489,10 @@ export function trains(): TrainsSnapshot {
         hold: null,
         nextCut: iso(webSlots[3]!),
         unshipped: 6,
-        holdUrl: holdUrl('web'),
+        holdUrl: workflowUrl('web', 'release-hold.yml'),
         holdChange: null,
+        cutUrl: workflowUrl('web', 'release-train-cut.yml'),
+        cut: null,
         rerunId: null,
         day: day(webSlots, [webCancelled, webShipped, webWaiting]),
         error: null,
@@ -1515,8 +1519,10 @@ export function trains(): TrainsSnapshot {
         hold: { by: 'grace', reason: 'The staging load balancer is dropping requests', at: ago(1.5) },
         nextCut: iso(apiSlots[3]!),
         unshipped: 7,
-        holdUrl: holdUrl('infra'),
+        holdUrl: workflowUrl('infra', 'release-hold.yml'),
         holdChange: null,
+        cutUrl: workflowUrl('infra', 'release-train-cut.yml'),
+        cut: null,
         rerunId: null,
         day: day(apiSlots, []),
         error: null,

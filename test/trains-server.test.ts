@@ -17,6 +17,7 @@ const config = {
       verify: { workflow: 'verify.yml', jobs: ['test'] },
       releaseWorkflow: 'release.yml',
       holdWorkflow: 'release-hold.yml',
+      cutWorkflow: 'release-train-cut.yml',
     },
   },
 }
@@ -56,6 +57,10 @@ type State = {
   /** How many commits GitHub counts, when it is more than it lists. */
   total?: number
   hold?: { by: string; reason: string } | null
+  /** How the cut workflow's run stands, once one was asked for. */
+  cut?: { status: string; conclusion: string | null }
+  /** When the train that waits was cut, 11:00 unless said. */
+  waitingSince?: string
 }
 
 function github(state: State) {
@@ -67,11 +72,13 @@ function github(state: State) {
     const path = url.pathname
     if (init?.method === 'POST') {
       sent.push({ path, body: JSON.parse(String(init.body)) })
+      if (path.endsWith('/release-train-cut.yml/dispatches')) return json({ workflow_run_id: 555, html_url: `https://github.com/${REPO}/actions/runs/555` })
       return new Response(null, { status: 204 })
     }
     if (path.endsWith('/pending_deployments')) return json(state.pending ?? [])
     reads.push(`${path}${url.search}`)
     if (path === '/repos/acme/config/contents/trains.json') return json({ content: Buffer.from(JSON.stringify(config)).toString('base64') })
+    if (path === `/repos/${REPO}/actions/runs/555`) return json({ id: 555, created_at: '2026-12-15T12:00:01Z', ...state.cut })
     if (path === `/repos/${REPO}/git/ref/heads/prod`) return json({ object: { sha: 'p0' } })
     if (path === `/repos/${REPO}/actions/workflows/release.yml/runs`) {
       const run = {
@@ -81,7 +88,7 @@ function github(state: State) {
         status: 'waiting',
         conclusion: null,
         html_url: '',
-        created_at: '2026-12-15T11:00:00Z',
+        created_at: state.waitingSince ?? '2026-12-15T11:00:00Z',
         updated_at: '2026-12-15T11:00:00Z',
       }
       return json({ workflow_runs: state.waiting ? [run] : [] })
@@ -338,6 +345,64 @@ describe('asking things of the trains', () => {
     expect((await read.read()).lines[0]).toMatchObject({ hold: { by: 'ada' }, holdChange: null })
   })
 
+  describe('cutting a train', () => {
+    const start = async (over: Partial<State> = {}) => {
+      const state: State = {
+        commits: [{ sha: 'c1', message: 'Fix (#1)' }],
+        pulls: [],
+        verify: { c1: 'success' },
+        cut: { status: 'in_progress', conclusion: null },
+        ...over,
+      }
+      const gh = github(state)
+      const clock = { now: NOW }
+      const read = trains(gh, [], clock)
+      return { state, gh, clock, read, asked: await read.cut(REPO) }
+    }
+
+    it('runs the cut workflow on the default branch, whatever the time, and refuses a second while it runs', async () => {
+      const { gh, read, asked } = await start()
+      const sent = [
+        {
+          path: `/repos/${REPO}/actions/workflows/release-train-cut.yml/dispatches`,
+          body: { ref: 'main', inputs: { force: 'true' }, return_run_details: true },
+        },
+      ]
+      expect(gh.sent).toEqual(sent)
+      expect(asked.lines[0]?.cut).toMatchObject({ state: 'cutting', url: `https://github.com/${REPO}/actions/runs/555` })
+      await expect(read.cut(REPO)).rejects.toThrow('already being cut')
+      expect(gh.sent).toEqual(sent)
+    })
+
+    it('refuses while trains are held', async () => {
+      await expect(start({ hold: { by: 'grace', reason: 'staging is down' } })).rejects.toThrow('held by grace')
+    })
+
+    it('reads only the run until it finishes, then finds the train it started', async () => {
+      const { state, gh, clock, read } = await start({ waiting: undefined })
+      gh.reads.length = 0
+      clock.now += 3_000
+      expect((await read.read()).lines[0]?.cut?.state).toBe('cutting')
+      expect(gh.reads).toEqual([`/repos/${REPO}/actions/runs/555`])
+      Object.assign(state, { waiting: 'c1', waitingSince: '2026-12-15T12:00:30Z', cut: { status: 'completed', conclusion: 'success' } })
+      clock.now += 3_000
+      expect((await read.read()).lines[0]).toMatchObject({ cut: null, current: { tag: 'v2', stage: 'waiting' } })
+      await expect(read.cut(REPO)).resolves.toBeDefined()
+    })
+
+    it.each([
+      { conclusion: 'success', want: 'none' },
+      { conclusion: 'failure', want: 'failed' },
+    ])('says $want for ten minutes when the run ends in $conclusion and only an older train waits', async ({ conclusion, want }) => {
+      const { state, clock, read } = await start({ waiting: 'c1' })
+      state.cut = { status: 'completed', conclusion }
+      clock.now += 3_000
+      expect((await read.read()).lines[0]?.cut?.state).toBe(want)
+      clock.now += 10 * 60_000
+      expect((await read.read()).lines[0]?.cut).toBeNull()
+    })
+  })
+
   describe('running staging checks again', () => {
     const commits = [
       { sha: 'c1', message: 'Older (#1)' },
@@ -369,6 +434,7 @@ describe('asking things of the trains', () => {
     const gh = quiet()
     const read = trains(gh, [])
     await expect(read.rerun('acme/other', 77)).rejects.toThrow('acme/other is not in the train config.')
+    await expect(read.cut('acme/other')).rejects.toThrow('not in the train config')
     await expect(read.hold('acme/other', 'release', '')).rejects.toThrow('not in the train config')
     expect(gh.sent).toEqual([])
   })

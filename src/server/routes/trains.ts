@@ -5,7 +5,7 @@ import { keepTrains } from '../kept-trains.ts'
 import { createTrains } from '../trains.ts'
 import { read, tagged, type Routes } from './http.ts'
 
-/** Release trains, read from GitHub, and the few things you can ask of them: approve, hold, run failed checks again. */
+/** Release trains, read from GitHub, and the few things you can ask of them: approve, cut, hold, run failed checks again. */
 export const trainRoutes: Routes = (app, db, { trainsFile }) => {
   const trains = createTrains({ db, token: loadGithubToken, keep: trainsFile ? keepTrains(trainsFile) : undefined })
 
@@ -36,6 +36,12 @@ export const trainRoutes: Routes = (app, db, { trainsFile }) => {
     const { repo, action, reason } = await read<{ repo: unknown; action: unknown; reason: unknown }>(c)
     if (typeof repo !== 'string' || (action !== 'set' && action !== 'release')) throw new Refused('Send the repository and set or release.')
     return c.json(await act(() => trains.hold(repo, action, typeof reason === 'string' ? reason : '')))
+  })
+
+  app.post('/api/trains/cut', async (c) => {
+    const { repo } = await read<{ repo: unknown }>(c)
+    if (typeof repo !== 'string') throw new Refused('Send the repository.')
+    return c.json(await act(() => trains.cut(repo)))
   })
 
   app.post('/api/trains/rerun', async (c) => {

@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### Cut a train now
+
+You can cut a release train from the Releases page instead of waiting for the next slot. Open a repository's card and press Cut train now: it lists what is ready and says if it replaces a train that is waiting for approval. The new train still needs approval before it deploys. If nothing could ship, a line at the top says so and links to the run that says why.
+
+![The dialog for cutting a train, listing what is ready and the train it replaces](media/2026-12-22/cut-train.png)
+
 ### Videos in descriptions play
 
 A video dropped into a pull request description on GitHub now plays in the description on the review page, with the usual play, seek and full-screen controls, instead of showing as a bare link. If it can't be loaded, its link is shown as before.
