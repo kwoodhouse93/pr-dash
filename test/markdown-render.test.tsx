@@ -70,4 +70,16 @@ describe('markdown rendering', () => {
     expect(document.querySelector('blockquote.md-alert-warning .md-alert-title')?.textContent).toBe('Warning')
     expect(document.body.textContent).not.toContain('<')
   })
+
+  it('plays an attached video through the server, and falls back to its link if it will not load', () => {
+    root = createRoot(document.body.appendChild(document.createElement('div')))
+    const src = 'https://github.com/user-attachments/assets/d88d0ef2-9a09-48c0-8d22-61ec576c0ad6'
+    act(() => root!.render(<Markdown text={src} />))
+    const video = document.querySelector('video.md-video')!
+    expect(video.getAttribute('src')).toBe(`/api/attachment?url=${encodeURIComponent(src)}`)
+    expect(video.hasAttribute('controls')).toBe(true)
+    act(() => video.dispatchEvent(new Event('error')))
+    expect(document.querySelector('video')).toBeNull()
+    expect(document.querySelector('a')?.getAttribute('href')).toBe(src)
+  })
 })

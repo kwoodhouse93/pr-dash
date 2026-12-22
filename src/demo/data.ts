@@ -1262,6 +1262,8 @@ export function diff(pr: PullRequest): PullDiff {
       '1. Check out with a new card and tick **Save this card**',
       '2. Start a second checkout: the card is offered at the top',
       '',
+      'https://github.com/user-attachments/assets/3f6c2a1e-8b4d-4c7a-9e2f-5d1b0a7c6e94',
+      '',
       'Closes ENG-418.',
     ].join('\n'),
     filesTruncated: false,

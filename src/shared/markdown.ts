@@ -23,9 +23,15 @@ export type Block =
   | { type: 'code'; text: string }
   | { type: 'table'; header: Inline[][]; rows: Inline[][][] }
   | { type: 'rule' }
+  /** A video uploaded to GitHub, its link alone on a line, which GitHub shows as a player. */
+  | { type: 'video'; src: string }
   | { type: 'details'; open: boolean; summary: Inline[]; children: Block[] }
   /** An HTML comment, `<!-- like this -->`, which GitHub does not show. */
   | { type: 'comment'; text: string }
+
+/** Where GitHub keeps a file dropped into a comment: `user-attachments/assets/<id>`, or the older `<owner>/<repo>/assets/<n>/<id>`. */
+export const GITHUB_ATTACHMENT =
+  /^https:\/\/github\.com\/(?:user-attachments|[\w.-]+\/[\w.-]+)\/assets\/(?:\d+\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const DETAILS_SLOT = /^\uE000details:(\d+)$/
 const DETAILS_OPEN = /^[ \t]*<details(\s[^>]*)?>/i
@@ -148,6 +154,12 @@ function parseBlocks(source: string, slots: Block[], depth: number): Block[] {
     while (index < lines.length && !startsBlock(lines, index)) {
       parts.push(lines[index] ?? '')
       index += 1
+    }
+    // GitHub puts an image in a comment as an <img>, so an attachment's bare link on a line of its own is a video.
+    const alone = parts.length === 1 ? (parts[0] ?? '').trim() : ''
+    if (GITHUB_ATTACHMENT.test(alone)) {
+      blocks.push({ type: 'video', src: alone })
+      continue
     }
     const children = parseInlines(joinParagraph(parts))
     if (children.length) blocks.push({ type: 'paragraph', children })

@@ -32,6 +32,25 @@ describe('api routes', () => {
     return { status: response.status, body: (await response.json()) as { error?: string; code?: string } }
   }
 
+  it('sends an attached video on to the signed link GitHub gives the token, and refuses any other address', async () => {
+    vi.stubEnv('GITHUB_TOKEN', 'token')
+    const signed = 'https://private-user-images.githubusercontent.com/1/clip.mp4?jwt=x'
+    const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 302, headers: { location: signed } }))
+    try {
+      const src = 'https://github.com/user-attachments/assets/d88d0ef2-9a09-48c0-8d22-61ec576c0ad6'
+      const response = await app.request(`/api/attachment?url=${encodeURIComponent(src)}`, { headers: { host: '127.0.0.1:4317' } })
+      expect(response.status).toBe(302)
+      expect(response.headers.get('location')).toBe(signed)
+      expect(fetched).toHaveBeenCalledWith(src, expect.objectContaining({ redirect: 'manual', headers: { Authorization: 'Bearer token' } }))
+
+      const elsewhere = await call('GET', `/api/attachment?url=${encodeURIComponent('https://evil.example/assets/x')}`)
+      expect(elsewhere.status).toBe(400)
+      expect(fetched).toHaveBeenCalledTimes(1)
+    } finally {
+      fetched.mockRestore()
+    }
+  })
+
   it('answers a read with what is stored', async () => {
     const { status, body } = await call('GET', '/api/snapshot')
     expect(status).toBe(200)

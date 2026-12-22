@@ -1,7 +1,8 @@
 import type { DraftComment, ReviewEvent, ReviewRequest } from '../../shared/diff.ts'
 import { Refused } from '../errors.ts'
 import { loadGithubToken } from '../github-client.ts'
-import { fetchFileText, fetchPullDiff, fetchPullsBelow, submitReview } from '../github-diff.ts'
+import { GITHUB_ATTACHMENT } from '../../shared/markdown.ts'
+import { fetchAttachmentLink, fetchFileText, fetchPullDiff, fetchPullsBelow, submitReview } from '../github-diff.ts'
 import { readAnyPull } from '../sync.ts'
 import { pullRef, read, type Routes } from './http.ts'
 
@@ -39,6 +40,14 @@ export const diffRoutes: Routes = (app, db) => {
     if (!path) throw new Refused('A file is required.')
     if (!ref || !/^[0-9a-f]{40}$/.test(ref)) throw new Refused('The commit to read the file at is missing.')
     return c.json({ text: await fetchFileText(loadGithubToken(), pr.repo, path, ref) })
+  })
+
+  // A video in a description plays from here: the page can't sign in to GitHub, so this sends it on to a signed link.
+  app.get('/api/attachment', async (c) => {
+    const url = c.req.query('url') ?? ''
+    if (!GITHUB_ATTACHMENT.test(url)) throw new Refused('Only a file attached on GitHub can be shown.')
+    c.header('Cache-Control', 'no-store')
+    return c.redirect(await fetchAttachmentLink(loadGithubToken(), url), 302)
   })
 
   app.get('/api/tour', (c) => {
