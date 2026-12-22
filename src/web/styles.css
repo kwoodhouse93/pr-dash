@@ -1173,6 +1173,69 @@ div.agent-scan { padding-left: 20px; }
 .machine-found .chip[data-offline] { color: var(--faint); }
 .machine-other { margin-left: auto; }
 .agent-health-state { color: var(--muted); font-size: 14px; }
+
+/* The Machines popover: a row for each shown machine, its name, state, cost and power, then its resources. */
+.popover.machines-pop { width: min(470px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 24px)); }
+.machines-head .text-btn { padding: 3px 8px; font-size: 13px; }
+.pop-body.machines-list { padding: 0; }
+.machine { padding: 10px 14px 12px; border-bottom: 1px solid var(--line); }
+.machine:last-child { border-bottom: 0; }
+.machine-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.machine-name { min-width: 0; overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.machine[data-state="stopped"] .machine-name { color: var(--muted); }
+.machine-state { font-size: 13px; white-space: nowrap; }
+.machine-cost { margin-left: auto; color: var(--muted); font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* A machine's state, by its name and on the top bar's button. Grey while nothing is known yet. */
+.machine-dot { width: 9px; height: 9px; flex: none; border: 1.5px solid var(--line-strong); border-radius: 50%; }
+.machine-dot[data-state="fine"] { background: var(--green); border-color: var(--green); }
+.machine-dot[data-state="stopped"] { background: var(--faint); border-color: var(--faint); }
+:is(.machine-dot, .machine-pip)[data-state="busy"] { background: var(--amber); border-color: var(--amber); color: var(--amber); }
+:is(.machine-dot, .machine-pip)[data-state="struggling"] { background: var(--red); border-color: var(--red); color: var(--red); }
+:is(.machine-dot, .machine-pip)[data-state="unreachable"] { background: var(--red); border-color: var(--red); }
+:is(.machine-dot, .machine-pip):is([data-state="starting"], [data-state="stopping"]) { background: var(--blue); border-color: var(--blue); }
+.machine[data-state="busy"] .machine-state { color: var(--amber); }
+.machine:is([data-state="struggling"], [data-state="unreachable"]) .machine-state { color: var(--red); }
+.machine:is([data-state="starting"], [data-state="stopping"]) .machine-state { color: var(--blue); }
+.machine[data-state="stopped"] .machine-state { color: var(--faint); }
+/* Only a machine in trouble pulses, so the eye goes to it. */
+.machine-dot[data-state="struggling"] { position: relative; isolation: isolate; }
+.tool-btn .machine-pip[data-state="struggling"] { isolation: isolate; }
+:is(.machine-dot, .machine-pip)[data-state="struggling"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px currentColor;
+  opacity: 0;
+  pointer-events: none;
+  animation: ping 1.6s ease-out infinite;
+}
+/* The power button: green outline while it runs, amber fill while it is stopped, a turning ring round a still icon between. */
+.machine-power { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1.5px solid transparent; border-radius: 50%; background: transparent; }
+.machine-power svg { width: 14px; height: 14px; }
+.machine-power.on { border-color: var(--green-line); color: var(--green); }
+.machine-power.on:hover { background: var(--green-dim); }
+.machine-power.off { border-color: var(--amber); background: var(--amber); color: var(--on-solid); }
+.machine-power.off:hover { border-color: var(--accent-edge); }
+.machine-power.moving { color: var(--blue); }
+.machine-power.moving::before { content: ""; position: absolute; inset: -1.5px; border: 2px solid var(--blue-line); border-top-color: var(--blue); border-radius: 50%; animation: refresh-spin 1s linear infinite; }
+.machine-power.host { color: var(--faint); }
+.machine-power.host svg { width: 17px; height: 17px; }
+.machine-confirm { margin: 8px 0 0; }
+.machine-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 7px; }
+.machine-stat-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.machine-stat-label { color: var(--muted); font-size: 12px; }
+.machine-stat-value { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.machine-stat[data-level="busy"] .machine-stat-value { color: var(--amber); }
+.machine-stat[data-level="struggling"] .machine-stat-value { color: var(--red); }
+.machine-trace { display: block; width: 100%; height: 26px; margin-top: 3px; border-radius: 3px; background: var(--bg-child); overflow: visible; }
+.machine-trace-line { fill: none; stroke: var(--green); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.machine-trace[data-level="busy"] .machine-trace-line { stroke: var(--amber); }
+.machine-trace[data-level="struggling"] .machine-trace-line { stroke: var(--red); }
+.machine-line { stroke-dasharray: 2 3; stroke-width: 1; opacity: 0.6; vector-effect: non-scaling-stroke; }
+.machine-line.amber { stroke: var(--amber); }
+.machine-line.red { stroke: var(--red); }
 .panel .agent-provider-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 2px 18px; font-size: 14px; }
 /* As tall as its tallest button, so a line does not grow when a second button joins the first. */
 .panel .agent-provider-line { min-height: 28px; }

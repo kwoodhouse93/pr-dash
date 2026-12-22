@@ -10,6 +10,12 @@ A video dropped into a pull request description on GitHub now plays in the descr
 
 ![A pull request description with a video player under its testing steps](media/2026-12-22/description-video.png)
 
+### Machines in the top bar
+
+Once you add a devbox in Settings, the top bar has a Machines button, with a pip when a machine is busy, struggling or not answering. It opens a list of your machines with their CPU, memory and disk over the last two minutes and what each has cost today, and the round button on each starts or stops it.
+
+![The Machines popover, with one devbox struggling and one stopped](media/2026-12-22/machines-popover.png)
+
 ### Machines in Settings
 
 Settings has a Machines page under Workspace, after Agents, for the devboxes your agents run on. Add a devbox by its name on your tailnet, or pick one PR Dash finds there, and each machine gets a card showing what it supports, whether it alerts you when it's struggling, and when its manifest was last read. The Mac PR Dash runs on is always listed.

@@ -111,6 +111,28 @@ const ICONS = {
       </>
     ),
   },
+  machines: {
+    box: 24,
+    width: 1.8,
+    draw: (
+      <>
+        <rect x="3" y="4" width="18" height="6" rx="1.5" />
+        <rect x="3" y="14" width="18" height="6" rx="1.5" />
+        <path d="M7 7h.01M7 17h.01" />
+      </>
+    ),
+  },
+  power: { box: 24, width: 2.6, draw: lines('M12 2.5v8', 'M6.34 6.34a8 8 0 1 0 11.32 0') },
+  laptop: {
+    box: 24,
+    width: 1.8,
+    draw: (
+      <>
+        <rect x="4" y="5" width="16" height="11" rx="1.5" />
+        <path d="M2 19h20" />
+      </>
+    ),
+  },
   settings: {
     box: 24,
     width: 1.8,

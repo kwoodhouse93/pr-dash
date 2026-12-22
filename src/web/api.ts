@@ -3,7 +3,7 @@ import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
-import type { MachineListing, MachineSuggestion } from '../shared/machine-list.ts'
+import type { MachineListing, MachinePowerAction, MachineSuggestion } from '../shared/machine-list.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
 import { applyPatch, type SnapshotPatch } from '../shared/snapshot-patch.ts'
 import type { CodeTour } from '../shared/tour.ts'
@@ -80,6 +80,8 @@ export const api = {
       body: JSON.stringify(switches),
     }),
   readMachineManifest: (id: string) => post<{ machines: MachineListing[] }>(`/api/machines/${encodeURIComponent(id)}/manifest`, {}),
+  machinePower: (id: string, action: MachinePowerAction, confirm = false) =>
+    post<{ machines: MachineListing[] }>(`/api/machines/${encodeURIComponent(id)}/power`, { action, confirm }),
   addRepo: (repo: string) => post<Snapshot>('/api/repos', { repo }),
   removeRepo: (repo: string) => post<Snapshot>('/api/repos/remove', { repo }),
   setRepoMark: (repo: string, mark: RepoMark) => post<Snapshot>('/api/repos/mark', { repo, ...mark }),
