@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { createChangeFeed } from '../server/change-feed.ts'
+import { machineSessions } from '../server/machine-sessions.ts'
 import { createMachineStreams, machineStream } from '../server/machine-streams.ts'
 import { tagOf } from '../server/tag.ts'
 import { parseAgentRequest, providerFor, sessionNote } from '../shared/agents.ts'
@@ -400,7 +401,15 @@ app.get('/api/attachment', (c) =>
 app.post('/api/review', (c) => c.json({ ok: true }))
 
 app.get('/api/machines', (c) => c.json({ machines }))
-const machineStreams = createMachineStreams(() => machines, { connect: demoStations(Date.now()) })
+// T3 Code's demo environment is devbox-ada, so the sessions started there are listed under it.
+const machineStreams = createMachineStreams(() => machines, {
+  connect: demoStations(Date.now()),
+  sessions: (shown, worktrees) =>
+    machineSessions(shown, everyPull(), worktrees, {
+      t3Origins: { 'env-studio': machines.find((machine) => machine.id === 'devbox-ada')?.stationUrl ?? '' },
+      orcaNames: {},
+    }),
+})
 machineStreams.start()
 app.get('/api/machines/stream', machineStream(machineStreams))
 app.get('/api/machines/suggestions', (c) =>

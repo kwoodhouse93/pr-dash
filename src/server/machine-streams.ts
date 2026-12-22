@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import type { MachineHistory, MachineListing, MachineReading, MachineTick } from '../shared/machine-list.ts'
+import type { MachineHistory, MachineListing, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
 import { cpuLevel, diskLevel, diskUse, machineLevel, machineState, memoryLevel, type Sample, type WorktreeUsage } from '../shared/machines.ts'
 import { createBuffer, createSampler, createWorktreeSampler, type SampleBuffer } from '../station/index.ts'
 import { createSseParser } from './sse.ts'
@@ -22,6 +22,8 @@ export type FeedEvents = { sample(sample: Sample): void; worktrees(usage: Worktr
 export type Source = { stop(): void }
 /** Starts listening to a machine. The demo hands in its own, to play invented machines. */
 export type Connect = (machine: MachineListing, events: FeedEvents) => Source
+/** What runs on each machine, from the machines and the worktrees their stations report. */
+export type PlaceSessions = (machines: MachineListing[], worktrees: Map<string, WorktreeUsage[]>) => Map<string, MachineSession[]>
 
 type Feed = {
   /** What the source was started with. When it changes, the source is started again. */
@@ -47,7 +49,10 @@ export type MachineStreams = {
  * holding its station's stream open. Machines are looked at again every tick, so one added, removed, shown,
  * hidden or stopped is picked up within a second without anything having to say so.
  */
-export function createMachineStreams(list: () => MachineListing[], options: { connect?: Connect; now?: () => number } = {}): MachineStreams {
+export function createMachineStreams(
+  list: () => MachineListing[],
+  options: { connect?: Connect; now?: () => number; sessions?: PlaceSessions } = {},
+): MachineStreams {
   const connect = options.connect ?? defaultConnect
   const now = options.now ?? Date.now
   const feeds = new Map<string, Feed>()
@@ -82,7 +87,7 @@ export function createMachineStreams(list: () => MachineListing[], options: { co
     }
   }
 
-  function tickOf(machine: MachineListing, at: number): MachineTick {
+  function tickOf(machine: MachineListing, at: number, sessions: MachineSession[]): MachineTick {
     const feed = feeds.get(machine.id)
     const latest = feed?.buffer.latest() ?? null
     const recent = latest ? feed!.buffer.since(latest.at - 10_000) : []
@@ -102,14 +107,16 @@ export function createMachineStreams(list: () => MachineListing[], options: { co
       reading: reachable && latest ? readingOf(latest) : null,
       cost: price && today !== null ? { today, currency: price.currency } : null,
       worktrees: feed?.worktrees ?? [],
+      sessions,
     }
   }
 
   function ticks(): MachineTick[] {
     const at = now()
-    return list()
-      .filter((machine) => machine.shown)
-      .map((machine) => tickOf(machine, at))
+    const shown = list().filter((machine) => machine.shown)
+    const worktrees = new Map(shown.map((machine) => [machine.id, feeds.get(machine.id)?.worktrees ?? []]))
+    const placed = options.sessions?.(shown, worktrees)
+    return shown.map((machine) => tickOf(machine, at, placed?.get(machine.id) ?? []))
   }
 
   return {
@@ -279,13 +286,19 @@ export function stationSource(stationUrl: string, events: FeedEvents, fetcher: t
 
 /**
  * `/api/machines/stream`: the last two minutes of every shown machine as a `history` event, then a `tick` each
- * second with each one's latest. Worktrees ride on a tick only when they have changed since the last this page was
- * sent, since they change every few seconds at most and are the largest part.
+ * second with each one's latest. Worktrees and sessions ride on a tick only when they have changed since the last
+ * this page was sent, since they change every few seconds at most and are the largest part.
  */
 export function machineStream(streams: MachineStreams): (c: Context) => Response {
   return (c) =>
     streamSSE(c, async (stream) => {
       const sent = new Map<string, string>()
+      const changed = <T extends object>(key: string, part: T): Partial<T> => {
+        const said = JSON.stringify(part)
+        if (sent.get(key) === said) return {}
+        sent.set(key, said)
+        return part
+      }
       let next: MachineTick[] | null = null
       let wake = () => {}
       const stop = streams.subscribe((ticks) => {
@@ -307,12 +320,11 @@ export function machineStream(streams: MachineStreams): (c: Context) => Response
         }
         const ticks: MachineTick[] = next
         next = null
-        const lean = ticks.map(({ worktrees, ...tick }) => {
-          const said = JSON.stringify(worktrees ?? [])
-          if (sent.get(tick.id) === said) return tick
-          sent.set(tick.id, said)
-          return { ...tick, worktrees }
-        })
+        const lean = ticks.map(({ worktrees, sessions, ...tick }) => ({
+          ...tick,
+          ...changed(`${tick.id} worktrees`, { worktrees }),
+          ...changed(`${tick.id} sessions`, { sessions }),
+        }))
         await stream.writeSSE({ event: 'tick', data: JSON.stringify({ machines: lean }) })
       }
     })

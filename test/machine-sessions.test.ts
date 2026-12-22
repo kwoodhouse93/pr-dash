@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest'
+import { machineSessions, type SessionPlaces } from '../src/server/machine-sessions.ts'
+import { HOST_MACHINE_ID, type MachineListing } from '../src/shared/machine-list.ts'
+import type { WorktreeUsage } from '../src/shared/machines.ts'
+import type { AgentSession } from '../src/shared/types.ts'
+import { pullRequest } from './support/pull.ts'
+
+const GB = 1024 ** 3
+
+function machine(id: string, stationUrl: string | null, host = false): MachineListing {
+  return {
+    id,
+    name: id === HOST_MACHINE_ID ? 'This Mac' : id,
+    kind: 'devbox',
+    host,
+    manifest: null,
+    stationUrl,
+    shown: true,
+    alert: true,
+    power: null,
+    powerCheckedAt: null,
+    startedAt: null,
+    manifestReadAt: null,
+  }
+}
+
+const machines = [
+  machine('devbox-kieron', 'https://devbox-kieron.tailae7780.ts.net:7311'),
+  machine('Devbox-Ross', 'https://devbox-ross.tailae7780.ts.net:7311'),
+  machine(HOST_MACHINE_ID, null, true),
+]
+
+const places: SessionPlaces = {
+  t3Origins: { 'env-kieron': 'https://devbox-kieron.tailae7780.ts.net', 'env-gone': 'https://elsewhere.example.net' },
+  orcaNames: { 'orca-1': 'devbox-ross', 'orca-2': 'laptop-of-someone' },
+}
+
+function session(over: Partial<AgentSession>): AgentSession {
+  return {
+    provider: 't3',
+    agentId: `agent-${Math.random()}`,
+    runId: 'run',
+    kind: 'ci',
+    prompt: null,
+    status: 'running',
+    result: null,
+    branch: null,
+    environmentId: null,
+    url: null,
+    unreachableSince: null,
+    createdAt: '2026-12-22T09:00:00Z',
+    updatedAt: '2026-12-22T09:00:00Z',
+    ...over,
+  }
+}
+
+function usage(branch: string | null, memoryGb: number, over: Partial<WorktreeUsage> = {}): WorktreeUsage {
+  return { path: branch ? `/home/kieron/code/frontend-${branch}` : null, branch, kind: 'worktree', memoryBytes: memoryGb * GB, cpu: 0.1, ...over }
+}
+
+const place = (pulls: ReturnType<typeof pullRequest>[], worktrees: Record<string, WorktreeUsage[]> = {}) =>
+  machineSessions(machines, pulls, new Map(Object.entries(worktrees)), places)
+
+describe('placing sessions on machines', () => {
+  it('puts a T3 Code session on the machine whose station shares its environment’s host', () => {
+    const placed = place([pullRequest(1, { agentSessions: [session({ environmentId: 'env-kieron' })] })])
+    expect(placed.get('devbox-kieron')?.map((line) => [line.number, line.title, line.harness, line.status])).toEqual([[1, 'CI failure', 'T3 Code', 'working']])
+    expect(placed.get(HOST_MACHINE_ID)).toEqual([])
+  })
+
+  it('leaves out a session in an environment no machine matches, and a cloud agent', () => {
+    const placed = place([
+      pullRequest(1, { agentSessions: [session({ environmentId: 'env-gone' }), session({ provider: 'cursor' }), session({ environmentId: 'env-unknown' })] }),
+    ])
+    expect([...placed.values()].flat()).toEqual([])
+  })
+
+  it('puts an Orca session on a paired server on the machine of the same name, whatever its case', () => {
+    const placed = place([
+      pullRequest(2, {
+        agentSessions: [session({ provider: 'orca', environmentId: 'orca-1', status: 'waiting' }), session({ provider: 'orca', environmentId: 'orca-2' })],
+      }),
+    ])
+    expect(placed.get('Devbox-Ross')?.map((line) => [line.number, line.harness, line.status])).toEqual([[2, 'Orca', 'waiting']])
+    expect(placed.get(HOST_MACHINE_ID)).toEqual([])
+  })
+
+  it('puts a session on this machine on the host, and leaves out one that has stopped', () => {
+    const placed = place([
+      pullRequest(3, { agentSessions: [session({ kind: 'prompt', prompt: 'Tidy the tests\nand more' }), session({ status: 'finished' })] }),
+    ])
+    expect(placed.get(HOST_MACHINE_ID)?.map((line) => line.title)).toEqual(['Tidy the tests'])
+  })
+
+  it('gives a session the memory and CPU of the worktree on its branch, and lists the rest after it', () => {
+    const placed = place([pullRequest(4, { agentSessions: [session({ environmentId: 'env-kieron', branch: 'branch-4' })] }), pullRequest(5)], {
+      'devbox-kieron': [
+        usage('branch-4', 3),
+        usage('branch-5', 6),
+        usage('feat/ledger-import', 1),
+        { path: null, branch: null, kind: 'docker', memoryBytes: 2 * GB, cpu: 0.05 },
+      ],
+    })
+    expect(placed.get('devbox-kieron')?.map((line) => [line.status, line.number, line.title, line.harness, line.memoryBytes! / GB])).toEqual([
+      ['other', 5, 'Change 5', null, 6],
+      ['working', 4, 'CI failure', 'T3 Code', 3],
+      ['other', null, 'Docker', null, 2],
+      ['other', null, 'feat/ledger-import', null, 1],
+    ])
+  })
+
+  it('joins a worktree to the pull request in the repository its path names, when two share a branch', () => {
+    const other = pullRequest(6, { repo: 'initech/backend', repoName: 'backend', key: 'initech/backend#6', headRef: 'fix' })
+    const mine = pullRequest(7, { headRef: 'fix' })
+    const placed = place([other, mine], { 'devbox-kieron': [usage('fix', 1, { path: '/home/kieron/worktrees/frontend/fix' })] })
+    expect(placed.get('devbox-kieron')?.map((line) => line.number)).toEqual([7])
+  })
+
+  it('counts a session listed on two pull requests once', () => {
+    const shared = session({ agentId: 'agent-stack' })
+    expect(place([pullRequest(8, { agentSessions: [shared] }), pullRequest(9, { agentSessions: [shared] })]).get(HOST_MACHINE_ID)).toHaveLength(1)
+  })
+})

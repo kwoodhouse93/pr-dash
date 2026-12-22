@@ -1236,6 +1236,24 @@ div.agent-scan { padding-left: 20px; }
 .machine-line { stroke-dasharray: 2 3; stroke-width: 1; opacity: 0.6; vector-effect: non-scaling-stroke; }
 .machine-line.amber { stroke: var(--amber); }
 .machine-line.red { stroke: var(--red); }
+.machine-fold { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 13px; }
+.machine-fold:hover { color: var(--text); }
+.machine-fold svg { width: 12px; height: 12px; transition: transform 140ms var(--ease); }
+.machine-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.popover p.machine-none { margin: 8px 0 0; color: var(--faint); font-size: 13px; }
+.machine-sessions { margin-top: 5px; border-top: 1px solid var(--line); }
+.machine-session { display: grid; grid-template-columns: 9px 48px minmax(0, 1fr) 64px 40px; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.machine-session:last-child { border-bottom: 0; }
+.machine-session.head { padding: 4px 0 2px; border-bottom: 0; color: var(--faint); font-size: 11.5px; }
+.machine-session.head .machine-figure { color: var(--faint); font-family: inherit; font-size: 11.5px; }
+.machine-session-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.machine-session-dot[data-status="working"] { background: var(--amber); }
+.machine-session-dot[data-status="waiting"] { background: var(--blue); }
+.machine-session-number { color: var(--muted); font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12.5px; }
+.machine-session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.machine-session-harness { color: var(--faint); }
+.machine-session .machine-figure { text-align: right; font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12.5px; white-space: nowrap; }
+.machine-session .machine-figure[data-heaviest] { color: var(--red); }
 .panel .agent-provider-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 2px 18px; font-size: 14px; }
 /* As tall as its tallest button, so a line does not grow when a second button joins the first. */
 .panel .agent-provider-line { min-height: 28px; }
