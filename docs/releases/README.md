@@ -31,6 +31,7 @@ Settings has a Machines page under Workspace, after Agents, for the devboxes you
 ### Also
 
 - A notification when a machine starts struggling, switched per machine in Settings → Machines.
+- Settings → Machines ticks the tools a machine runs, such as T3 Code and Orca. They showed as not there.
 
 ## 21 December 2026
 

@@ -58,6 +58,11 @@ describe('machine manifests', () => {
     expect(capabilities(manifest!)).toEqual(['power', 'resources', 'cost', 't3', 'orca', 'claude', 'codex'])
   })
 
+  it('reads back the copy PR Dash keeps of a manifest unchanged', () => {
+    const manifest = parseManifest(devbox)
+    expect(parseManifest(JSON.parse(JSON.stringify(manifest)))).toEqual(manifest)
+  })
+
   it('refuses a manifest in another format or without a name', () => {
     expect(parseManifest({ ...devbox, format: 'pr-dash.machine/2' })).toBeNull()
     expect(parseManifest({ ...devbox, name: ' ' })).toBeNull()
