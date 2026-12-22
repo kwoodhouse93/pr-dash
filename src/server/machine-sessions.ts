@@ -2,6 +2,7 @@ import { agentKindLabel, firstLine, isCloudProvider, providerLabel, sessionActiv
 import type { MachineListing, MachineSession } from '../shared/machine-list.ts'
 import type { WorktreeUsage } from '../shared/machines.ts'
 import type { PlaceSessions } from './machine-streams.ts'
+import type { T3LiveThread } from './t3-threads.ts'
 import type { AgentSession, PullRequest } from '../shared/types.ts'
 
 /** Where agent sessions on other machines are, as far as PR Dash can tell. */
@@ -12,7 +13,8 @@ export type SessionPlaces = {
   orcaNames: Record<string, string>
 }
 
-type Placed = { pr: PullRequest; session: AgentSession }
+/** An agent on a machine, before it is joined to the worktree it works in. */
+type Placed = { line: Omit<MachineSession, 'memoryBytes' | 'cpu'>; worktree: string | null; branch: string | null; pulls: T3LiveThread['pulls'] }
 
 const hostOf = (url: string | null): string | null => {
   try {
@@ -27,7 +29,7 @@ const hostOf = (url: string | null): string | null => {
  * shares that environment's host; an Orca session on a paired server is on the machine of the same name; one with
  * neither runs here. A cloud agent is on no machine.
  */
-export function machineOf(session: AgentSession, machines: MachineListing[], places: SessionPlaces): string | null {
+export function machineOf(session: Pick<AgentSession, 'provider' | 'environmentId'>, machines: MachineListing[], places: SessionPlaces): string | null {
   if (isCloudProvider(session.provider)) return null
   const host = machines.find((machine) => machine.host)?.id ?? null
   if (!session.environmentId) return host
@@ -54,26 +56,71 @@ function pullFor(usage: WorktreeUsage, pulls: PullRequest[]): PullRequest | null
   return matches.find((pr) => folders.includes(pr.repo.split('/')[1]!.toLowerCase())) ?? matches[0]!
 }
 
+const lineStatus = (thread: T3LiveThread): MachineSession['status'] => (thread.status === 'paused' ? 'other' : thread.status)
+
+/** The pull request to show for a thread: the one its worktree has checked out, or the only one it has open. */
+function numberFor(thread: Placed, worktree: WorktreeUsage | undefined, pulls: PullRequest[]): number | null {
+  const own = worktree ? pullFor(worktree, pulls) : null
+  if (own && thread.pulls.some((pull) => pull.number === own.number && pull.repo.toLowerCase() === own.repo.toLowerCase())) return own.number
+  return thread.pulls.length === 1 ? thread.pulls[0]!.number : null
+}
+
 /**
- * What runs on each machine: its agent sessions that are still going, with the memory and CPU of the worktree on
- * the same branch where the station reports one, then the station's other worktrees and Docker. Most memory first.
+ * What runs on each machine: its agent sessions that are still going, whether PR Dash or someone in T3 Code started
+ * them, with the memory and CPU of the worktree each works in where the station reports it, then the station's other
+ * worktrees and Docker. Most memory first. Agents sharing a worktree cannot be told apart in it, so the first has
+ * its figures and the rest have none.
  */
 export function machineSessions(
   machines: MachineListing[],
   pulls: PullRequest[],
   worktrees: Map<string, WorktreeUsage[]>,
   places: SessionPlaces,
+  threads: T3LiveThread[] = [],
 ): Map<string, MachineSession[]> {
   const placed = new Map<string, Placed[]>()
+  const place = (machine: string | null, agent: Placed) => {
+    if (machine) placed.set(machine, [...(placed.get(machine) ?? []), agent])
+  }
+  const threadKey = (environmentId: string | null, threadId: string) => `${environmentId ?? ''}:${threadId}`
+  const unclaimed = new Map(threads.map((thread) => [threadKey(thread.environmentId, thread.threadId), thread]))
   const seen = new Set<string>()
   for (const pr of pulls) {
     for (const session of pr.agentSessions ?? []) {
       const id = `${session.provider}:${session.agentId}`
       if (!sessionActive(session.status) || seen.has(id)) continue
       seen.add(id)
-      const machine = machineOf(session, machines, places)
-      if (machine) placed.set(machine, [...(placed.get(machine) ?? []), { pr, session }])
+      const key = threadKey(session.environmentId, session.agentId)
+      const thread = session.provider === 't3' ? unclaimed.get(key) : undefined
+      if (thread) unclaimed.delete(key)
+      place(machineOf(session, machines, places), {
+        line: {
+          kind: 'agent',
+          // T3 Code tells a thread waiting for you from one between turns, which a session's status does not.
+          status: thread ? lineStatus(thread) : session.status === 'waiting' ? 'waiting' : 'working',
+          number: pr.number,
+          title: titleOf(session),
+          harness: providerLabel(session.provider),
+        },
+        worktree: thread?.worktree ?? null,
+        branch: session.branch ?? pr.headRef,
+        pulls: [],
+      })
     }
+  }
+  for (const thread of unclaimed.values()) {
+    place(machineOf({ provider: 't3', environmentId: thread.environmentId }, machines, places), {
+      line: {
+        kind: 'agent',
+        status: lineStatus(thread),
+        number: null,
+        title: thread.title,
+        harness: providerLabel('t3'),
+      },
+      worktree: thread.worktree,
+      branch: null,
+      pulls: thread.pulls,
+    })
   }
 
   const result = new Map<string, MachineSession[]>()
@@ -81,16 +128,31 @@ export function machineSessions(
     const agents = placed.get(machine.id) ?? []
     const usage = worktrees.get(machine.id) ?? []
     const claimed = new Set<WorktreeUsage>()
-    const lines: MachineSession[] = agents.map(({ pr, session }) => {
-      const branch = session.branch ?? pr.headRef
-      const worktree = usage.find((item) => item.kind === 'worktree' && item.branch === branch && !claimed.has(item))
-      if (worktree) claimed.add(worktree)
+    const homes = new Map<Placed, WorktreeUsage>()
+    const claim = (agent: Placed, worktree: WorktreeUsage | undefined) => {
+      if (!worktree) return
+      claimed.add(worktree)
+      homes.set(agent, worktree)
+    }
+    // A known path is certain and a branch is a guess, so every path is matched before any branch is.
+    for (const agent of agents)
+      if (agent.worktree)
+        claim(
+          agent,
+          usage.find((item) => item.path === agent.worktree && !claimed.has(item)),
+        )
+    for (const agent of agents) {
+      if (agent.worktree || !agent.branch) continue
+      claim(
+        agent,
+        usage.find((item) => item.kind === 'worktree' && item.branch === agent.branch && !claimed.has(item)),
+      )
+    }
+    const lines: MachineSession[] = agents.map((agent) => {
+      const worktree = homes.get(agent)
       return {
-        kind: 'agent' as const,
-        status: session.status === 'waiting' ? 'waiting' : 'working',
-        number: pr.number,
-        title: titleOf(session),
-        harness: providerLabel(session.provider),
+        ...agent.line,
+        number: agent.line.number ?? numberFor(agent, worktree, pulls),
         memoryBytes: worktree?.memoryBytes ?? null,
         cpu: worktree?.cpu ?? null,
       }
@@ -129,6 +191,8 @@ export function createSessionPlacer(source: {
   pulls: () => PullRequest[]
   t3Origins: () => Record<string, string>
   orcaNames: () => Promise<Record<string, string>>
+  /** The threads going in these T3 Code environments, null being the one on this machine. */
+  t3Threads: (environments: (string | null)[]) => T3LiveThread[]
 }): PlaceSessions {
   let writes = -1
   let pulls: PullRequest[] = []
@@ -154,6 +218,9 @@ export function createSessionPlacer(source: {
         .catch(() => undefined)
         .finally(() => Object.assign(orca, { asking: false, readAt: Date.now() }))
     }
-    return machineSessions(machines, pulls, worktrees, { t3Origins: t3.origins, orcaNames: orca.names })
+    const places = { t3Origins: t3.origins, orcaNames: orca.names }
+    // Only the environments on a machine being shown. Nothing could be done with the others' threads.
+    const environments = [null, ...Object.keys(t3.origins)].filter((environmentId) => machineOf({ provider: 't3', environmentId }, machines, places))
+    return machineSessions(machines, pulls, worktrees, places, source.t3Threads(environments))
   }
 }

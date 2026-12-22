@@ -18,9 +18,9 @@ Once you add a devbox in Settings, the top bar has a Machines button, with a pip
 
 ### What runs on each machine
 
-Under each running machine in the Machines popover, a line opens to what runs on it, with how much memory and CPU each thing uses: the agents you started from PR Dash with their pull request, the machine's other worktrees, and Docker. It opens by itself when a machine is struggling, and whatever uses the most memory is marked in red.
+Under each running machine in the Machines popover, a line opens to what runs on it, with how much memory and CPU each thing uses: its agents with their pull request, the machine's other worktrees, and Docker. The agents are the ones you started from PR Dash and every T3 Code thread that is going, wherever it was started. A thread between turns has a grey dot and is not counted as running. A machine other than this one needs its T3 Code connected and paired in Settings → Agents for its threads to show. It opens by itself when a machine is struggling, and whatever uses the most memory is marked in red.
 
-![A struggling devbox with what runs on it open](media/2026-12-22/machine-sessions.png)
+![A busy devbox with what runs on it open](media/2026-12-22/machine-sessions.png)
 
 ### Machines in Settings
 

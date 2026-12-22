@@ -15,6 +15,7 @@ import { readRemotes } from './t3-remotes.ts'
 import { createMachines } from './machines.ts'
 import { startMergeWorker } from './merge-worker.ts'
 import { isLoopback } from './origin.ts'
+import { createT3Threads } from './t3-threads.ts'
 import { startBackgroundSync, startChangeTracker } from './sync.ts'
 
 loadEnv()
@@ -33,6 +34,7 @@ const machineStreams = createMachineStreams(() => machines.list(), {
     },
     t3Origins: () => Object.fromEntries(Object.entries(readRemotes()).map(([id, remote]) => [id, remote.origin])),
     orcaNames: async () => Object.fromEntries((await orcaEnvironments()).map((environment) => [environment.id, environment.name])),
+    t3Threads: createT3Threads(),
   }),
 })
 const app = createApp(db, { loopbackOnly: isLoopback(hostname), address: `http://${hostname}:${port}`, machines, machineStreams })

@@ -53,12 +53,13 @@ export type MachineTick = {
 export type MachineHistory = { id: string; readings: MachineReading[] }
 
 /**
- * One line in what runs on a machine: an agent session PR Dash started, a worktree its station reports, or Docker.
- * A worktree on an agent session's branch is folded into that session's line.
+ * One line in what runs on a machine: an agent session, a worktree its station reports, or Docker. Sessions are the
+ * ones PR Dash started and every thread going in a T3 Code it can reach. The worktree a session works in is folded
+ * into its line.
  */
 export type MachineSession = {
   kind: 'agent' | 'worktree' | 'docker'
-  /** Working is an agent at it; waiting is an agent waiting for you; other is anything else using the machine. */
+  /** Working is an agent at it; waiting is an agent waiting for you; other is an agent between turns, or anything else using the machine. */
   status: 'working' | 'waiting' | 'other'
   number: number | null
   title: string
