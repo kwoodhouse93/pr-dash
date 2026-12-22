@@ -132,6 +132,8 @@ export type TrainsSnapshot = {
   shipping: ShipRow[]
   readAt: string | null
   error: string | null
+  /** Set on a read from before, shown until GitHub has been read again. */
+  kept?: boolean
 }
 
 export const SHIPPING_WINDOW_MS = 7 * 24 * 60 * 60 * 1000

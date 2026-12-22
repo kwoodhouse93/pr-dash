@@ -28,6 +28,7 @@ import {
 } from '../shared/trains.ts'
 import type { DashboardDb } from './db.ts'
 import { messageFrom } from './github-client.ts'
+import type { KeptTrains } from './kept-trains.ts'
 
 /** A read this recent is answered again rather than asking GitHub. Pages ask every half a minute or so, and every ten seconds while a train deploys. */
 const FRESH_MS = 20_000
@@ -70,6 +71,8 @@ type TrainsDb = Pick<DashboardDb, 'trainSource' | 'setTrainSource'> & { snapshot
 type Deps = {
   db: TrainsDb
   token: () => string
+  /** Where the last good read is kept. Without it nothing is. */
+  keep?: KeptTrains
   fetch?: typeof fetch
   now?: () => number
 }
@@ -77,6 +80,8 @@ type Deps = {
 export type Trains = {
   /** The trains as last read, read again when that is more than a few seconds old. */
   read(): Promise<TrainsSnapshot>
+  /** The last good read, however old, without asking GitHub. Null when there is none for the config that is set. */
+  kept(): TrainsSnapshot | null
   /** Saves where the config is kept, after reading it once to check it. Null clears it. */
   setSource(source: TrainSource | null): Promise<TrainsSnapshot>
   /** Approves or rejects every environment of a waiting train that you may review. */
@@ -87,7 +92,27 @@ export type Trains = {
   rerun(repo: string, runId: number): Promise<TrainsSnapshot>
 }
 
-export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now }: Deps): Trains {
+/** A repository of which nothing is known. */
+function blankLine(repo: string, name: string): TrainLine {
+  return {
+    repo,
+    name,
+    live: null,
+    current: null,
+    next: null,
+    recent: [],
+    hold: null,
+    nextCut: null,
+    unshipped: null,
+    day: null,
+    holdUrl: null,
+    holdChange: null,
+    rerunId: null,
+    error: null,
+  }
+}
+
+export function createTrains({ db, token, keep, fetch: fetcher = fetch, now = Date.now }: Deps): Trains {
   // GitHub does not count a conditional read that comes back unchanged against the rate limit, so every read sends
   // the tag of the answer it last had.
   const remembered = new Map<string, { etag: string; body: unknown }>()
@@ -441,22 +466,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
         try {
           return { repo, ...(await readLine(repo, config.timezone)) }
         } catch (error) {
-          const line: TrainLine = {
-            repo: repo.repo,
-            name: repo.name,
-            live: null,
-            current: null,
-            next: null,
-            recent: [],
-            hold: null,
-            nextCut: null,
-            unshipped: null,
-            day: null,
-            holdUrl: null,
-            holdChange: null,
-            rerunId: null,
-            error: error instanceof Error ? error.message : String(error),
-          }
+          const line = { ...blankLine(repo.repo, repo.name), error: error instanceof Error ? error.message : String(error) }
           return { repo, line, view: null }
         }
       }),
@@ -471,6 +481,7 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     running ??= build()
       .then((snapshot) => {
         last = { at: now(), snapshot }
+        if (snapshot.source && !snapshot.error && snapshot.lines.every((line) => !line.error)) keep?.write(snapshot)
         return snapshot
       })
       .finally(() => {
@@ -479,8 +490,17 @@ export function createTrains({ db, token, fetch: fetcher = fetch, now = Date.now
     return running
   }
 
+  function kept(): TrainsSnapshot | null {
+    const source = db.trainSource()
+    const before = source && keep?.read()
+    if (!before || before.source !== formatTrainSource(source)) return null
+    // An older version may have kept a line without everything this one shows.
+    return { ...before, lines: before.lines.map((line) => ({ ...blankLine(line.repo, line.name), ...line })), kept: true }
+  }
+
   return {
     read,
+    kept,
     async approve(name, runId, decision, comment) {
       const repo = await repoOf(name)
       const pending = await pendingOf(repo, runId)

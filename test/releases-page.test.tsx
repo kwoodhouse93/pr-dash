@@ -127,6 +127,14 @@ describe('the Releases page', () => {
     expect(host.querySelector('[aria-label="Needs you"]')?.textContent).toContain('Review in GitHub')
   })
 
+  it('says how old the trains are only while they are from before', () => {
+    const page = (kept: boolean) => <ReleasesPage viewer="ada" trains={{ ...trains, kept }} now={now + 60 * 60_000} onSettings={() => {}} onTrains={() => {}} />
+    render(page(true))
+    expect(host.querySelector('.release-kept')?.textContent).toMatch(/^Last read 1h.*Checking GitHub/)
+    act(() => root!.render(page(false)))
+    expect(host.querySelector('.release-kept')).toBeNull()
+  })
+
   it('draws today on a card when the repository has slots today', () => {
     const day = { slots: ['2026-12-15T10:00:00Z', '2026-12-15T14:00:00Z'], runs: [{ tag: 'v1.2.0', stage: 'shipped' as const, at: '2026-12-15T10:00:30Z' }] }
     render(<ReleasesPage viewer="ada" trains={{ ...trains, lines: [{ ...line, day }] }} now={now} onSettings={() => {}} onTrains={() => {}} />)
