@@ -109,13 +109,13 @@ describe('following a station', () => {
   function events() {
     const samples: Sample[] = []
     const worktrees: unknown[] = []
-    const claude: unknown[] = []
+    const open: unknown[] = []
     const heard: FeedEvents = {
       sample: (item) => samples.push(item),
       worktrees: (usage) => worktrees.push(usage),
-      claude: (sessions) => claude.push(sessions),
+      open: (sessions) => open.push(sessions),
     }
-    return { heard, samples, worktrees, claude }
+    return { heard, samples, worktrees, open }
   }
 
   it('waits longer after each try that finds nothing, up to a limit', async () => {
@@ -138,17 +138,25 @@ describe('following a station', () => {
 
   it('reads samples, worktrees and Claude Code sessions, and starts the waits over once the station is back', async () => {
     const net = station()
-    const { heard, samples, worktrees, claude } = events()
+    const { heard, samples, worktrees, open } = events()
     const source = stationSource(STATION, heard, net.fetch)
     await vi.advanceTimersByTimeAsync(1000 + 2000 + 5000)
     net.answer(true)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(net.opened).toHaveLength(1)
-    net.send(`event: sample\ndata: ${JSON.stringify(sample(5))}\n\nevent: worktrees\ndata: []\n\nevent: sessions\ndata: []\n\n`)
+    net.send(
+      `event: sample\ndata: ${JSON.stringify(sample(5))}\n\nevent: worktrees\ndata: []\n\nevent: sessions\ndata: [{"id":"old"},{"id":"new","harness":"codex"}]\n\n`,
+    )
     await vi.advanceTimersByTimeAsync(0)
     expect(samples.map((item) => item.at)).toEqual([5])
     expect(worktrees).toEqual([[]])
-    expect(claude).toEqual([[]])
+    // A station from before Codex was read names no harness.
+    expect(open).toMatchObject([
+      [
+        { id: 'old', harness: 'claude' },
+        { id: 'new', harness: 'codex' },
+      ],
+    ])
 
     net.end()
     await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]!)
@@ -213,13 +221,13 @@ describe('machine states', () => {
   it('gives the Claude Code sessions of a machine only while it answers', () => {
     machines = [listing()]
     const { made, stop } = streams()
-    const open = { id: 's1', title: 'Fix', status: 'idle' as const, worktree: null, branch: null, startedAt: 1, viaT3: false }
-    feeds.get('devbox-kieron')!.claude([open])
-    expect(made.claude().size).toBe(0)
+    const session = { harness: 'claude' as const, id: 's1', title: 'Fix', status: 'idle' as const, worktree: null, branch: null, startedAt: 1, viaT3: false }
+    feeds.get('devbox-kieron')!.open([session])
+    expect(made.open().size).toBe(0)
     feeds.get('devbox-kieron')!.sample(sample(clock))
-    expect(made.claude().get('devbox-kieron')).toEqual([open])
+    expect(made.open().get('devbox-kieron')).toEqual([session])
     clock += 6000
-    expect(made.claude().size).toBe(0)
+    expect(made.open().size).toBe(0)
     stop()
   })
 

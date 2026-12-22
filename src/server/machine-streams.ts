@@ -1,18 +1,8 @@
 import type { Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { MachineHistory, MachineListing, MachineReading, MachineSession, MachineTick } from '../shared/machine-list.ts'
-import {
-  cpuLevel,
-  diskLevel,
-  diskUse,
-  machineLevel,
-  machineState,
-  memoryLevel,
-  type ClaudeSession,
-  type Sample,
-  type WorktreeUsage,
-} from '../shared/machines.ts'
-import { createBuffer, createClaudeSampler, createSampler, createWorktreeSampler, type SampleBuffer } from '../station/index.ts'
+import { cpuLevel, diskLevel, diskUse, machineLevel, machineState, memoryLevel, type OpenSession, type Sample, type WorktreeUsage } from '../shared/machines.ts'
+import { createBuffer, createSampler, createSessionSampler, createWorktreeSampler, type SampleBuffer } from '../station/index.ts'
 import { createSseParser } from './sse.ts'
 
 /** How much of each machine is kept, which is what the popover's traces cover. */
@@ -28,15 +18,15 @@ export const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000]
 const HOUR_MS = 60 * 60_000
 
 /** What a source hears from a machine. */
-export type FeedEvents = { sample(sample: Sample): void; worktrees(usage: WorktreeUsage[]): void; claude(sessions: ClaudeSession[]): void }
+export type FeedEvents = { sample(sample: Sample): void; worktrees(usage: WorktreeUsage[]): void; open(sessions: OpenSession[]): void }
 export type Source = { stop(): void }
 /** Starts listening to a machine. The demo hands in its own, to play invented machines. */
 export type Connect = (machine: MachineListing, events: FeedEvents) => Source
-/** What runs on each machine, from the machines and the worktrees and Claude Code sessions their stations report. */
+/** What runs on each machine, from the machines and the worktrees and open sessions their stations report. */
 export type PlaceSessions = (
   machines: MachineListing[],
   worktrees: Map<string, WorktreeUsage[]>,
-  claude: Map<string, ClaudeSession[]>,
+  open: Map<string, OpenSession[]>,
 ) => Map<string, MachineSession[]>
 
 type Feed = {
@@ -46,7 +36,7 @@ type Feed = {
   buffer: SampleBuffer
   heardAt: number | null
   worktrees: WorktreeUsage[]
-  claude: ClaudeSession[]
+  open: OpenSession[]
 }
 
 /** The run a machine's cost today is counted from: when it booted, and when it was last heard from. */
@@ -56,8 +46,8 @@ export type MachineStreams = {
   start(): () => void
   ticks(): MachineTick[]
   history(): MachineHistory[]
-  /** The Claude Code sessions open on each shown machine that answers, by its id. */
-  claude(): Map<string, ClaudeSession[]>
+  /** The coding agents open on each shown machine that answers, by its id. */
+  open(): Map<string, OpenSession[]>
   subscribe(listener: (ticks: MachineTick[]) => void): () => void
 }
 
@@ -86,7 +76,7 @@ export function createMachineStreams(
     for (const machine of wanted.values()) {
       if (feeds.has(machine.id)) continue
       const buffer = createBuffer(HISTORY_MS)
-      const feed: Feed = { stationUrl: machine.stationUrl, buffer, heardAt: null, worktrees: [], claude: [], source: { stop() {} } }
+      const feed: Feed = { stationUrl: machine.stationUrl, buffer, heardAt: null, worktrees: [], open: [], source: { stop() {} } }
       feeds.set(machine.id, feed)
       feed.source = connect(machine, {
         sample(sample) {
@@ -100,8 +90,8 @@ export function createMachineStreams(
         worktrees(usage) {
           if (feeds.get(machine.id) === feed) feed.worktrees = usage
         },
-        claude(sessions) {
-          if (feeds.get(machine.id) === feed) feed.claude = sessions
+        open(sessions) {
+          if (feeds.get(machine.id) === feed) feed.open = sessions
         },
       })
     }
@@ -131,17 +121,17 @@ export function createMachineStreams(
     }
   }
 
-  function claude(): Map<string, ClaudeSession[]> {
+  function open(): Map<string, OpenSession[]> {
     const at = now()
     // What a machine last said of its sessions is not known to hold once it stops answering.
-    return new Map([...feeds].filter(([, feed]) => feed.heardAt !== null && at - feed.heardAt < SILENT_MS).map(([id, feed]) => [id, feed.claude]))
+    return new Map([...feeds].filter(([, feed]) => feed.heardAt !== null && at - feed.heardAt < SILENT_MS).map(([id, feed]) => [id, feed.open]))
   }
 
   function ticks(): MachineTick[] {
     const at = now()
     const shown = list().filter((machine) => machine.shown)
     const worktrees = new Map(shown.map((machine) => [machine.id, feeds.get(machine.id)?.worktrees ?? []]))
-    const placed = options.sessions?.(shown, worktrees, claude())
+    const placed = options.sessions?.(shown, worktrees, open())
     return shown.map((machine) => tickOf(machine, at, placed?.get(machine.id) ?? []))
   }
 
@@ -162,7 +152,7 @@ export function createMachineStreams(
       }
     },
     ticks,
-    claude,
+    open,
     history() {
       return list().flatMap((machine) => {
         const feed = machine.shown ? feeds.get(machine.id) : undefined
@@ -213,7 +203,7 @@ export function costToday(perHour: number, run: Run | null, now: number, up: boo
 export function localSource(events: FeedEvents): Source {
   const sampler = createSampler({ disks: ['/'], agentsCgroup: null })
   const worktrees = createWorktreeSampler()
-  const claude = createClaudeSampler()
+  const sessions = createSessionSampler()
   let asking = false
   let sampling = false
   const sample = async () => {
@@ -239,9 +229,9 @@ export function localSource(events: FeedEvents): Source {
     if (asking) return
     asking = true
     try {
-      events.claude(await claude.sample())
+      events.open(await sessions.sample())
     } catch (error) {
-      console.error('machines: reading Claude Code sessions failed', error)
+      console.error('machines: reading sessions failed', error)
     } finally {
       asking = false
     }
@@ -252,6 +242,9 @@ export function localSource(events: FeedEvents): Source {
   const timers = [setInterval(() => void sample(), TICK_MS), setInterval(() => void walk(), WORKTREES_MS), setInterval(() => void ask(), WORKTREES_MS)]
   return { stop: () => timers.forEach(clearInterval) }
 }
+
+/** A station from before Codex was read says no harness, and then every session is Claude Code's. */
+const withHarness = (session: OpenSession): OpenSession => ({ ...session, harness: session.harness ?? 'claude' })
 
 /**
  * Holds a station's stream open, and opens it again when it drops, waiting longer after each try that hears
@@ -296,7 +289,7 @@ export function stationSource(stationUrl: string, events: FeedEvents, fetcher: t
             events.sample(sample)
           })
         else if (event === 'worktrees') read(data, (usage) => Array.isArray(usage) && events.worktrees(usage as WorktreeUsage[]))
-        else if (event === 'sessions') read(data, (sessions) => Array.isArray(sessions) && events.claude(sessions as ClaudeSession[]))
+        else if (event === 'sessions') read(data, (sessions) => Array.isArray(sessions) && events.open(sessions.map(withHarness)))
       })
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
       for (;;) {

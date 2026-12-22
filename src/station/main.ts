@@ -4,8 +4,8 @@
  */
 import { createServer } from 'node:http'
 import { STATION_PORT } from '../shared/machines.ts'
-import { createClaudeSampler } from './claude-sessions.ts'
 import { createSampler } from './sampler.ts'
+import { createSessionSampler } from './sessions.ts'
 import { createStation } from './server.ts'
 import { createWorktreeSampler } from './worktrees.ts'
 
@@ -21,7 +21,7 @@ const station = createStation({
   sampler: createSampler({ disks, agentsCgroup: agentsCgroup || null }),
   manifestPath: process.env.STATION_MANIFEST || null,
   worktrees: createWorktreeSampler(),
-  claude: createClaudeSampler(),
+  sessions: createSessionSampler(),
 })
 const server = createServer(station.handle)
 

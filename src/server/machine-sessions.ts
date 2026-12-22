@@ -1,6 +1,7 @@
 import { agentKindLabel, firstLine, isCloudProvider, providerLabel, sessionActive } from '../shared/agents.ts'
+import { sourceLabel } from '../shared/agent-threads.ts'
 import type { MachineListing, MachineSession } from '../shared/machine-list.ts'
-import type { ClaudeSession, WorktreeUsage } from '../shared/machines.ts'
+import type { OpenSession, WorktreeUsage } from '../shared/machines.ts'
 import type { PlaceSessions } from './machine-streams.ts'
 import type { T3LiveThread, T3Threads } from './t3-threads.ts'
 import type { AgentSession, PullRequest } from '../shared/types.ts'
@@ -62,14 +63,14 @@ function pullFor(usage: Pick<WorktreeUsage, 'branch' | 'path'>, pulls: PullReque
   return matches.find((pr) => folders.includes(pr.repo.split('/')[1]!.toLowerCase())) ?? matches[0]!
 }
 
-export type OpenClaude = { machine: string; session: ClaudeSession; pull: PullRequest | null }
+export type PlacedSession = { machine: string; session: OpenSession; pull: PullRequest | null }
 
 /**
- * The Claude Code sessions someone started themselves, from all that the stations report. T3 Code and Orca run Claude
- * Code too, and those are listed as their thread or agent, so a session is left out when T3 Code started it on a
+ * The sessions someone started themselves, from all that the stations report. T3 Code and Orca run the same programs
+ * underneath, and those are listed as their thread or agent, so a session is left out when T3 Code started it on a
  * machine in `t3Listed`, whose threads are known, or when an agent of theirs is going on its branch.
  */
-export function openClaude(claude: Map<string, ClaudeSession[]>, pulls: PullRequest[], t3Listed: Set<string>): OpenClaude[] {
+export function startedByHand(open: Map<string, OpenSession[]>, pulls: PullRequest[], t3Listed: Set<string>): PlacedSession[] {
   const branches = (provider: 't3' | 'orca') =>
     new Set(
       pulls.flatMap((pr) =>
@@ -78,7 +79,7 @@ export function openClaude(claude: Map<string, ClaudeSession[]>, pulls: PullRequ
     )
   const inT3 = branches('t3')
   const inOrca = branches('orca')
-  return [...claude].flatMap(([machine, sessions]) =>
+  return [...open].flatMap(([machine, sessions]) =>
     sessions.flatMap((session) => {
       const { branch, worktree, viaT3 } = session
       if (viaT3 ? t3Listed.has(machine) || (branch && inT3.has(branch)) : branch && inOrca.has(branch)) return []
@@ -98,7 +99,7 @@ function numberFor(thread: Placed, worktree: WorktreeUsage | undefined, pulls: P
 
 /**
  * What runs on each machine: its agent sessions that are still going, whether PR Dash or someone in T3 Code started
- * them, and the Claude Code sessions in `claude`, with the memory and CPU of the worktree each works in where the
+ * them, and the sessions open in a terminal in `open`, with the memory and CPU of the worktree each works in where the
  * station reports it, then the station's other worktrees and Docker. Most memory first. Agents sharing a worktree cannot
  * be told apart in it, so the first has its figures and the rest have none.
  */
@@ -108,7 +109,7 @@ export function machineSessions(
   worktrees: Map<string, WorktreeUsage[]>,
   places: SessionPlaces,
   threads: T3LiveThread[] = [],
-  claude: OpenClaude[] = [],
+  open: PlacedSession[] = [],
 ): Map<string, MachineSession[]> {
   const placed = new Map<string, Placed[]>()
   const place = (machine: string | null, agent: Placed) => {
@@ -155,14 +156,14 @@ export function machineSessions(
     })
   }
 
-  for (const { machine, session, pull } of claude) {
+  for (const { machine, session, pull } of open) {
     place(machine, {
       line: {
         kind: 'agent',
         status: session.status === 'idle' ? 'other' : session.status,
         number: pull?.number ?? null,
         title: session.title,
-        harness: 'Claude Code',
+        harness: sourceLabel(session.harness),
       },
       worktree: session.worktree,
       branch: null,
@@ -244,7 +245,7 @@ export function createSessionPlacer(source: {
   let pulls: PullRequest[] = []
   const t3 = { readAt: -Infinity, origins: {} as Record<string, string> }
   const orca = { readAt: -Infinity, names: {} as Record<string, string>, asking: false }
-  return (machines, worktrees, claude) => {
+  return (machines, worktrees, open) => {
     if (source.writes() !== writes) {
       writes = source.writes()
       pulls = source.pulls()
@@ -269,6 +270,6 @@ export function createSessionPlacer(source: {
     const environments = [null, ...Object.keys(t3.origins)].filter((environmentId) => machineOf({ provider: 't3', environmentId }, machines, places))
     const threads = source.t3Threads.going(environments)
     const t3Listed = t3Machines(source.t3Threads.listed(environments), machines, t3.origins)
-    return machineSessions(machines, pulls, worktrees, places, threads, openClaude(claude, pulls, t3Listed))
+    return machineSessions(machines, pulls, worktrees, places, threads, startedByHand(open, pulls, t3Listed))
   }
 }

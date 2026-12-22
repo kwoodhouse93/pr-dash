@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   type AgentThread,
   type AgentThreads,
+  inTerminal,
   NO_THREADS,
   otherThreads,
   type ShownStatus,
@@ -438,12 +439,12 @@ function threadDetail({ provider, status }: AgentThread): string {
   const name = sourceLabel(provider)
   switch (status) {
     case 'paused':
-      return provider === 'claude' ? 'Claude Code has finished its turn and is still open.' : PAUSED
+      return inTerminal(provider) ? `${name} has finished its turn and is still open.` : PAUSED
     case 'creating':
     case 'running':
       return `${name} is working on this.`
     case 'waiting':
-      return provider === 'claude' ? 'Claude Code is waiting for an answer where it is open.' : `${name} is waiting for an answer. Open it to reply.`
+      return inTerminal(provider) ? `${name} is waiting for an answer where it is open.` : `${name} is waiting for an answer. Open it to reply.`
     case 'finished':
       return `${name} finished this run.`
     case 'failed':
@@ -487,7 +488,7 @@ function ThreadSection({ thread, place, open, onToggle }: { thread: AgentThread;
           <p className="agent-meta">
             {threadDetail(thread)} <span title={formatExact(thread.createdAt)}>Started {startedWhen(thread.createdAt)}.</span> {tookAndCost(thread)}
           </p>
-          {thread.provider === 'claude' ? null : (
+          {inTerminal(thread.provider) ? null : (
             <div className="agent-links">
               <SessionLinks
                 session={{ provider: thread.provider, agentId: thread.threadId, environmentId: thread.environmentId, url: thread.url, status: 'running' }}

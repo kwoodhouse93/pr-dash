@@ -1,6 +1,6 @@
 import type { Connect } from '../server/machine-streams.ts'
 import { HISTORY_MS } from '../server/machine-streams.ts'
-import type { ClaudeSession, Sample, WorktreeUsage } from '../shared/machines.ts'
+import type { OpenSession, Sample, WorktreeUsage } from '../shared/machines.ts'
 
 // Invented readings for the demo's machines, so the Machines popover moves as a real one would.
 // devbox-ada climbs towards struggling over a minute, stays there a while and falls back; the rest are calm.
@@ -24,8 +24,8 @@ type Shape = {
   /** How long it had been up when the demo opened, or null for one that boots when it is started. */
   bootedAgo: number | null
   worktrees?: WorktreeUsage[]
-  /** Claude Code open in a terminal, given when the demo opened. */
-  claude?: (started: number) => ClaudeSession[]
+  /** Agents open in a terminal, given when the demo opened. */
+  open?: (started: number) => OpenSession[]
 }
 
 /** A wobble that looks like noise but is the same every run. */
@@ -61,14 +61,25 @@ const SHAPES: Record<string, Shape> = {
     memory: (t) => 0.31 + 0.01 * wobble(t, 4),
     disk: 0.44,
     bootedAgo: 26 * HOUR,
-    claude: (started) => [
+    open: (started) => [
       {
+        harness: 'claude',
         id: 'demo-claude',
         title: 'Try the importer on last month’s statements',
         status: 'waiting',
         worktree: '/home/milton/code/ledger',
         branch: 'main',
         startedAt: started - 48 * 60_000,
+        viaT3: false,
+      },
+      {
+        harness: 'codex',
+        id: 'demo-codex',
+        title: 'Speed up the statement parser',
+        status: 'working',
+        worktree: '/home/milton/worktrees/ledger/parser',
+        branch: 'spike/parser',
+        startedAt: started - 11 * 60_000,
         viaT3: false,
       },
     ],
@@ -121,7 +132,7 @@ export function demoStations(started: number): Connect {
     const from = shape.bootedAgo === null ? now : now - HISTORY_MS + 1000
     for (let at = from; at <= now; at += 1000) events.sample(sampleOf(shape, at, started, bootedAt))
     events.worktrees(shape.worktrees ?? [])
-    events.claude(shape.claude?.(started) ?? [])
+    events.open(shape.open?.(started) ?? [])
     const timers = [
       setInterval(() => events.sample(sampleOf(shape, Date.now(), started, bootedAt)), 1000),
       setInterval(() => events.worktrees(shape.worktrees ?? []), 5000),
