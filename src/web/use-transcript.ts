@@ -6,6 +6,8 @@ import { hearing } from './changes.ts'
 /** How often a conversation is read again while its session is going, and once it is not. */
 const GOING_MS = 3000
 const QUIET_MS = 20_000
+/** How long after something was sent the session is taken to be starting on it. */
+const SENT_MS = 30_000
 /** A read can hold as few as thirty entries, which may be one turn's steps. Shorter than this, the stretch before is read as well. */
 const FEW_ITEMS = 40
 
@@ -14,6 +16,8 @@ export type Conversation = {
   error: string | null
   /** Reads what came before, or null when there is nothing or it is being read. */
   readEarlier: (() => void) | null
+  /** Reads it again now, and often for a while, as after something was sent. */
+  refresh: () => void
 }
 
 /** A T3 Code thread's conversation, read again while it is on screen. Null reads nothing. */
@@ -22,6 +26,9 @@ export function useTranscript(thread: { threadId: string; environmentId: string 
   const [error, setError] = useState<string | null>(null)
   const [readingEarlier, setReadingEarlier] = useState(false)
   const mounted = useRef(true)
+  const again = useRef<() => void>(() => undefined)
+  const sentAt = useRef(-Infinity)
+  const alive = going || transcript?.ended === null
   const threadId = thread?.threadId ?? null
   const environmentId = thread?.environmentId ?? null
 
@@ -54,8 +61,9 @@ export function useTranscript(thread: { threadId: string; environmentId: string 
         }
       }
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => void read(), going ? GOING_MS : QUIET_MS)
+      timer = window.setTimeout(() => void read(), alive || Date.now() - sentAt.current < SENT_MS ? GOING_MS : QUIET_MS)
     }
+    again.current = () => void read()
     const onVisibility = () => void read()
     void read()
     document.addEventListener('visibilitychange', onVisibility)
@@ -64,7 +72,7 @@ export function useTranscript(thread: { threadId: string; environmentId: string 
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [threadId, environmentId, going])
+  }, [threadId, environmentId, alive])
 
   const earlier = transcript?.earlier ?? null
   async function readEarlier() {
@@ -81,12 +89,17 @@ export function useTranscript(thread: { threadId: string; environmentId: string 
       if (mounted.current) setReadingEarlier(false)
     }
   }
+  const refresh = () => {
+    sentAt.current = Date.now()
+    again.current()
+  }
+
   const few = transcript !== null && transcript.items.length < FEW_ITEMS
   useEffect(() => {
     if (few && earlier !== null) void readEarlier()
   }, [few, earlier])
 
-  return { transcript, error, readEarlier: earlier === null || readingEarlier ? null : () => void readEarlier() }
+  return { transcript, error, readEarlier: earlier === null || readingEarlier ? null : () => void readEarlier(), refresh }
 }
 
 const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : 'Could not read the conversation')

@@ -790,6 +790,7 @@ export function App() {
                             now={now}
                             open={prefs.agentsSession}
                             onOpen={(agentsSession) => setPrefs((current) => ({ ...current, agentsSession }))}
+                            onConnect={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'agents' }))}
                           />
                         )}
                       </AgentProvider>

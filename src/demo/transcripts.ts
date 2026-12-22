@@ -1,4 +1,4 @@
-import type { StepKind, Transcript, TranscriptItem } from '../shared/transcript.ts'
+import type { Answers, Asked, StepKind, Transcript, TranscriptItem } from '../shared/transcript.ts'
 
 // What was said in the demo's T3 Code threads, as `/api/agents/session` gives it.
 
@@ -51,6 +51,37 @@ const TALKS: Record<string, Said[]> = {
   ],
 }
 
+const ASKS: Record<string, Asked> = {
+  'demo-ledger': {
+    requestId: 'demo-dates',
+    questions: [
+      {
+        id: 'dates',
+        header: 'Dates',
+        question: 'Two of the columns hold dates in different formats. Should I reject the file, or read both?',
+        options: [
+          { label: 'Read both', description: 'Works out the format of each column from its first rows.' },
+          { label: 'Reject the file', description: 'Says which column is wrong, and saves nothing.' },
+        ],
+      },
+    ],
+  },
+  'agent-conflict-1290': {
+    requestId: 'demo-name',
+    questions: [
+      {
+        id: 'name',
+        header: 'Name',
+        question: 'Both sides renamed `recordCall`. Which name should the counter keep?',
+        options: [
+          { label: 'trackCall', description: 'The name on main.' },
+          { label: 'countCall', description: 'The name on your branch.' },
+        ],
+      },
+    ],
+  },
+}
+
 export function demoTranscript(threadId: string): Transcript | null {
   const talk = TALKS[threadId]
   if (!talk) return null
@@ -58,5 +89,16 @@ export function demoTranscript(threadId: string): Transcript | null {
     const place = { id: `${threadId}-${at}`, at, text }
     return who === 'user' || who === 'agent' ? { ...place, type: who, cut: false } : { ...place, type: 'step', kind: who }
   })
-  return { items, earlier: null, ended: null }
+  const asks = ASKS[threadId] ?? null
+  return { items, earlier: null, ended: null, waiting: asks !== null, asks }
+}
+
+/** Puts what was sent in the thread, where it is kept until the demo stops. */
+export function demoSay(threadId: string, text: string): void {
+  TALKS[threadId]?.push(['user', text])
+}
+
+export function demoAnswer(threadId: string, answers: Answers): void {
+  delete ASKS[threadId]
+  demoSay(threadId, Object.values(answers).flat().join(', '))
 }

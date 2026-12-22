@@ -10,9 +10,15 @@ Machines has a page of its own, with what runs on each machine already open and 
 
 ![The Machines page, with a busy devbox, a stopped one and what runs on each](media/2026-12-22/machines-page.png)
 
+### Answer and message sessions
+
+An open T3 Code session can be answered and messaged from PR Dash. Its questions show under the conversation with their options, or write your own answer. At any other time there is a box to send it a message, which also starts a finished session again. Sessions that run with full access need PR Dash to have it too: press Connect again under Agents in Settings, and pick Full access on T3 Code's page.
+
+![A session's question, with an option picked](media/2026-12-22/answer-session.png)
+
 ### Read a session's conversation
 
-Click a line on the Agents page to open the session, with the others listed beside it. A T3 Code thread shows its conversation as it happens: your messages, the agent's replies, and the commands and edits between them. Esc goes back to the list. To answer or stop a session, open it in its own app from the link at the top.
+Click a line on the Agents page to open the session, with the others listed beside it. A T3 Code thread shows its conversation as it happens: your messages, the agent's replies, and the commands and edits between them. Esc goes back to the list.
 
 ![An open session, with its conversation and the other sessions beside it](media/2026-12-22/open-session.png)
 

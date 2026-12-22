@@ -15,6 +15,7 @@ import { parseAgentRequest, providerFor, sessionNote } from '../shared/agents.ts
 import { stackMethodOf, type MergeEntry, type StackMethod } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentProviderId, AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
+import type { Answers } from '../shared/transcript.ts'
 import type { MachineListing } from '../shared/machine-list.ts'
 import {
   mergedPulls,
@@ -39,7 +40,7 @@ import {
 } from './data.ts'
 import { demoHistoryDay, demoHistoryDays, demoRecent } from './history.ts'
 import { demoStations } from './machine-feed.ts'
-import { demoTranscript } from './transcripts.ts'
+import { demoAnswer, demoSay, demoTranscript } from './transcripts.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
 // it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
@@ -502,6 +503,16 @@ app.get('/api/agents/threads', (c) =>
 app.get('/api/agents/session', (c) => {
   const transcript = demoTranscript(c.req.query('thread') ?? '')
   return transcript ? c.json(transcript) : c.json({ error: 'T3 Code has no such thread.' }, 404)
+})
+app.post('/api/agents/session/message', async (c) => {
+  const { thread = '', text = '' } = await body<{ thread: string; text: string }>(c)
+  demoSay(thread, text)
+  return c.json({ sent: true })
+})
+app.post('/api/agents/session/answer', async (c) => {
+  const { thread = '', answers = {} } = await body<{ thread: string; answers: Answers }>(c)
+  demoAnswer(thread, answers)
+  return c.json({ sent: true })
 })
 app.get('/api/history', (c) => c.json(demoHistoryDays(Date.now())))
 app.get('/api/history/:day', (c) => c.json(demoHistoryDay(c.req.param('day'), machines, Date.now())))

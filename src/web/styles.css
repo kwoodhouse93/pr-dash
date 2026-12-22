@@ -1837,7 +1837,7 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 .session-facts dt { color: var(--muted); font-size: 13px; }
 .session-facts dd { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .session-facts code, .session-log .session-step code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 13px; }
-.session-log { display: flex; flex-direction: column; gap: 14px; padding: 18px 0 48px; }
+.session-log { display: flex; flex-direction: column; gap: 14px; padding: 18px 0; }
 .session-log > p { margin: 0; }
 .session-reply { max-width: 74ch; overflow-wrap: anywhere; }
 .session-said { align-self: flex-end; max-width: min(80%, 66ch); max-height: 18em; overflow: auto; padding: 8px 13px; border-radius: 11px; background: var(--chip); overflow-wrap: anywhere; }
@@ -1848,7 +1848,20 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 .session-steps > summary:hover { color: var(--text); }
 .session-step { margin: 0; overflow-wrap: anywhere; }
 .session-steps > .session-step { margin: 4px 0 0 16px; }
-.session-asks { padding: 11px 14px; border: 1px solid var(--yellow); border-radius: 11px; }
+.session-asks { padding: 13px 16px; border: 1px solid var(--yellow); border-radius: 11px; }
+form.session-asks { display: flex; flex-direction: column; gap: 14px; }
+.session-asks fieldset { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.session-asks legend { margin-bottom: 6px; padding: 0; }
+.session-asks legend .md > :last-child { margin-bottom: 0; }
+.session-option { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.session-option:hover { background: var(--bg-hover); }
+.session-option:has(:checked) { background: var(--chip); }
+.session-option input { margin: 0; accent-color: var(--yellow); }
+.session-option small { display: block; color: var(--muted); font-size: 14px; }
+.session-own { width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); color: var(--text); font: inherit; font-size: 15px; }
+.session-own::placeholder { color: var(--muted); }
+.session-talk { padding-bottom: 32px; }
+.session-talk .reply-form { margin-top: 0; }
 .session-earlier { align-self: center; }
 .session-note { color: var(--muted); }
 .session-error { color: var(--red); }
