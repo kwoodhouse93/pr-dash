@@ -17,10 +17,11 @@ import { api } from './api.ts'
 import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
 import { CommandBox } from './command-box.tsx'
-import { MachinesButton, MachinesPage, wantsMachinesButton } from './machines.tsx'
+import { MachinesPage } from './machines.tsx'
 import { MenuProvider } from './menus.tsx'
 import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
 import { askDesktopPermission, markInFront, setNotifications, type NotificationKind } from './notifications.ts'
+import { PAGE_NAMES, PageRail } from './page-rail.tsx'
 import { PrLinksProvider } from './pr-links.tsx'
 import { MarkdownCommentsContext } from './markdown.tsx'
 import { ReviewPageProvider } from './review-page.tsx'
@@ -33,13 +34,13 @@ import { useAgentThreads } from './use-agent-threads.ts'
 import { SETTINGS_TABS, SettingsPage, settingsAttention } from './settings.tsx'
 import type { SettingEntry } from './settings-search.ts'
 import { fold, setSoundsEnabled } from './sounds.ts'
-import { type SlotPage, StatusBar } from './status-bar.tsx'
+import { StatusBar } from './status-bar.tsx'
 import { pressBox, QUEUE_BUTTON, sendOff } from './send-off.ts'
 import { applyAnimations } from './animations.ts'
 import { applyTheme } from './theme.ts'
 import { RepoMarksProvider } from './repo-mark.tsx'
 import { Shortcuts } from './shortcuts.tsx'
-import { Roll, reducedMotion, useLingering } from './motion.tsx'
+import { reducedMotion, useLingering } from './motion.tsx'
 import { PrTable, SkeletonTable } from './table.tsx'
 import {
   Toasts,
@@ -53,12 +54,10 @@ import {
   toastShipped,
   toastSyncWarning,
 } from './toasts.tsx'
-import { AgentsButton, QueueButton } from './top-tools.tsx'
 import { useMergeQueue } from './use-merge-queue.ts'
 import { useTrains } from './use-trains.ts'
-import { ReleasesButton, ReleasesPage, TrainSourceSetting } from './trains.tsx'
+import { ReleasesPage, TrainSourceSetting } from './trains.tsx'
 import { useSnapshot } from './use-snapshot.ts'
-import { Icon } from './icons.tsx'
 import { activeChristmas, chosenThisYear, offerChristmas, switchChristmas } from '../shared/christmas.ts'
 import {
   AgentCandles,
@@ -77,8 +76,6 @@ import {
 const LANDING_MS = 1500
 /** A merge older than this when it is first seen is not news: the dashboard was closed when it landed. */
 const LANDED_NEWS_MS = 10 * 60 * 1000
-/** The header draws a tick for each merge today, up to this many. */
-const TICKS_SHOWN = 12
 
 export function App() {
   const [prefs, setPrefs] = useState(() => withLocation(loadPreferences(), window.location.search))
@@ -184,7 +181,7 @@ export function App() {
 
   const page = prefs.page
 
-  // Read on each page turn, so a machine added or shown in Settings is in the popover once you leave.
+  // Read on each page turn, so a machine added or shown in Settings is on the Machines page once you leave.
   const [machines, setMachines] = useState<MachineListing[] | null>(null)
   useEffect(() => {
     let stale = false
@@ -473,11 +470,16 @@ export function App() {
 
   const statuses = agentStatuses(agents, threads.threads)
 
-  function openPage(next: SlotPage) {
+  function openPage(next: DashboardPage) {
     // Asked on a press, as browsers want, so a pull request going live can say so while you are elsewhere.
     if (next === 'releases' && prefs.notifications.liveDesktop) void askDesktopPermission()
-    // Agents is opened from a count of what is going, so it opens at that.
-    setPrefs((current) => ({ ...current, page: next, ...(next === 'agents' ? { agentsView: 'now' as const, agentsSession: null } : {}) }))
+    setPrefs((current) => ({
+      ...current,
+      page: next,
+      // Agents is opened to see what is going, so it opens at that. Settings opens at what wants putting right.
+      ...(next === 'agents' ? { agentsView: 'now' as const, agentsSession: null } : {}),
+      ...(next === 'settings' && wantedTab ? { settingsTab: wantedTab } : {}),
+    }))
   }
 
   async function refreshPr(key: string) {
@@ -517,448 +519,375 @@ export function App() {
                 />
                 {christmas && christmas.snow !== 'off' ? <SnowploughButton /> : null}
                 <div className="app">
-                  <header className="top">
-                    {christmas && christmas.lights !== 'off' ? <FairyLights pattern={christmas.lights} colours={christmas.colours} /> : null}
-                    <nav className="nav" aria-label="Lists">
-                      <button
-                        type="button"
-                        className="tab"
-                        aria-pressed={page === 'mine'}
-                        onClick={() => setPrefs((current) => ({ ...current, page: 'mine' }))}
-                      >
-                        My PRs
-                      </button>
-                      <button
-                        type="button"
-                        className="tab"
-                        aria-pressed={page === 'review'}
-                        onClick={() => setPrefs((current) => ({ ...current, page: 'review' }))}
-                      >
-                        Review
-                        {reviewBadge > 0 ? <Roll className="nav-count" value={reviewBadge} /> : null}
-                      </button>
-                      <button
-                        type="button"
-                        className="tab"
-                        aria-pressed={page === 'activity'}
-                        onClick={() => setPrefs((current) => ({ ...current, page: 'activity' }))}
-                      >
-                        Activity
-                      </button>
-                    </nav>
-                    {christmas?.countdown ? <Countdown now={today} /> : null}
-                    <div className="top-tools">
-                      {offerChristmas(prefs.christmas, prefs.seasonal, today) ? (
-                        <FestiveButton
-                          onClick={() => {
-                            askLightsIntro()
-                            setPrefs((current) => ({ ...current, christmas: switchChristmas(current.christmas, true, new Date()) }))
-                          }}
-                        />
-                      ) : null}
-                      {listPage && mergedToday.length + reviewedToday.length + agentsToday > 0 ? (
-                        <div className="tally">
-                          {mergedToday.length + reviewedToday.length > 0 ? (
-                            <button type="button" aria-label="Pull request activity" onClick={() => openActivity('pulls')}>
-                              {mergedToday.length > 0 ? (
-                                <span className="tally-part" title={`Your pull requests merged today: ${mergedToday.map((pr) => `#${pr.number}`).join(', ')}`}>
-                                  {christmas?.trees ? (
-                                    <MergeTrees count={mergedToday.length} />
-                                  ) : (
-                                    <span className="ticks" aria-hidden="true">
-                                      {mergedToday.slice(0, TICKS_SHOWN).map((pr) => (
-                                        <i key={pr.key} />
-                                      ))}
-                                    </span>
-                                  )}
-                                  <span>
-                                    <Roll value={mergedToday.length} /> merged
-                                  </span>
-                                </span>
-                              ) : null}
-                              {reviewedToday.length > 0 ? (
-                                <span
-                                  className="tally-part reviewed"
-                                  title={`Pull requests you reviewed today: ${reviewedToday.map((number) => `#${number}`).join(', ')}`}
-                                >
-                                  <span className="ticks" aria-hidden="true">
-                                    {reviewedToday.slice(0, TICKS_SHOWN).map((number) => (
-                                      <i key={number} />
-                                    ))}
-                                  </span>
-                                  <span>
-                                    <Roll value={reviewedToday.length} /> reviewed
-                                  </span>
-                                </span>
-                              ) : null}
-                            </button>
-                          ) : null}
-                          {agentsToday > 0 ? (
-                            <button type="button" aria-label="Agent activity" onClick={() => openActivity('agents')}>
-                              <span className="tally-part agents" title={`Agents you started today: ${agentsToday}`}>
-                                {christmas?.candles ? (
-                                  <AgentCandles count={agentsToday} />
-                                ) : (
-                                  <span className="ticks" aria-hidden="true">
-                                    {Array.from({ length: Math.min(agentsToday, TICKS_SHOWN) }, (_, index) => (
-                                      <i key={index} />
-                                    ))}
-                                  </span>
-                                )}
-                                <span>
-                                  <Roll value={agentsToday} /> {agentsToday === 1 ? 'agent' : 'agents'}
-                                </span>
-                              </span>
-                            </button>
-                          ) : null}
-                          <span>today</span>
-                        </div>
-                      ) : null}
-                      <AgentsButton statuses={statuses} pressed={page === 'agents'} onClick={() => openPage('agents')} />
-                      {trains?.source || page === 'releases' ? (
-                        <ReleasesButton trains={trains} pressed={page === 'releases'} onClick={() => openPage('releases')} />
-                      ) : null}
-                      <QueueButton queue={queue} pressed={page === 'queue'} onClick={() => openPage('queue')} />
-                      {machines && wantsMachinesButton(machines) ? (
-                        <MachinesButton machines={machines} onMachines={setMachines} onAllMachines={() => openPage('machines')} />
-                      ) : null}
-                      <button
-                        type="button"
-                        className="tool-btn"
-                        aria-pressed={shortcutsOpen}
-                        aria-label="Keyboard shortcuts"
-                        aria-keyshortcuts="?"
-                        title="Keyboard shortcuts (?)"
-                        onClick={() => setShortcutsOpen((current) => !current)}
-                      >
-                        <Icon name="keyboard" />
-                      </button>
-                      <button
-                        type="button"
-                        className="tool-btn"
-                        aria-pressed={page === 'settings'}
-                        aria-label="Settings"
-                        title={settingsWants ? `Settings · ${settingsWants}` : 'Settings'}
-                        onClick={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: wantedTab ?? current.settingsTab }))}
-                      >
-                        <Icon name="settings" />
-                        {settingsWants ? <span className="pip waiting" /> : null}
-                      </button>
-                    </div>
-                  </header>
-                  {listPage ? (
-                    <FilterBar
+                  <div className="app-body">
+                    <PageRail
                       page={page}
-                      filters={viewPrefs.filters}
-                      filtersOn={filtersOn}
-                      prs={prs}
-                      repos={repos}
-                      initiatives={initiatives}
-                      viewer={viewer}
-                      matched={matched}
-                      onPatch={patchFilters}
-                      onClear={() => patchFilters(DEFAULT_FILTERS)}
-                      onManageInitiatives={() => setPrefs((current) => ({ ...current, page: 'settings' }))}
+                      onPage={openPage}
+                      reviews={reviewBadge}
+                      agents={statuses}
+                      trains={trains}
+                      queue={queue?.entries ?? []}
+                      machines={machines}
+                      settingsWants={settingsWants}
+                      now={now}
                     />
-                  ) : null}
-                  <div
-                    className="scroll"
-                    ref={scrollRef}
-                    onScroll={(event) => {
-                      scrolls.current[page] = event.currentTarget.scrollTop
-                    }}
-                  >
-                    {page === 'settings' ? (
-                      <SettingsPage
-                        tab={prefs.settingsTab}
-                        seek={soughtSetting}
-                        onSeek={() => setSoughtSetting(null)}
-                        onTab={(settingsTab) => setPrefs((current) => ({ ...current, settingsTab }))}
-                        status={sync}
-                        repos={data?.repos ?? []}
-                        mineSyncedAt={data?.mineSyncedAt ?? null}
-                        reviewSyncedAt={data?.reviewSyncedAt ?? null}
-                        live={(data?.live?.length ?? 0) > 0}
-                        onEnqueue={function enqueue(kind) {
-                          void api
-                            .enqueueSync(kind, snapshot.focus())
-                            .then(setSync)
-                            .catch((caught) => {
-                              toastError(caught instanceof Error ? caught.message : 'Could not queue that sync', {
-                                heading: 'Could not queue that sync',
-                                onRetry: () => enqueue(kind),
-                              })
-                            })
-                        }}
-                        onCancelSync={(id) => {
-                          void api
-                            .cancelSync(id)
-                            .then(setSync)
-                            .catch((caught) => {
-                              toastError(caught instanceof Error ? caught.message : 'Could not cancel that sync', { heading: 'Could not cancel that sync' })
-                            })
-                        }}
-                        initiatives={
-                          <ManageInitiatives
-                            initiatives={initiatives}
-                            counts={initiativeCounts}
-                            onCreate={(name) => mutate(() => api.createInitiative(name))}
-                            onRename={(id, name) => mutate(() => api.renameInitiative(id, name))}
-                            onDelete={(id) => mutate(() => api.deleteInitiative(id))}
-                          />
-                        }
-                        prLinks={prefs.prLinks}
-                        onPrLinks={(prLinks) => setPrefs((current) => ({ ...current, prLinks }))}
-                        theme={prefs.theme}
-                        onTheme={(theme) => setPrefs((current) => ({ ...current, theme }))}
-                        sounds={prefs.sounds}
-                        onSounds={(sounds) => setPrefs((current) => ({ ...current, sounds }))}
-                        notifications={prefs.notifications}
-                        onNotification={setNotification}
-                        animations={prefs.animations}
-                        onAnimations={(animations) => setPrefs((current) => ({ ...current, animations }))}
-                        seasonal={prefs.seasonal}
-                        onSeasonal={(seasonal) => setPrefs((current) => ({ ...current, seasonal }))}
-                        christmas={
-                          prefs.seasonal && chosenThisYear(prefs.christmas, today) ? (
-                            <ChristmasSettings
-                              christmas={prefs.christmas}
-                              desktop={(window as { prDashDesktop?: unknown }).prDashDesktop === true}
-                              onChange={(next) => {
-                                if (next.on && !prefs.christmas?.on && next.lights !== 'off') askLightsIntro()
-                                setPrefs((current) => ({ ...current, christmas: { ...next, year: new Date().getFullYear() } }))
+                    <div className="app-main">
+                      <header className="top">
+                        {christmas && christmas.lights !== 'off' ? <FairyLights pattern={christmas.lights} colours={christmas.colours} /> : null}
+                        <h1>{PAGE_NAMES[page]}</h1>
+                        {christmas?.countdown ? <Countdown now={today} /> : null}
+                        <div className="top-tools">
+                          {offerChristmas(prefs.christmas, prefs.seasonal, today) ? (
+                            <FestiveButton
+                              onClick={() => {
+                                askLightsIntro()
+                                setPrefs((current) => ({ ...current, christmas: switchChristmas(current.christmas, true, new Date()) }))
                               }}
                             />
-                          ) : null
-                        }
-                        mergeUnapproved={prefs.mergeUnapproved}
-                        onMergeUnapproved={(mergeUnapproved) => setPrefs((current) => ({ ...current, mergeUnapproved }))}
-                        stackMethod={prefs.stackMethod}
-                        onStackMethod={(stackMethod) => setPrefs((current) => ({ ...current, stackMethod }))}
-                        markdownComments={prefs.markdownComments}
-                        onMarkdownComments={(markdownComments) => setPrefs((current) => ({ ...current, markdownComments }))}
-                        onAddRepo={async (repo) => {
-                          snapshot.show(await api.addRepo(repo))
-                          void refresh({ force: true, full: true, focus: snapshot.focus() })
-                        }}
-                        onRemoveRepo={async (repo) => {
-                          snapshot.show(await api.removeRepo(repo))
-                        }}
-                        onRepoMark={async (repo, mark) => {
-                          snapshot.show(await api.setRepoMark(repo, mark))
-                        }}
-                        approvalChecks={data?.approvalChecks}
-                        onApprovalChecks={async (repo, checks) => {
-                          snapshot.show(await api.setApprovalChecks(repo, checks))
-                        }}
-                        botsSeen={data?.botsSeen}
-                        botSettings={data?.botSettings}
-                        onBotReviewer={async (repo, bot, enabled) => {
-                          snapshot.show(await api.setBotReviewer(repo, bot, enabled))
-                        }}
-                        onAgents={snapshot.show}
-                        agentRouting={data?.agents}
-                        agentChecks={agentChecks}
-                        onAgentChecks={setAgentChecks}
-                        t3Origin={prefs.t3Origin}
-                        onT3Origin={(t3Origin) => setPrefs((current) => ({ ...current, t3Origin }))}
-                        t3PairPrompt={prefs.t3PairPrompt}
-                        releases={<TrainSourceSetting trains={trains} onTrains={setTrains} />}
-                      />
-                    ) : null}
-                    {page === 'activity' ? (
-                      <ActivityPage
-                        activity={activity}
-                        now={now}
-                        view={prefs.activityView}
-                        onView={(activityView) => setPrefs((current) => ({ ...current, activityView }))}
-                        environments={environmentNames}
-                      />
-                    ) : null}
-                    {page === 'agents' ? (
-                      <AgentProvider start={startAgent} routing={data?.agents} t3Origin={prefs.t3Origin}>
-                        <AgentsTabs view={prefs.agentsView} onView={(agentsView) => setPrefs((current) => ({ ...current, agentsView, agentsSession: null }))}>
-                          <AgentsGroups group={prefs.agentsGroup} onGroup={(agentsGroup) => setPrefs((current) => ({ ...current, agentsGroup }))} />
-                        </AgentsTabs>
-                        {prefs.agentsView === 'history' ? (
-                          <HistoryPage />
-                        ) : (
-                          <AgentsPage
-                            items={agents}
-                            pulls={[...mine, ...review]}
-                            running={threads}
-                            group={prefs.agentsGroup}
-                            now={now}
-                            open={prefs.agentsSession}
-                            onOpen={(agentsSession) => setPrefs((current) => ({ ...current, agentsSession }))}
-                            onConnect={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'agents' }))}
-                          />
-                        )}
-                      </AgentProvider>
-                    ) : null}
-                    {page === 'machines' ? (
-                      <MachinesPage
-                        machines={machines}
-                        onMachines={setMachines}
-                        onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'machines' }))}
-                      />
-                    ) : null}
-                    {page === 'releases' ? (
-                      <ReleasesPage
-                        trains={trains}
-                        viewer={viewer}
-                        now={now}
-                        onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'releases' }))}
-                        onTrains={setTrains}
-                      />
-                    ) : null}
-                    {page === 'queue' ? (
-                      <MergeQueuePage
-                        queue={queue}
-                        onCancel={(id) => changeQueue(() => api.cancelMerge(id), true)}
-                        onRetry={(id) => changeQueue(() => api.retryMerge(id))}
-                        onMove={(id, direction) => changeQueue(() => api.moveMerge(id, direction))}
-                      />
-                    ) : null}
-                    {listPage && booting && prs.length === 0 ? <SkeletonTable mode={list} note="Loading saved pull requests…" /> : null}
-                    {listPage && !booting && prs.length === 0 && refreshing ? (
-                      <>
-                        <SkeletonTable mode={list} note={status} />
-                        <p className="skeleton-note" aria-hidden="true">
-                          {status}
-                        </p>
-                      </>
-                    ) : null}
-                    {listPage && !booting && data && data.repos.length === 0 && !refreshing ? (
-                      <div className="empty">
-                        <h2>No repositories selected</h2>
-                        <p>Choose which repositories to sync. Until you do, this dashboard does not ask GitHub for pull requests.</p>
-                        <button type="button" className="primary" onClick={() => setPrefs((current) => ({ ...current, page: 'settings' }))}>
-                          Choose repositories
-                        </button>
-                      </div>
-                    ) : null}
-                    {page === 'mine' && !booting && data && data.repos.length > 0 && prs.length === 0 && !refreshing ? (
-                      <div className="empty">
-                        <h2>No open pull requests</h2>
-                        <p>This view is pull requests you authored. Refresh again after the next one is open.</p>
-                      </div>
-                    ) : null}
-                    {page === 'review' && !booting && data && data.repos.length > 0 && prs.length === 0 && !refreshing ? (
-                      <div className="empty">
-                        <h2>No pull requests to review</h2>
-                        <p>This view is every open pull request someone else wrote in your repositories. Refresh again after the next one is open.</p>
-                      </div>
-                    ) : null}
-                    {listPage && prs.length > 0 && !visible ? (
-                      <div className="empty">
-                        <h2>Nothing matches</h2>
-                        {filtersOn ? (
-                          <>
-                            <p>No pull request here matches {activeFilterLabels(viewPrefs.filters, list, initiatives).join(', ')}.</p>
-                            <button type="button" className="primary" onClick={() => patchFilters(DEFAULT_FILTERS)}>
-                              Clear filters
+                          ) : null}
+                          {listPage && christmas?.trees && mergedToday.length > 0 ? (
+                            <button
+                              type="button"
+                              className="tool-btn"
+                              aria-label={`${mergedToday.length} merged today`}
+                              title={`${mergedToday.length} merged today`}
+                              onClick={() => openActivity('pulls')}
+                            >
+                              <MergeTrees count={mergedToday.length} />
                             </button>
+                          ) : null}
+                          {listPage && christmas?.candles && agentsToday > 0 ? (
+                            <button
+                              type="button"
+                              className="tool-btn"
+                              aria-label={`${agentsToday} agents started today`}
+                              title={`${agentsToday} agents started today`}
+                              onClick={() => openActivity('agents')}
+                            >
+                              <AgentCandles count={agentsToday} />
+                            </button>
+                          ) : null}
+                        </div>
+                      </header>
+                      {listPage ? (
+                        <FilterBar
+                          page={page}
+                          filters={viewPrefs.filters}
+                          filtersOn={filtersOn}
+                          prs={prs}
+                          repos={repos}
+                          initiatives={initiatives}
+                          viewer={viewer}
+                          matched={matched}
+                          onPatch={patchFilters}
+                          onClear={() => patchFilters(DEFAULT_FILTERS)}
+                          onManageInitiatives={() => setPrefs((current) => ({ ...current, page: 'settings' }))}
+                        />
+                      ) : null}
+                      <div
+                        className="scroll"
+                        ref={scrollRef}
+                        onScroll={(event) => {
+                          scrolls.current[page] = event.currentTarget.scrollTop
+                        }}
+                      >
+                        {page === 'settings' ? (
+                          <SettingsPage
+                            tab={prefs.settingsTab}
+                            seek={soughtSetting}
+                            onSeek={() => setSoughtSetting(null)}
+                            onShortcuts={openShortcuts}
+                            onTab={(settingsTab) => setPrefs((current) => ({ ...current, settingsTab }))}
+                            status={sync}
+                            repos={data?.repos ?? []}
+                            mineSyncedAt={data?.mineSyncedAt ?? null}
+                            reviewSyncedAt={data?.reviewSyncedAt ?? null}
+                            live={(data?.live?.length ?? 0) > 0}
+                            onEnqueue={function enqueue(kind) {
+                              void api
+                                .enqueueSync(kind, snapshot.focus())
+                                .then(setSync)
+                                .catch((caught) => {
+                                  toastError(caught instanceof Error ? caught.message : 'Could not queue that sync', {
+                                    heading: 'Could not queue that sync',
+                                    onRetry: () => enqueue(kind),
+                                  })
+                                })
+                            }}
+                            onCancelSync={(id) => {
+                              void api
+                                .cancelSync(id)
+                                .then(setSync)
+                                .catch((caught) => {
+                                  toastError(caught instanceof Error ? caught.message : 'Could not cancel that sync', { heading: 'Could not cancel that sync' })
+                                })
+                            }}
+                            initiatives={
+                              <ManageInitiatives
+                                initiatives={initiatives}
+                                counts={initiativeCounts}
+                                onCreate={(name) => mutate(() => api.createInitiative(name))}
+                                onRename={(id, name) => mutate(() => api.renameInitiative(id, name))}
+                                onDelete={(id) => mutate(() => api.deleteInitiative(id))}
+                              />
+                            }
+                            prLinks={prefs.prLinks}
+                            onPrLinks={(prLinks) => setPrefs((current) => ({ ...current, prLinks }))}
+                            theme={prefs.theme}
+                            onTheme={(theme) => setPrefs((current) => ({ ...current, theme }))}
+                            sounds={prefs.sounds}
+                            onSounds={(sounds) => setPrefs((current) => ({ ...current, sounds }))}
+                            notifications={prefs.notifications}
+                            onNotification={setNotification}
+                            animations={prefs.animations}
+                            onAnimations={(animations) => setPrefs((current) => ({ ...current, animations }))}
+                            seasonal={prefs.seasonal}
+                            onSeasonal={(seasonal) => setPrefs((current) => ({ ...current, seasonal }))}
+                            christmas={
+                              prefs.seasonal && chosenThisYear(prefs.christmas, today) ? (
+                                <ChristmasSettings
+                                  christmas={prefs.christmas}
+                                  desktop={(window as { prDashDesktop?: unknown }).prDashDesktop === true}
+                                  onChange={(next) => {
+                                    if (next.on && !prefs.christmas?.on && next.lights !== 'off') askLightsIntro()
+                                    setPrefs((current) => ({ ...current, christmas: { ...next, year: new Date().getFullYear() } }))
+                                  }}
+                                />
+                              ) : null
+                            }
+                            mergeUnapproved={prefs.mergeUnapproved}
+                            onMergeUnapproved={(mergeUnapproved) => setPrefs((current) => ({ ...current, mergeUnapproved }))}
+                            stackMethod={prefs.stackMethod}
+                            onStackMethod={(stackMethod) => setPrefs((current) => ({ ...current, stackMethod }))}
+                            markdownComments={prefs.markdownComments}
+                            onMarkdownComments={(markdownComments) => setPrefs((current) => ({ ...current, markdownComments }))}
+                            onAddRepo={async (repo) => {
+                              snapshot.show(await api.addRepo(repo))
+                              void refresh({ force: true, full: true, focus: snapshot.focus() })
+                            }}
+                            onRemoveRepo={async (repo) => {
+                              snapshot.show(await api.removeRepo(repo))
+                            }}
+                            onRepoMark={async (repo, mark) => {
+                              snapshot.show(await api.setRepoMark(repo, mark))
+                            }}
+                            approvalChecks={data?.approvalChecks}
+                            onApprovalChecks={async (repo, checks) => {
+                              snapshot.show(await api.setApprovalChecks(repo, checks))
+                            }}
+                            botsSeen={data?.botsSeen}
+                            botSettings={data?.botSettings}
+                            onBotReviewer={async (repo, bot, enabled) => {
+                              snapshot.show(await api.setBotReviewer(repo, bot, enabled))
+                            }}
+                            onAgents={snapshot.show}
+                            agentRouting={data?.agents}
+                            agentChecks={agentChecks}
+                            onAgentChecks={setAgentChecks}
+                            t3Origin={prefs.t3Origin}
+                            onT3Origin={(t3Origin) => setPrefs((current) => ({ ...current, t3Origin }))}
+                            t3PairPrompt={prefs.t3PairPrompt}
+                            releases={<TrainSourceSetting trains={trains} onTrains={setTrains} />}
+                          />
+                        ) : null}
+                        {page === 'activity' ? (
+                          <ActivityPage
+                            activity={activity}
+                            now={now}
+                            view={prefs.activityView}
+                            onView={(activityView) => setPrefs((current) => ({ ...current, activityView }))}
+                            environments={environmentNames}
+                          />
+                        ) : null}
+                        {page === 'agents' ? (
+                          <AgentProvider start={startAgent} routing={data?.agents} t3Origin={prefs.t3Origin}>
+                            <AgentsTabs
+                              view={prefs.agentsView}
+                              onView={(agentsView) => setPrefs((current) => ({ ...current, agentsView, agentsSession: null }))}
+                            >
+                              <AgentsGroups group={prefs.agentsGroup} onGroup={(agentsGroup) => setPrefs((current) => ({ ...current, agentsGroup }))} />
+                            </AgentsTabs>
+                            {prefs.agentsView === 'history' ? (
+                              <HistoryPage />
+                            ) : (
+                              <AgentsPage
+                                items={agents}
+                                pulls={[...mine, ...review]}
+                                running={threads}
+                                group={prefs.agentsGroup}
+                                now={now}
+                                open={prefs.agentsSession}
+                                onOpen={(agentsSession) => setPrefs((current) => ({ ...current, agentsSession }))}
+                                onConnect={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'agents' }))}
+                              />
+                            )}
+                          </AgentProvider>
+                        ) : null}
+                        {page === 'machines' ? (
+                          <MachinesPage
+                            machines={machines}
+                            onMachines={setMachines}
+                            onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'machines' }))}
+                          />
+                        ) : null}
+                        {page === 'releases' ? (
+                          <ReleasesPage
+                            trains={trains}
+                            viewer={viewer}
+                            now={now}
+                            onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'releases' }))}
+                            onTrains={setTrains}
+                          />
+                        ) : null}
+                        {page === 'queue' ? (
+                          <MergeQueuePage
+                            queue={queue}
+                            onCancel={(id) => changeQueue(() => api.cancelMerge(id), true)}
+                            onRetry={(id) => changeQueue(() => api.retryMerge(id))}
+                            onMove={(id, direction) => changeQueue(() => api.moveMerge(id, direction))}
+                          />
+                        ) : null}
+                        {listPage && booting && prs.length === 0 ? <SkeletonTable mode={list} note="Loading saved pull requests…" /> : null}
+                        {listPage && !booting && prs.length === 0 && refreshing ? (
+                          <>
+                            <SkeletonTable mode={list} note={status} />
+                            <p className="skeleton-note" aria-hidden="true">
+                              {status}
+                            </p>
                           </>
                         ) : null}
+                        {listPage && !booting && data && data.repos.length === 0 && !refreshing ? (
+                          <div className="empty">
+                            <h2>No repositories selected</h2>
+                            <p>Choose which repositories to sync. Until you do, this dashboard does not ask GitHub for pull requests.</p>
+                            <button type="button" className="primary" onClick={() => setPrefs((current) => ({ ...current, page: 'settings' }))}>
+                              Choose repositories
+                            </button>
+                          </div>
+                        ) : null}
+                        {page === 'mine' && !booting && data && data.repos.length > 0 && prs.length === 0 && !refreshing ? (
+                          <div className="empty">
+                            <h2>No open pull requests</h2>
+                            <p>This view is pull requests you authored. Refresh again after the next one is open.</p>
+                          </div>
+                        ) : null}
+                        {page === 'review' && !booting && data && data.repos.length > 0 && prs.length === 0 && !refreshing ? (
+                          <div className="empty">
+                            <h2>No pull requests to review</h2>
+                            <p>This view is every open pull request someone else wrote in your repositories. Refresh again after the next one is open.</p>
+                          </div>
+                        ) : null}
+                        {listPage && prs.length > 0 && !visible ? (
+                          <div className="empty">
+                            <h2>Nothing matches</h2>
+                            {filtersOn ? (
+                              <>
+                                <p>No pull request here matches {activeFilterLabels(viewPrefs.filters, list, initiatives).join(', ')}.</p>
+                                <button type="button" className="primary" onClick={() => patchFilters(DEFAULT_FILTERS)}>
+                                  Clear filters
+                                </button>
+                              </>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {listPage && prs.length > 0 && visible ? (
+                          <PrTable
+                            mode={list}
+                            outline={outline}
+                            sort={prefs.sort}
+                            initiatives={initiatives}
+                            prByKey={prByKey}
+                            showRepo={showRepo}
+                            expanded={new Set(prefs.expanded)}
+                            collapsed={new Set(prefs.collapsed)}
+                            queueByKey={rowMarks(queue?.entries ?? [])}
+                            onSort={chooseSort}
+                            onToggle={(id) => {
+                              fold(!prefs.expanded.includes(id))
+                              setPrefs((current) => ({
+                                ...current,
+                                expanded: current.expanded.includes(id) ? current.expanded.filter((item) => item !== id) : [...current.expanded, id],
+                              }))
+                            }}
+                            onToggleSection={(id) => {
+                              fold(prefs.collapsed.includes(id))
+                              setPrefs((current) => ({
+                                ...current,
+                                collapsed: current.collapsed.includes(id) ? current.collapsed.filter((item) => item !== id) : [...current.collapsed, id],
+                              }))
+                            }}
+                            onAssign={(initiativeId, keys, action) => mutate(() => api.assign(initiativeId, keys, action))}
+                            onCreateAssigned={async (name, keys) => {
+                              const before = new Set(initiatives.map((initiative) => initiative.id))
+                              await mutate(async () => {
+                                const snap = await api.createInitiative(name)
+                                const created = snap.initiatives.find((initiative) => !before.has(initiative.id))
+                                if (!created) return snap
+                                return api.assign(created.id, keys, 'add')
+                              })
+                            }}
+                            flat={flat}
+                            onToggleFlat={(id) =>
+                              setPrefs((current) => {
+                                const target = isListName(current.page) ? current.page : 'mine'
+                                const view = current.views[target]
+                                const flat = view.flat.includes(id) ? view.flat.filter((item) => item !== id) : [...view.flat, id]
+                                return { ...current, views: { ...current.views, [target]: { ...view, flat } } }
+                              })
+                            }
+                            linearConfigured={Boolean(data?.linearConfigured)}
+                            viewer={viewer}
+                            onFeedback={applyFeedback}
+                            leaving={leaving}
+                            onUpdateIssue={(identifier, patch) => mutate(() => api.updateLinearIssue(identifier, patch))}
+                            onLinkIssue={(key, identifier) => mutate(() => api.linkLinearIssue(key, identifier))}
+                            onMerge={(key, method) => queueMerge(key, 'pr', method ?? pullMethodFor(prefs.stackMethod))}
+                            onMergeUnapproved={prefs.mergeUnapproved ? (key) => queueMerge(key, 'unapproved', pullMethodFor(prefs.stackMethod)) : undefined}
+                            onRetry={async (entryId) => {
+                              setQueue(await api.retryMerge(entryId))
+                            }}
+                            onStackMerge={(key, method) => queueMerge(key, 'downstack', method)}
+                            stackMethod={prefs.stackMethod}
+                            onMarkReady={async (key) => {
+                              snapshot.replace(await api.markReady(key))
+                            }}
+                            holds={holds}
+                            onRerun={async function rerun(keys, mode): Promise<string> {
+                              const keySet = new Set(keys)
+                              const targeted = prs.filter((pr) => keySet.has(pr.key))
+                              const optimistic = collectHolds(targeted, mode, null)
+                              setHolds((current) => mergeHolds(current, optimistic))
+                              try {
+                                const result = await api.rerun(keys, mode)
+                                const restarted = new Set(result.runs.map((run) => `${run.repo}#${run.runId}`))
+                                const confirmed = collectHolds(targeted, mode, restarted)
+                                setHolds((current) => mergeHolds(withoutHolds(current, optimistic), confirmed))
+                                const text = result.errors.length
+                                  ? `Reran ${result.reran}. ${result.errors[0]}`
+                                  : `Reran ${result.reran} workflow${result.reran === 1 ? '' : 's'}.`
+                                toastRerun(result, () => void rerun(keys, 'failed').catch(() => undefined))
+                                void refresh({ force: true })
+                                return text
+                              } catch (caught) {
+                                setHolds((current) => withoutHolds(current, optimistic))
+                                throw caught
+                              }
+                            }}
+                            onRebase={async (key) => {
+                              try {
+                                snapshot.replace(await api.rebase(key))
+                              } finally {
+                                void refresh({ force: true })
+                              }
+                            }}
+                            onRefreshPr={refreshPr}
+                            agentRouting={data?.agents}
+                            t3Origin={prefs.t3Origin}
+                            onStartAgent={startAgent}
+                          />
+                        ) : null}
                       </div>
-                    ) : null}
-                    {listPage && prs.length > 0 && visible ? (
-                      <PrTable
-                        mode={list}
-                        outline={outline}
-                        sort={prefs.sort}
-                        initiatives={initiatives}
-                        prByKey={prByKey}
-                        showRepo={showRepo}
-                        expanded={new Set(prefs.expanded)}
-                        collapsed={new Set(prefs.collapsed)}
-                        queueByKey={rowMarks(queue?.entries ?? [])}
-                        onSort={chooseSort}
-                        onToggle={(id) => {
-                          fold(!prefs.expanded.includes(id))
-                          setPrefs((current) => ({
-                            ...current,
-                            expanded: current.expanded.includes(id) ? current.expanded.filter((item) => item !== id) : [...current.expanded, id],
-                          }))
-                        }}
-                        onToggleSection={(id) => {
-                          fold(prefs.collapsed.includes(id))
-                          setPrefs((current) => ({
-                            ...current,
-                            collapsed: current.collapsed.includes(id) ? current.collapsed.filter((item) => item !== id) : [...current.collapsed, id],
-                          }))
-                        }}
-                        onAssign={(initiativeId, keys, action) => mutate(() => api.assign(initiativeId, keys, action))}
-                        onCreateAssigned={async (name, keys) => {
-                          const before = new Set(initiatives.map((initiative) => initiative.id))
-                          await mutate(async () => {
-                            const snap = await api.createInitiative(name)
-                            const created = snap.initiatives.find((initiative) => !before.has(initiative.id))
-                            if (!created) return snap
-                            return api.assign(created.id, keys, 'add')
-                          })
-                        }}
-                        flat={flat}
-                        onToggleFlat={(id) =>
-                          setPrefs((current) => {
-                            const target = isListName(current.page) ? current.page : 'mine'
-                            const view = current.views[target]
-                            const flat = view.flat.includes(id) ? view.flat.filter((item) => item !== id) : [...view.flat, id]
-                            return { ...current, views: { ...current.views, [target]: { ...view, flat } } }
-                          })
-                        }
-                        linearConfigured={Boolean(data?.linearConfigured)}
-                        viewer={viewer}
-                        onFeedback={applyFeedback}
-                        leaving={leaving}
-                        onUpdateIssue={(identifier, patch) => mutate(() => api.updateLinearIssue(identifier, patch))}
-                        onLinkIssue={(key, identifier) => mutate(() => api.linkLinearIssue(key, identifier))}
-                        onMerge={(key, method) => queueMerge(key, 'pr', method ?? pullMethodFor(prefs.stackMethod))}
-                        onMergeUnapproved={prefs.mergeUnapproved ? (key) => queueMerge(key, 'unapproved', pullMethodFor(prefs.stackMethod)) : undefined}
-                        onRetry={async (entryId) => {
-                          setQueue(await api.retryMerge(entryId))
-                        }}
-                        onStackMerge={(key, method) => queueMerge(key, 'downstack', method)}
-                        stackMethod={prefs.stackMethod}
-                        onMarkReady={async (key) => {
-                          snapshot.replace(await api.markReady(key))
-                        }}
-                        holds={holds}
-                        onRerun={async function rerun(keys, mode): Promise<string> {
-                          const keySet = new Set(keys)
-                          const targeted = prs.filter((pr) => keySet.has(pr.key))
-                          const optimistic = collectHolds(targeted, mode, null)
-                          setHolds((current) => mergeHolds(current, optimistic))
-                          try {
-                            const result = await api.rerun(keys, mode)
-                            const restarted = new Set(result.runs.map((run) => `${run.repo}#${run.runId}`))
-                            const confirmed = collectHolds(targeted, mode, restarted)
-                            setHolds((current) => mergeHolds(withoutHolds(current, optimistic), confirmed))
-                            const text = result.errors.length
-                              ? `Reran ${result.reran}. ${result.errors[0]}`
-                              : `Reran ${result.reran} workflow${result.reran === 1 ? '' : 's'}.`
-                            toastRerun(result, () => void rerun(keys, 'failed').catch(() => undefined))
-                            void refresh({ force: true })
-                            return text
-                          } catch (caught) {
-                            setHolds((current) => withoutHolds(current, optimistic))
-                            throw caught
-                          }
-                        }}
-                        onRebase={async (key) => {
-                          try {
-                            snapshot.replace(await api.rebase(key))
-                          } finally {
-                            void refresh({ force: true })
-                          }
-                        }}
-                        onRefreshPr={refreshPr}
-                        agentRouting={data?.agents}
-                        t3Origin={prefs.t3Origin}
-                        onStartAgent={startAgent}
-                      />
-                    ) : null}
+                    </div>
                   </div>
                   <StatusBar
                     agents={statuses}

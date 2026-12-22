@@ -42,27 +42,6 @@ export function cutLabel(iso: string, now: number): string {
   return `${formatTime(iso)}, in ${formatDuration(at - now)}`
 }
 
-/** A dot in the top bar when one of your pull requests is in a train that waits for approval, so someone needs to look. */
-export function ReleasesButton({ trains, pressed, onClick }: { trains: TrainsSnapshot | null; pressed: boolean; onClick: () => void }) {
-  const waiting = trains?.shipping.filter((row) => row.status === 'waiting').length ?? 0
-  const deploying = trains?.lines.some((line) => line.current?.stage === 'deploying') ?? false
-  const label = waiting > 0 ? `Releases · ${waiting} of your pull requests wait for approval` : deploying ? 'Releases · a train is deploying' : 'Releases'
-  return (
-    <button
-      type="button"
-      className="tool-btn"
-      data-state={deploying ? 'active' : undefined}
-      aria-pressed={pressed}
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-    >
-      <Icon name="train" />
-      {waiting > 0 ? <span className="pip waiting" /> : null}
-    </button>
-  )
-}
-
 /** A clock that ticks every second while `active`, so a deploy's timers move as you watch. */
 function useTicker(active: boolean): number {
   const [tick, setTick] = useState(() => Date.now())

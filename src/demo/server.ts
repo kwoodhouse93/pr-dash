@@ -563,7 +563,7 @@ app.delete('/api/machines/:id', (c) => {
   machines = machines.filter((machine) => machine.host || machine.id !== c.req.param('id'))
   return c.json({ machines })
 })
-// A start or stop takes a few seconds, as a real box's would, so the popover shows it under way.
+// A start or stop takes a few seconds, as a real box's would, so the page shows it under way.
 app.post('/api/machines/:id/power', async (c) => {
   const { action } = await body<{ action: string }>(c)
   const id = c.req.param('id')

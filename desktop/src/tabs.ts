@@ -348,7 +348,7 @@ export class Tabs {
     void contents.executeJavaScript(raiseInPage('pr-dash:page', page)).catch(() => undefined)
   }
 
-  /** The machines are a popup on the dashboard's top bar, so it opens over whichever page was last there. */
+  /** Asks the dashboard for its Machines page, by an event because `DESKTOP_PAGES` has no entry for it. */
   private showMachines() {
     this.activate(this.dashboard.id)
     void this.dash.executeJavaScript(raiseInPage('pr-dash:machines', null)).catch(() => undefined)

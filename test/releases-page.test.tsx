@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ShipRow, TrainLine, TrainsSnapshot } from '../src/shared/trains.ts'
-import { canCut, cardState, cutLabel, dayStops, needsYou, passedBy, ReleasesButton, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
+import { canCut, cardState, cutLabel, dayStops, needsYou, passedBy, ReleasesPage, shipWhen } from '../src/web/trains.tsx'
 import { api } from '../src/web/api.ts'
 import { readEvery, wentLive } from '../src/web/use-trains.ts'
 
@@ -354,13 +354,6 @@ describe('the Releases page', () => {
     expect(host.querySelector('.release-card-state')?.textContent).toBe('Lifting hold')
     expect(host.querySelector('.release-hold')?.textContent).toContain('Lifting hold Waiting for GitHub')
     expect(host.querySelector('.release-details button.release-need-action')).toBeNull()
-  })
-
-  it('marks the top bar button when one of your pull requests waits for approval', () => {
-    render(<ReleasesButton trains={trains} pressed={false} onClick={() => {}} />)
-    const button = host.querySelector('button')!
-    expect(button.getAttribute('aria-label')).toBe('Releases · 1 of your pull requests wait for approval')
-    expect(button.querySelector('.pip.waiting')).not.toBeNull()
   })
 })
 

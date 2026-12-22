@@ -21,7 +21,7 @@ function nameOf(environmentId: string | null, machines: MachineListing[], t3Orig
 /**
  * What each provider lists as the user's, for the Agents page: every thread going in this machine's T3 Code and in
  * each linked one PR Dash knows the address of, the sessions open in a terminal on each machine, and the recent sessions
- * at the cloud providers that are switched on. Unlike the Machines popover's, these include threads on a machine that is
+ * at the cloud providers that are switched on. Unlike the Machines page's, these include threads on a machine that is
  * not in Settings.
  */
 export function agentThreads(

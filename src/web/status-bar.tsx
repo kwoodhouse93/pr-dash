@@ -5,7 +5,7 @@ import type { TrainsSnapshot } from '../shared/trains.ts'
 import { formatAgo, formatExact } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { useMachineFeed } from './machine-feed.ts'
-import { wantsMachinesButton } from './machines.tsx'
+import { shownStates, wantsMachines } from './machines.tsx'
 import type { DashboardPage } from './prefs.ts'
 import { agentsStatus, machinesStatus, queueStatus, releasesStatus, type SlotStatus } from './status-slots.ts'
 import type { RefreshProgress } from './use-snapshot.ts'
@@ -46,7 +46,7 @@ export function StatusBar({
       <Slot name="Agents" icon="agents" status={agentsStatus(agents)} {...slot('agents')} />
       {trains?.source ? <Slot name="Releases" icon="train" status={releasesStatus(trains, refresh.now)} {...slot('releases')} /> : null}
       <Slot name="Merge queue" icon="queue" status={queueStatus(queue)} {...slot('queue')} />
-      {machines && wantsMachinesButton(machines) ? <MachinesSlot machines={machines} {...slot('machines')} /> : null}
+      {machines && wantsMachines(machines) ? <MachinesSlot machines={machines} {...slot('machines')} /> : null}
       <RefreshControl {...refresh} />
     </footer>
   )
@@ -68,11 +68,7 @@ function Slot({ name, icon, status, pressed, onClick }: SlotProps & { name: stri
 /** On its own, so a reading every second draws this and not the whole page. */
 function MachinesSlot({ machines, ...slot }: SlotProps & { machines: MachineListing[] }) {
   const { ticks } = useMachineFeed(true)
-  const states = machines.flatMap((machine) => {
-    const state = machine.shown ? ticks.get(machine.id)?.state : undefined
-    return state ? [{ name: machine.name, state }] : []
-  })
-  return <Slot name="Machines" icon="machines" status={machinesStatus(states)} {...slot} />
+  return <Slot name="Machines" icon="machines" status={machinesStatus(shownStates(machines, ticks))} {...slot} />
 }
 
 const FRESH_MS = 10 * 60 * 1000
