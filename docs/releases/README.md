@@ -4,9 +4,9 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
-### Answer and message sessions
+### Answer, message and stop sessions
 
-An open T3 Code session can be answered and messaged from PR Dash. Its questions show under the conversation with their options, or write your own answer. At any other time there is a box to send it a message, which also starts a finished session again. Sessions that run with full access need PR Dash to have it too: press Connect again under Agents in Settings, and pick Full access on T3 Code's page.
+An open T3 Code session can be answered, messaged and stopped from PR Dash. Its questions show under the conversation with their options, or write your own answer. At any other time there is a box to send it a message, which also starts a finished session again. Stop, at the top, stops it and any agents it started. Sessions that run with full access need PR Dash to have it too: press Connect again under Agents in Settings, and pick Full access on T3 Code's page.
 
 ![A session's question, with an option picked](media/2026-12-22/answer-session.png)
 

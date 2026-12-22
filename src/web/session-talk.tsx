@@ -3,6 +3,10 @@ import { type Asked, answersOf, type Pick, type Question, T3_ACCESS } from '../s
 import { api } from './api.ts'
 import { ReplyForm } from './feedback.tsx'
 import { Markdown } from './markdown.tsx'
+import { toastError } from './toasts.tsx'
+
+/** How long a stop is given before it can be asked for again. */
+const STOPPING_MS = 15_000
 
 export type TalkThread = { threadId: string; environmentId: string | null }
 
@@ -22,6 +26,28 @@ export function SessionTalk({ thread, asks, onSent, onConnect }: { thread: TalkT
         <Message thread={thread} onSent={onSent} onConnect={onConnect} />
       </div>
     </div>
+  )
+}
+
+/** Stops the session. It stays pressed until the conversation says the session has stopped, which takes the button away. */
+export function StopSession({ thread, onSent }: { thread: TalkThread; onSent: () => void }) {
+  const [stopping, setStopping] = useState(false)
+  async function stop() {
+    setStopping(true)
+    try {
+      await api.stopSession(thread.threadId, thread.environmentId)
+      onSent()
+      // An agent can take a moment to stop. One that has not by then can be told again.
+      window.setTimeout(() => setStopping(false), STOPPING_MS)
+    } catch (caught) {
+      setStopping(false)
+      toastError(problemOf(caught).message, { heading: 'Could not stop the session' })
+    }
+  }
+  return (
+    <button type="button" disabled={stopping} onClick={() => void stop()}>
+      {stopping ? 'Stopping…' : 'Stop'}
+    </button>
   )
 }
 

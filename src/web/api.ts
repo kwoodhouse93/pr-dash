@@ -130,6 +130,7 @@ export const api = {
   openInOrca: (agentId: string) => post<{ opened: boolean }>('/api/agents/orca/open', { agentId }),
   messageSession: (thread: string, environment: string | null, text: string, sendId: string) =>
     post<{ sent: boolean }>('/api/agents/session/message', { thread, environment, text, sendId }),
+  stopSession: (thread: string, environment: string | null) => post<{ stopped: boolean }>('/api/agents/session/stop', { thread, environment }),
   answerSession: (thread: string, environment: string | null, requestId: string, answers: Answers) =>
     post<{ sent: boolean }>('/api/agents/session/answer', { thread, environment, requestId, answers }),
   replyToOrca: (agentId: string, text: string) => post<{ sent: boolean }>('/api/agents/orca/reply', { agentId, text }),

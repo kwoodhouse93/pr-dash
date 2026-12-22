@@ -20,7 +20,7 @@ import { installedOrcaAgents, openOrcaWorktree, orcaEnvironments, replyToOrcaAge
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
 import { t3Origins } from '../t3-remotes.ts'
 import type { Answers } from '../../shared/transcript.ts'
-import { answerT3, messageT3, t3Transcript } from '../t3-transcript.ts'
+import { answerT3, messageT3, stopT3, t3Transcript } from '../t3-transcript.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes, tagged } from './http.ts'
 
@@ -84,9 +84,9 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
     return tagged(c, JSON.stringify(transcript))
   })
 
-  /** The thread a message or an answer is for. It can set an agent to work, so like reading one it is only for a dashboard here. */
+  /** The thread a message, an answer or a stop is for. It can set an agent to work, so like reading one it is only for a dashboard here. */
   const threadOf = ({ thread, environment }: { thread?: unknown; environment?: unknown }) => {
-    if (!loopbackOnly) throw new Refused('Sessions are only answered when the dashboard runs on this machine.', 403)
+    if (!loopbackOnly) throw new Refused('Sessions are only answered and stopped when the dashboard runs on this machine.', 403)
     if (typeof thread !== 'string' || !thread) throw new Refused('Say which session this is for.')
     return { threadId: thread, environmentId: typeof environment === 'string' && environment ? environment : null }
   }
@@ -100,6 +100,11 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
     if (typeof body.sendId !== 'string' || !body.sendId) throw new Refused('The message has no id.')
     await messageT3(thread, text, body.sendId)
     return c.json({ sent: true })
+  })
+
+  app.post('/api/agents/session/stop', async (c) => {
+    await stopT3(threadOf(await read<{ thread: unknown; environment: unknown }>(c)))
+    return c.json({ stopped: true })
   })
 
   app.post('/api/agents/session/answer', async (c) => {
