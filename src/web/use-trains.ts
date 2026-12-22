@@ -1,3 +1,4 @@
+import { inSight } from './desktop-window.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ShipRow, TrainsSnapshot } from '../shared/trains.ts'
 import { api } from './api.ts'
@@ -75,7 +76,7 @@ export function useTrains(shown: boolean, onLive: (rows: ShipRow[]) => void) {
   useEffect(() => {
     let timer = 0
     const tick = () => {
-      timer = window.setTimeout(tick, readEvery(last.current, shownRef.current && !document.hidden))
+      timer = window.setTimeout(tick, readEvery(last.current, shownRef.current && inSight()))
       load()
     }
     timer = window.setTimeout(tick, every)

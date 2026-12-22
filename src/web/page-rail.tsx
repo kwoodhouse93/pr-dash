@@ -7,6 +7,7 @@ import type { TrainsSnapshot } from '../shared/trains.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { setAlerting, useMachineFeed } from './machine-feed.ts'
 import { shownStates, wantsMachines, worthALook } from './machines.tsx'
+import { useOpenFromFrame } from './pr-links.tsx'
 import type { DashboardPage } from './prefs.ts'
 import { agentsStatus, machinesStatus, queueStatus, releasesStatus, type SlotStatus } from './status-slots.ts'
 
@@ -56,7 +57,8 @@ export function PageRail({
   settingsWants: string | null
   now: number
 }) {
-  const at = (name: DashboardPage) => ({ page: name, current: page === name, onPage })
+  const open = useOpenFromFrame(onPage)
+  const at = (name: DashboardPage) => ({ page: name, current: page === name, onPage: open })
   return (
     <nav className="page-rail" aria-label="Pages">
       <PageButton {...at('mine')} />

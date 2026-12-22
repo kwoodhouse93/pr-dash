@@ -1,5 +1,6 @@
 import { createContext, type MouseEvent, type ReactNode, useContext } from 'react'
 import { graphitePrUrl } from './format.ts'
+import { bringForward } from './desktop-window.ts'
 
 /**
  * Where title, queue, and feedback links open. The Open column stays both hosts.
@@ -98,6 +99,19 @@ type ReviewOpener = {
 
 /** Set by the review page's provider. */
 export const OpenReviewContext = createContext<ReviewOpener>({ open: () => {}, shown: null, close: () => {} })
+
+/**
+ * Opens a page from the rail or the status bar. In the desktop app they show round a tab, so the dashboard may be behind
+ * it, and a review may be open over the page, which nothing on the rail could reach otherwise.
+ */
+export function useOpenFromFrame<Page>(onPage: (page: Page) => void): (page: Page) => void {
+  const review = useContext(OpenReviewContext)
+  return (page) => {
+    if (review.shown) review.close()
+    onPage(page)
+    bringForward()
+  }
+}
 
 /** Opens a pull request on the review page, by its key, whether or not it is on a list. */
 export function useOpenReview(): ReviewOpener['open'] {

@@ -10,6 +10,10 @@ The tabs and buttons along the top are now icons down the left edge, in the same
 
 ![My PRs, with the pages down the left edge and the status bar along the bottom](media/2026-12-22/page-rail.png)
 
+### The rail stays beside your tabs
+
+In the desktop app, a GitHub or Linear tab opens inside the rail and the status bar, so both stay in view and up to date. Press an icon to go straight to that page. This is part of the app itself, so the app has to be installed again to get it.
+
 ### A status bar
 
 A line along the bottom of every page says how your agents, releases, merge queue and machines are doing. It is dim when nothing is going on, amber when something waits on you and red when something has failed. Click one to open its page. The refresh button has moved to its right-hand end.

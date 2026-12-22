@@ -13,6 +13,8 @@ export type DesktopEvents = {
   'pr-dash:page': DesktopPage
   /** Show the Machines page. It has an event of its own because it was once a popup. */
   'pr-dash:machines': null
+  /** Whether a tab is laid over the dashboard, with only its rail and status bar showing round it. */
+  'pr-dash:covered': boolean
   /**
    * Pairing with T3 Code moved on in a tab: it paired with `origin`, it failed, the user asked not to be
    * offered it again, or with `show` asked to see where it is set up.

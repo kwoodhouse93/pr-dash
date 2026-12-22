@@ -6,6 +6,7 @@ import { formatAgo, formatExact } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { useMachineFeed } from './machine-feed.ts'
 import { shownStates, wantsMachines } from './machines.tsx'
+import { useOpenFromFrame } from './pr-links.tsx'
 import type { DashboardPage } from './prefs.ts'
 import { agentsStatus, machinesStatus, queueStatus, releasesStatus, type SlotStatus } from './status-slots.ts'
 import type { RefreshProgress } from './use-snapshot.ts'
@@ -40,7 +41,8 @@ export function StatusBar({
   page: DashboardPage
   onPage: (page: SlotPage) => void
 }) {
-  const slot = (name: SlotPage) => ({ pressed: page === name, onClick: () => onPage(name) })
+  const open = useOpenFromFrame(onPage)
+  const slot = (name: SlotPage) => ({ pressed: page === name, onClick: () => open(name) })
   return (
     <footer className="status-bar" aria-label="Status">
       <Slot name="Agents" icon="agents" status={agentsStatus(agents)} {...slot('agents')} />
