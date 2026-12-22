@@ -97,6 +97,11 @@ describe('machines', () => {
       await expect(machines(network({ [STATION]: { name: 'devbox-kieron' } })).add({ name: 'devbox-kieron' })).rejects.toThrow('a manifest PR Dash cannot read')
     })
 
+    it('says who to ask when the station does not let this person in', async () => {
+      const fetch = (async () => new Response('{}', { status: 403 })) as typeof globalThis.fetch
+      await expect(machines(network({}), { fetch }).add({ name: 'devbox-ross' })).rejects.toThrow("answers only the machine's owner")
+    })
+
     it('needs Tailscale only to add by name', async () => {
       const service = machines(network({ [STATION]: manifest() }), { tailnet: async () => null })
       await expect(service.add({ name: 'devbox-kieron' })).rejects.toThrow('Give its station URL instead')

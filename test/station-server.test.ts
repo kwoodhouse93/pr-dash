@@ -29,7 +29,12 @@ afterEach(async () => {
 })
 
 async function serve(options: { manifestPath?: string | null; intervalMs?: number } = {}) {
-  const station = createStation({ sampler: fakeSampler(), manifestPath: options.manifestPath ?? null, intervalMs: options.intervalMs ?? 10 })
+  const station = createStation({
+    access: async () => 'allowed',
+    sampler: fakeSampler(),
+    manifestPath: options.manifestPath ?? null,
+    intervalMs: options.intervalMs ?? 10,
+  })
   const server = createServer(station.handle)
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
   running = { station, server }
@@ -109,6 +114,7 @@ describe('station server', () => {
   it('carries on when a tick fails', async () => {
     let calls = 0
     const station = createStation({
+      access: async () => 'allowed',
       sampler: {
         sample: async () => {
           calls += 1
@@ -134,6 +140,7 @@ describe('station worktrees', () => {
 
   it('serves the latest worktrees, and streams them', async () => {
     const station = createStation({
+      access: async () => 'allowed',
       sampler: fakeSampler(),
       manifestPath: null,
       intervalMs: 10,
@@ -170,7 +177,13 @@ describe('station sessions', () => {
 
   it('serves the sessions, and streams them when a reader connects and when they change', async () => {
     let sessions = [open]
-    const station = createStation({ sampler: fakeSampler(), manifestPath: null, sessions: { sample: async () => sessions }, sessionsIntervalMs: 5 })
+    const station = createStation({
+      access: async () => 'allowed',
+      sampler: fakeSampler(),
+      manifestPath: null,
+      sessions: { sample: async () => sessions },
+      sessionsIntervalMs: 5,
+    })
     const server = createServer(station.handle)
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
     running = { station, server }

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { OpenSession, WorktreeUsage } from '../shared/machines.ts'
+import type { Access } from './access.ts'
 import { createBuffer, type SampleBuffer } from './buffer.ts'
 import type { Sampler } from './sampler.ts'
 import type { SessionSampler } from './sessions.ts'
@@ -18,6 +19,8 @@ export type Station = {
 
 export function createStation(options: {
   sampler: Sampler
+  /** Who may read it. */
+  access: Access
   manifestPath: string | null
   intervalMs?: number
   /** Walking every process is slower than a sample, so it runs less often. */
@@ -26,7 +29,16 @@ export function createStation(options: {
   sessions?: SessionSampler
   sessionsIntervalMs?: number
 }): Station {
-  const { sampler, manifestPath, intervalMs = 1000, worktrees, worktreesIntervalMs = 5000, sessions: sessionSampler, sessionsIntervalMs = 5000 } = options
+  const {
+    sampler,
+    access,
+    manifestPath,
+    intervalMs = 1000,
+    worktrees,
+    worktreesIntervalMs = 5000,
+    sessions: sessionSampler,
+    sessionsIntervalMs = 5000,
+  } = options
   const buffer = createBuffer()
   const listeners = new Set<ServerResponse>()
   let timers: ReturnType<typeof setInterval>[] = []
@@ -101,6 +113,15 @@ export function createStation(options: {
     // page, so refusing those stops any website open on a tailnet device from reading the manifest's wake URL.
     if (request.headers.origin !== undefined) reply(response, 403, { error: 'A station is not read from a browser.' })
     else if (request.method !== 'GET') reply(response, 404, { error: 'Not found.' })
+    else void admit(request, response, url)
+  }
+
+  async function admit(request: IncomingMessage, response: ServerResponse, url: URL) {
+    const verdict = await access(request)
+    // One that hung up meanwhile would never be taken off the list of streams.
+    if (response.destroyed) return
+    if (verdict === 'refused') reply(response, 403, { error: 'This station answers only the owner of the machine and the people it allows.' })
+    else if (verdict === 'unknown') reply(response, 503, { error: 'This station could not find out who owns the machine.' })
     else if (url.pathname === '/manifest') void manifest(response)
     else if (url.pathname === '/samples') reply(response, 200, { samples: buffer.since(Number(url.searchParams.get('since')) || 0) })
     else if (url.pathname === '/worktrees') reply(response, 200, { worktrees: usage })

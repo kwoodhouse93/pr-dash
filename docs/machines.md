@@ -10,6 +10,7 @@ The code is `src/shared/machines.ts` (format and rules) and `src/station` (the s
 
 - One file, `station.mjs`, built from `src/station` with no npm dependencies. It needs Node 22 or later. CI attaches it to the repository's rolling `payload` release, next to the desktop app's payload.
 - It listens on port **7311**. On a devbox, serve it to the tailnet with `tailscale serve`; nothing outside the tailnet should reach it.
+- It answers only the person who owns the machine on the tailnet, and anyone in `STATION_ALLOW`. See [Who may read it](#who-may-read-it).
 - It runs as an ordinary user. On Linux it reads `/proc`, `/sys/fs/cgroup` and `statfs`, and needs no root.
 - On the laptop, PR Dash's own server runs the station's sampler inside itself, so nothing extra is installed.
 
@@ -34,6 +35,17 @@ Settings, as environment variables:
 | `STATION_MANIFEST` | none | Path of the manifest file to serve |
 | `STATION_DISKS` | `/` | Comma-separated mount points to measure, such as `/,/data` |
 | `STATION_AGENTS_CGROUP` | `agents.slice` | The cgroup holding the agents, under `/sys/fs/cgroup`, if any |
+| `STATION_ALLOW` | none | Comma-separated Tailscale logins, such as `ada@example.com`, that may read it besides the owner |
+| `TAILSCALE_BIN` | `tailscale` | The Tailscale command, which is asked who owns the machine |
+
+### Who may read it
+
+Every route needs the caller's Tailscale login, which `tailscale serve` puts on each request as `Tailscale-User-Login` after taking off any the caller sent. The station compares it with the machine's owner, as `tailscale status` gives it, and with `STATION_ALLOW`. Anyone else gets 403. While the owner cannot be found out, a caller who is not in `STATION_ALLOW` gets 503.
+
+- A machine with a Tailscale tag has no owner, so it needs `STATION_ALLOW`.
+- A tagged device sends no login, so PR Dash cannot read a station from one.
+- The station has to be reached through `tailscale serve`. A request from another address is refused, whatever `HOST` is, because its login could be made up.
+- This does not guard against programs on the machine itself, which can write the header themselves. To look at a station from its own machine: `curl -H 'Tailscale-User-Login: <login>' http://127.0.0.1:7311/samples`.
 
 Routes:
 
@@ -79,7 +91,7 @@ A JSON file. Everything but `format` and `name` is optional. Each section a mach
 
 PR Dash keeps a copy of the manifest, so it can start a machine whose station is down because the machine is stopped. **Read again** in Settings fetches it afresh, and PR Dash does so by itself when a wake URL is refused.
 
-The wake URL is a secret of sorts: anyone with it can start and stop the machine. The station serves it to the tailnet only.
+The wake URL is a secret of sorts: anyone with it can start and stop the machine. The station gives it only to those who [may read it](#who-may-read-it).
 
 ### The wake URL
 
