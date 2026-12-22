@@ -47,7 +47,9 @@ export function Toasts({ scheme }: { scheme: 'dark' | 'light' }) {
       visibleToasts={5}
       duration={BRIEF}
       gap={10}
-      offset={16}
+      // Clear of the status bar.
+      offset={{ bottom: 42, right: 16 }}
+      mobileOffset={{ bottom: 42 }}
       style={{ fontFamily: '"Source Sans 3", sans-serif', ['--width' as string]: '380px' }}
     />
   )

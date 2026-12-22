@@ -133,6 +133,16 @@ describe('the dashboard', () => {
     expect(server.refresh).toHaveBeenCalledWith('mine', false, true)
   })
 
+  it('opens a page from its slot in the status bar', async () => {
+    server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
+    const host = await open()
+    const slot = host.querySelector<HTMLButtonElement>('.status-slot[aria-label^="Merge queue"]')!
+    expect(slot.title).toBe('Merge queue empty')
+    await act(async () => slot.click())
+    expect(slot.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('.queue-page')).not.toBeNull()
+  })
+
   it('shows a change as soon as the server says there is one', async () => {
     const followed = snapshot({ live: ['mine'] })
     server.snapshot.mockResolvedValue(followed)

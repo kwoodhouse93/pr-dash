@@ -31,6 +31,7 @@ import { AgentsGroups, AgentsPage } from './agents-page.tsx'
 import { useAgentThreads } from './use-agent-threads.ts'
 import { SETTINGS_TABS, SettingsPage, settingsAttention } from './settings.tsx'
 import { fold, setSoundsEnabled } from './sounds.ts'
+import { type SlotPage, StatusBar } from './status-bar.tsx'
 import { pressBox, QUEUE_BUTTON, sendOff } from './send-off.ts'
 import { applyAnimations } from './animations.ts'
 import { applyTheme } from './theme.ts'
@@ -50,7 +51,7 @@ import {
   toastShipped,
   toastSyncWarning,
 } from './toasts.tsx'
-import { AgentsButton, QueueButton, RefreshControl } from './top-tools.tsx'
+import { AgentsButton, QueueButton } from './top-tools.tsx'
 import { useMergeQueue } from './use-merge-queue.ts'
 import { useTrains } from './use-trains.ts'
 import { ReleasesButton, ReleasesPage, TrainSourceSetting } from './trains.tsx'
@@ -467,6 +468,15 @@ export function App() {
     }
   }
 
+  const statuses = agentStatuses(agents, threads.threads)
+
+  function openPage(next: SlotPage) {
+    // Asked on a press, as browsers want, so a pull request going live can say so while you are elsewhere.
+    if (next === 'releases' && prefs.notifications.liveDesktop) void askDesktopPermission()
+    // Agents is opened from a count of what is going, so it opens at that.
+    setPrefs((current) => ({ ...current, page: next, ...(next === 'agents' ? { agentsView: 'now' as const, agentsSession: null } : {}) }))
+  }
+
   async function refreshPr(key: string) {
     snapshot.replace(await api.refreshPull(key))
   }
@@ -587,41 +597,13 @@ export function App() {
                           <span>today</span>
                         </div>
                       ) : null}
-                      {page === 'settings' ? null : (
-                        <RefreshControl
-                          refreshing={refreshing}
-                          status={status}
-                          progress={progress}
-                          syncedAt={syncedAt}
-                          live={data?.live?.includes(snapshot.focus()) === true}
-                          now={now}
-                          onRefresh={() => void refresh({ force: true })}
-                        />
-                      )}
-                      <AgentsButton
-                        statuses={agentStatuses(agents, threads.threads)}
-                        pressed={page === 'agents'}
-                        // It counts what is going, so it opens at that.
-                        onClick={() => setPrefs((current) => ({ ...current, page: 'agents', agentsView: 'now', agentsSession: null }))}
-                      />
+                      <AgentsButton statuses={statuses} pressed={page === 'agents'} onClick={() => openPage('agents')} />
                       {trains?.source || page === 'releases' ? (
-                        <ReleasesButton
-                          trains={trains}
-                          pressed={page === 'releases'}
-                          onClick={() => {
-                            // Asked on a press, as browsers want, so a pull request going live can say so while you are elsewhere.
-                            if (prefs.notifications.liveDesktop) void askDesktopPermission()
-                            setPrefs((current) => ({ ...current, page: 'releases' }))
-                          }}
-                        />
+                        <ReleasesButton trains={trains} pressed={page === 'releases'} onClick={() => openPage('releases')} />
                       ) : null}
-                      <QueueButton queue={queue} pressed={page === 'queue'} onClick={() => setPrefs((current) => ({ ...current, page: 'queue' }))} />
+                      <QueueButton queue={queue} pressed={page === 'queue'} onClick={() => openPage('queue')} />
                       {machines && wantsMachinesButton(machines) ? (
-                        <MachinesButton
-                          machines={machines}
-                          onMachines={setMachines}
-                          onAllMachines={() => setPrefs((current) => ({ ...current, page: 'machines' }))}
-                        />
+                        <MachinesButton machines={machines} onMachines={setMachines} onAllMachines={() => openPage('machines')} />
                       ) : null}
                       <button
                         type="button"
@@ -959,6 +941,21 @@ export function App() {
                       />
                     ) : null}
                   </div>
+                  <StatusBar
+                    agents={statuses}
+                    trains={trains}
+                    queue={queue?.entries ?? []}
+                    machines={machines}
+                    page={page}
+                    onPage={openPage}
+                    refreshing={refreshing}
+                    status={status}
+                    progress={progress}
+                    syncedAt={syncedAt}
+                    live={data?.live?.includes(snapshot.focus()) === true}
+                    now={now}
+                    onRefresh={() => void refresh({ force: true })}
+                  />
                 </div>
               </ReviewPageProvider>
             </ChristmasProvider>
