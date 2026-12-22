@@ -58,8 +58,17 @@ export function parseManifest(raw: unknown): MachineManifest | null {
       const { agentsSlowedAt, agentsKilledAt } = limits
       return ratio(agentsSlowedAt) && ratio(agentsKilledAt) && agentsSlowedAt <= agentsKilledAt ? { agentsSlowedAt, agentsKilledAt } : null
     }),
-    harnesses: isRecord(raw.harnesses) ? HARNESSES.filter((id) => isRecord((raw.harnesses as Record<string, unknown>)[id])) : [],
+    harnesses: harnessesOf(raw.harnesses),
   }
+}
+
+/**
+ * A machine names its harnesses as keys, `{ "t3": {} }`. The copy PR Dash keeps of a manifest is this parsed
+ * form, where they are a list, so a list is read too.
+ */
+function harnessesOf(raw: unknown): HarnessId[] {
+  if (Array.isArray(raw)) return HARNESSES.filter((id) => raw.includes(id))
+  return isRecord(raw) ? HARNESSES.filter((id) => isRecord(raw[id])) : []
 }
 
 export type Capability = 'power' | 'resources' | 'cost' | HarnessId
