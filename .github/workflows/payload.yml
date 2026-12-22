@@ -1,7 +1,8 @@
 name: Desktop payload
 
-# Publishes the server and web build the desktop app downloads. The newest
-# push wins: the asset on the rolling "payload" release is replaced each time.
+# Publishes the server and web build the desktop app downloads, and the station
+# machines run (docs/machines.md). The newest push wins: the assets on the
+# rolling "payload" release are replaced each time.
 # Nothing is published unless the code is formatted and lints clean, the types check and the tests pass.
 # A push that only changes docs, such as release notes and their pictures, builds nothing.
 on:
@@ -34,6 +35,7 @@ jobs:
       - run: npm run typecheck
         working-directory: desktop
       - run: npm run build:payload
+      - run: npm run build:station
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,4 +44,4 @@ jobs:
             --title "Desktop payload" \
             --notes "Rolling build of main for the desktop app. Replaced on every push." \
             --prerelease
-          gh release upload payload dist/payload.tar.gz --clobber
+          gh release upload payload dist/payload.tar.gz dist/station.mjs --clobber
