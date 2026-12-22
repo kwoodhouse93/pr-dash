@@ -9,6 +9,7 @@ import { machineSessions } from '../server/machine-sessions.ts'
 import { createMachineStreams, machineStream } from '../server/machine-streams.ts'
 import type { T3LiveThread } from '../server/t3-threads.ts'
 import { tagOf } from '../server/tag.ts'
+import type { AgentThread } from '../shared/agent-threads.ts'
 import { parseAgentRequest, providerFor, sessionNote } from '../shared/agents.ts'
 import { stackMethodOf, type MergeEntry, type StackMethod } from '../shared/queue.ts'
 import { validRepoMark } from '../shared/repo-marks.ts'
@@ -428,7 +429,24 @@ const t3Threads: T3LiveThread[] = [
     createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
   },
 ]
-app.get('/api/agents/threads', (c) => c.json(agentThreads({ going: () => t3Threads, unread: () => [] }, t3Origins(), machines)))
+// One started in Inspect itself.
+const cloudSessions: AgentThread[] = [
+  {
+    provider: 'inspect',
+    threadId: 'demo-flaky',
+    environmentId: null,
+    title: 'Find why the refund tests are flaky',
+    status: 'finished',
+    pulls: [],
+    url: 'https://app.inspect.com/sessions/demo-flaky',
+    createdAt: new Date(Date.now() - 5 * 60 * 60_000).toISOString(),
+    tookMs: 14 * 60_000,
+    costUsd: 1.36,
+  },
+]
+app.get('/api/agents/threads', (c) =>
+  c.json(agentThreads({ t3: { going: () => t3Threads, unread: () => [] }, cloud: { recent: () => cloudSessions, unread: () => [] } }, t3Origins(), machines)),
+)
 const machineStreams = createMachineStreams(() => machines, {
   connect: demoStations(Date.now()),
   sessions: (shown, worktrees) => machineSessions(shown, everyPull(), worktrees, { t3Origins: t3Origins(), orcaNames: {} }, t3Threads),

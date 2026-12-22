@@ -1,4 +1,6 @@
-import { sessionNote } from '../shared/agents.ts'
+import { sessionActive, sessionNote } from '../shared/agents.ts'
+import type { AgentThread } from '../shared/agent-threads.ts'
+import { pullOf } from '../shared/repos.ts'
 import type { AgentSession, AgentSessionStatus } from '../shared/types.ts'
 import { activityNote, toolDoing, withActivity } from './agent-activity.ts'
 import { AgentRefused, AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
@@ -65,7 +67,43 @@ async function startInspectAgent({ pr, request, task }: AgentStart): Promise<Age
     kind: request.kind,
     prompt: sessionNote(request),
     status: inspectStatus(data),
-    url: `${INSPECT}/sessions/${encodeURIComponent(data.id)}`,
+    url: sessionPage(data.id),
+  })
+}
+
+const sessionPage = (id: string) => `${INSPECT}/sessions/${encodeURIComponent(id)}`
+
+type ListedSession = InspectSession & {
+  title?: string | null
+  created_at: string
+  finished_at?: string | null
+  /** In US dollars. */
+  total_cost?: number | null
+  pull_requests?: { url?: string; merged_at?: string | null }[]
+}
+
+/** The user's own sessions that are going or ended since `since`, of the newest hundred. Inspect leaves out archived ones. */
+export async function recentInspectSessions(since: number): Promise<AgentThread[]> {
+  const { data } = await inspect<{ data: ListedSession[] }>('/sessions?limit=100')
+  return data.flatMap((found) => {
+    const status = inspectStatus(found)
+    const ended = !sessionActive(status)
+    const endedAt = Date.parse(found.finished_at ?? found.created_at)
+    if (ended && endedAt < since) return []
+    return [
+      {
+        provider: 'inspect',
+        threadId: found.id,
+        environmentId: null,
+        title: found.title || 'Inspect session',
+        status,
+        pulls: (found.pull_requests ?? []).flatMap((pull) => (pull.merged_at ? [] : (pullOf(pull.url) ?? []))),
+        url: sessionPage(found.id),
+        createdAt: found.created_at,
+        tookMs: ended && found.finished_at ? endedAt - Date.parse(found.created_at) : null,
+        costUsd: found.total_cost ?? null,
+      } satisfies AgentThread,
+    ]
   })
 }
 

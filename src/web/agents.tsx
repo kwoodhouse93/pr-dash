@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { type AgentThread, type AgentThreads, NO_THREADS, otherThreads, type ShownStatus, shownStatus, threadStatus } from '../shared/agent-threads.ts'
+import { type AgentThread, type AgentThreads, NO_THREADS, otherThreads, type ShownStatus, shownStatus, sourceOf, threadOf } from '../shared/agent-threads.ts'
 import {
   againRequest,
   agentKindLabel,
@@ -17,7 +17,7 @@ import type { AgentSession, PullRequest } from '../shared/types.ts'
 import { useAgainProvider, useAgentLaunch, useSessionLinks } from './agent-launch.tsx'
 import { api } from './api.ts'
 import { ReplyForm } from './feedback.tsx'
-import { formatExact, formatWhen } from './format.ts'
+import { formatDuration, formatExact, formatWhen } from './format.ts'
 import { Markdown } from './markdown.tsx'
 import { PrLink } from './pr-links.tsx'
 import { toastError, toastSuccess } from './toasts.tsx'
@@ -280,11 +280,11 @@ const GROUPS: { title: string; statuses: ShownStatus[] }[] = [
 /** The status of every agent on the page, for the button that opens it. */
 export function agentStatuses(items: AgentItem[], threads: AgentThread[]): ShownStatus[] {
   const sessions = items.map((item) => item.session)
-  return [...sessions.map((session) => shownStatus(session, threads)), ...otherThreads(threads, sessions).map(threadStatus)]
+  return [...sessions.map((session) => shownStatus(session, threads)), ...otherThreads(threads, sessions).map((thread) => thread.status)]
 }
 
 /** The machine a session runs on, as far as is known. */
-function placeOf(session: AgentSession, machines: AgentThreads['machines']): string | undefined {
+function placeOf(session: Pick<AgentSession, 'provider' | 'environmentId'>, machines: AgentThreads['machines']): string | undefined {
   if (isCloudProvider(session.provider)) return 'Cloud'
   // A T3 Code environment has its machine's name here. An Orca server has not.
   return machines[session.environmentId ?? LOCAL_ENVIRONMENT]
@@ -292,7 +292,7 @@ function placeOf(session: AgentSession, machines: AgentThreads['machines']): str
 
 type PageLine = { id: string; status: ShownStatus; at: string } & ({ item: AgentItem } | { thread: AgentThread })
 
-/** Every line of the page, newest first: the sessions started here, then the other threads going in T3 Code. */
+/** Every line of the page, newest first: the sessions started here, then the others their providers list. */
 function pageLines(items: AgentItem[], threads: AgentThread[]): PageLine[] {
   const others = otherThreads(
     threads,
@@ -305,13 +305,13 @@ function pageLines(items: AgentItem[], threads: AgentThread[]): PageLine[] {
       at: item.session.createdAt,
       item,
     })),
-    ...others.map((thread) => ({ id: `thread:${thread.environmentId ?? ''}:${thread.threadId}`, status: threadStatus(thread), at: thread.createdAt, thread })),
+    ...others.map((thread) => ({ id: `thread:${sourceOf(thread)}:${thread.threadId}`, status: thread.status, at: thread.createdAt, thread })),
   ].sort((left, right) => right.at.localeCompare(left.at))
 }
 
 /**
- * The page: every agent session on the lists and every other thread going in T3 Code, the ones that need an answer
- * first. A line opens to its prompt, reply and links.
+ * The page: every agent session on the lists and every other one T3 Code, Inspect and Grok Build list, the ones
+ * that need an answer first. A line opens to its prompt, reply and links.
  */
 export function AgentsPage({ items, running = NO_THREADS }: { items: AgentItem[]; running?: AgentThreads }) {
   const [open, setOpen] = useState<Set<string>>(() => new Set())
@@ -347,9 +347,17 @@ export function AgentsPage({ items, running = NO_THREADS }: { items: AgentItem[]
             {listed.map((line) => {
               const shown = { open: open.has(line.id), onToggle: () => toggle(line.id) }
               return 'thread' in line ? (
-                <ThreadSection key={line.id} thread={line.thread} place={running.machines[line.thread.environmentId ?? LOCAL_ENVIRONMENT]} {...shown} />
+                <ThreadSection key={line.id} thread={line.thread} place={placeOf(line.thread, running.machines)} {...shown} />
               ) : (
-                <Section key={line.id} item={line.item} status={line.status} place={placeOf(line.item.session, running.machines)} showPr {...shown} />
+                <Section
+                  key={line.id}
+                  item={line.item}
+                  status={line.status}
+                  place={placeOf(line.item.session, running.machines)}
+                  listed={threadOf(line.item.session, running.threads)}
+                  showPr
+                  {...shown}
+                />
               )
             })}
           </section>
@@ -406,13 +414,38 @@ async function copyReply(text: string) {
   }
 }
 
-const THREAD_DETAIL: Record<AgentThread['status'], string> = {
-  working: 'T3 Code is working on this thread.',
-  waiting: 'This thread is waiting for an answer. Open it to reply.',
-  paused: PAUSED,
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
+/** How long a session took and what it cost, where its provider says. */
+function tookAndCost({ provider, tookMs, costUsd }: AgentThread): string {
+  // Grok Build times each run. Inspect only says when the session started and finished.
+  const took =
+    tookMs === null ? null : provider === 'cursor' ? `Its last run took ${formatDuration(tookMs)}.` : `It finished ${formatDuration(tookMs)} after it started.`
+  return [took, costUsd === null ? null : `Cost so far: ${dollars.format(costUsd)}.`].filter(Boolean).join(' ')
 }
 
-/** A thread going in T3 Code that was not started here, so all that is known is what T3 Code lists. */
+function threadDetail({ provider, status }: AgentThread): string {
+  const name = providerLabel(provider)
+  switch (status) {
+    case 'paused':
+      return PAUSED
+    case 'creating':
+    case 'running':
+      return `${name} is working on this.`
+    case 'waiting':
+      return `${name} is waiting for an answer. Open it to reply.`
+    case 'finished':
+      return `${name} finished this run.`
+    case 'failed':
+      return `${name} reported a failed run.`
+    case 'cancelled':
+      return `This ${name} run was cancelled.`
+    case 'expired':
+      return `This ${name} run expired.`
+  }
+}
+
+/** A session that was not started here, so all that is known is what its provider lists. */
 function ThreadSection({ thread, place, open, onToggle }: { thread: AgentThread; place?: string; open: boolean; onToggle: () => void }) {
   const bodyId = useId()
   const pulls = thread.pulls.map((pull) => ({ ...pull, url: `https://github.com/${pull.repo}/pull/${pull.number}` }))
@@ -421,8 +454,13 @@ function ThreadSection({ thread, place, open, onToggle }: { thread: AgentThread;
       <button type="button" className="agent-row" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
         <Line
           title={thread.title}
-          status={threadStatus(thread)}
-          gist={['T3 Code', ...pulls.map((pull) => `${pull.repo}#${pull.number}`)].join(' · ')}
+          status={thread.status}
+          gist={[
+            providerLabel(thread.provider),
+            ...pulls.map((pull) => `${pull.repo}#${pull.number}`),
+            ...(thread.tookMs === null ? [] : [formatDuration(thread.tookMs)]),
+            ...(thread.costUsd === null ? [] : [dollars.format(thread.costUsd)]),
+          ].join(' · ')}
           place={place}
           at={thread.createdAt}
         />
@@ -437,10 +475,12 @@ function ThreadSection({ thread, place, open, onToggle }: { thread: AgentThread;
             </p>
           ))}
           <p className="agent-meta">
-            {THREAD_DETAIL[thread.status]} <span title={formatExact(thread.createdAt)}>Started {startedWhen(thread.createdAt)}.</span>
+            {threadDetail(thread)} <span title={formatExact(thread.createdAt)}>Started {startedWhen(thread.createdAt)}.</span> {tookAndCost(thread)}
           </p>
           <div className="agent-links">
-            <SessionLinks session={{ provider: 't3', agentId: thread.threadId, environmentId: thread.environmentId, url: thread.url, status: 'running' }} />
+            <SessionLinks
+              session={{ provider: thread.provider, agentId: thread.threadId, environmentId: thread.environmentId, url: thread.url, status: 'running' }}
+            />
           </div>
         </div>
       </Fold>
@@ -452,6 +492,7 @@ function Section({
   item,
   status = item.session.status,
   place,
+  listed = null,
   showPr,
   open,
   onToggle,
@@ -462,6 +503,8 @@ function Section({
   status?: ShownStatus
   /** The machine it runs on. */
   place?: string
+  /** What its provider's own list says of it. */
+  listed?: AgentThread | null
   showPr: boolean
   open: boolean
   onToggle: () => void
@@ -488,6 +531,7 @@ function Section({
           {session.prompt ? <p className="agent-prompt">{session.prompt}</p> : null}
           <p className="agent-meta">
             {status === 'paused' ? PAUSED : statusDetail(session)} <span title={formatExact(session.createdAt)}>Started {startedWhen(session.createdAt)}.</span>
+            {listed ? ` ${tookAndCost(listed)}` : null}
             {session.branch ? (
               <>
                 {' '}

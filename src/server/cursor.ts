@@ -1,5 +1,7 @@
-import { sessionNote } from '../shared/agents.ts'
+import type { AgentThread } from '../shared/agent-threads.ts'
+import { sessionActive, sessionNote } from '../shared/agents.ts'
 import { cursorLinks, cursorPushedBranch, cursorSessionStatus } from '../shared/cursor.ts'
+import { pullOf } from '../shared/repos.ts'
 import type { AgentSession } from '../shared/types.ts'
 import { activityNote, withActivity } from './agent-activity.ts'
 import { AgentRefused, AgentUnavailable, newSession, type AgentProvider, type AgentStart } from './agent-provider.ts'
@@ -24,7 +26,10 @@ type CursorRunResponse = CursorErrorBody & {
   id?: string
   status?: string
   result?: string
-  git?: { branches?: { branch?: string | null }[] }
+  createdAt?: string
+  /** Once it has ended. */
+  durationMs?: number
+  git?: { branches?: { branch?: string | null; prUrl?: string | null }[] }
 }
 
 const NO_KEY = 'Set CURSOR_API_KEY on the server to start Grok Build agents.'
@@ -77,6 +82,52 @@ async function readCursorSession(apiKey: string, session: AgentSession): Promise
   if (next.status !== 'running' && next.status !== 'creating') return withActivity(next, null)
   const note = await cursorNote(apiKey, session.agentId).catch(() => session.activity?.note ?? null)
   return withActivity(next, { note, doing: null })
+}
+
+type ListedAgent = { id: string; name?: string; status?: string; url?: string; createdAt: string; updatedAt: string; latestRunId?: string }
+
+/** The last run read of each agent, by agent, with when the agent had changed by then. One that has ended is not read again until the agent changes. */
+const lastRuns = new Map<string, { updatedAt: string; run: CursorRunResponse }>()
+
+/**
+ * The user's own agents that are going or whose latest run ended since `since`. The list says neither how a run went
+ * nor when, and an agent's `updatedAt` moves without it running, so the latest run of each one changed since is read.
+ */
+export function recentCursorAgents(since: number): Promise<AgentThread[]> {
+  return reaching(async () => {
+    const apiKey = cursorKey()
+    const { items = [] } = await cursorGet<CursorErrorBody & { items?: ListedAgent[] }>(apiKey, `${CURSOR_API}?limit=50&includeArchived=false`)
+    const changed = items.filter((agent) => agent.latestRunId && (agent.status === 'ACTIVE' || Date.parse(agent.updatedAt) >= since))
+    for (const id of lastRuns.keys()) if (!changed.some((agent) => agent.id === id)) lastRuns.delete(id)
+    const found = await Promise.all(
+      changed.map(async (agent): Promise<AgentThread[]> => {
+        const kept = lastRuns.get(agent.id)
+        const current = kept?.updatedAt === agent.updatedAt && kept.run.id === agent.latestRunId && !sessionActive(cursorSessionStatus(kept.run.status))
+        const run = current
+          ? kept.run
+          : await cursorGet<CursorRunResponse>(apiKey, `${CURSOR_API}/${encodeURIComponent(agent.id)}/runs/${encodeURIComponent(agent.latestRunId!)}`)
+        lastRuns.set(agent.id, { updatedAt: agent.updatedAt, run })
+        const status = cursorSessionStatus(run.status)
+        const createdAt = run.createdAt ?? agent.createdAt
+        if (!sessionActive(status) && Date.parse(createdAt) + (run.durationMs ?? 0) < since) return []
+        return [
+          {
+            provider: 'cursor',
+            threadId: agent.id,
+            environmentId: null,
+            title: agent.name || 'Grok Build agent',
+            status,
+            pulls: (run.git?.branches ?? []).flatMap((branch) => pullOf(branch.prUrl) ?? []),
+            url: agent.url ?? cursorLinks(agent.id).webUrl,
+            createdAt,
+            tookMs: sessionActive(status) ? null : (run.durationMs ?? null),
+            costUsd: null,
+          },
+        ]
+      }),
+    )
+    return found.flat()
+  })
 }
 
 type CursorConversation = { messages?: { type?: string; text?: string }[] }

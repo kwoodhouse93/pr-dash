@@ -26,7 +26,11 @@ Under each running machine in the Machines popover, a line opens to what runs on
 
 The Agents page lists every thread going in T3 Code, not only the ones you started from PR Dash, and including those with no pull request yet. Each agent shows the machine it runs on, or Cloud, and one that is only between turns, such as while it watches a pull request, has a group of its own instead of saying it needs you. T3 Code has to be connected in Settings → Agents, and another machine's T3 Code paired there.
 
-![The Agents page, with a thread waiting on a devbox and another between turns on the Mac](media/2026-12-22/agents-page.png)
+![The Agents page, with a thread waiting on a devbox, another between turns on the Mac, and a finished Inspect session with its cost](media/2026-12-22/agents-page.png)
+
+### Inspect and Grok Build sessions on the Agents page
+
+The Agents page also lists your own Inspect and Grok Build sessions, wherever you started them, while they run and for three days after. Inspect's show how long they took and what they cost, and Grok Build's how long the last run took. A provider shows up once its key is set and it is switched on in Settings → Agents.
 
 ### Machines in Settings
 
