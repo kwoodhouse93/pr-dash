@@ -28,6 +28,10 @@ Settings has a Machines page under Workspace, after Agents, for the devboxes you
 
 ![The Machines page in Settings, with one devbox opened](media/2026-12-22/machines-settings.png)
 
+### Also
+
+- A notification when a machine starts struggling, switched per machine in Settings → Machines.
+
 ## 21 December 2026
 
 ### Releases in the desktop app's sidebar
