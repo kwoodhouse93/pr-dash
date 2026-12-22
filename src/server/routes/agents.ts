@@ -22,7 +22,7 @@ import { t3Origins } from '../t3-remotes.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
 import { listedPull, read, repoNamed, type Routes } from './http.ts'
 
-export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, t3Threads, cloudSessions }) => {
+export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, t3Threads, cloudSessions, machineStreams }) => {
   app.post('/api/pulls/agents', async (c) => {
     const body = await read<{ key: string; provider: unknown }>(c)
     const parsed = parseAgentRequest(body)
@@ -53,7 +53,12 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
   app.get('/api/agents/checks', async (c) => c.json(await agentChecks(db)))
 
   // Without readers handed in, as in tests, no provider is asked.
-  app.get('/api/agents/threads', (c) => c.json(agentThreads({ t3: t3Threads, cloud: cloudSessions }, t3Origins(), machines?.list() ?? [], db.agentRouting())))
+  app.get('/api/agents/threads', (c) => {
+    const claude = machineStreams?.claude()
+    const snap = claude?.size ? db.snapshot() : null
+    const pulls = snap ? [...snap.pullRequests, ...snap.reviewPullRequests] : []
+    return c.json(agentThreads({ t3: t3Threads, cloud: cloudSessions, claude, pulls }, t3Origins(), machines?.list() ?? [], db.agentRouting()))
+  })
 
   app.post('/api/agents', async (c) => {
     const { defaultProvider, fallbackProvider, defaultEnvironmentId, defaultOrcaAgent, defaultOrcaEnvironment, orcaCleanup, provider, enabled } = await read<{

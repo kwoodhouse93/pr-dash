@@ -37,7 +37,7 @@ const machineStreams = createMachineStreams(() => machines.list(), {
     },
     t3Origins,
     orcaNames: async () => Object.fromEntries((await orcaEnvironments()).map((environment) => [environment.id, environment.name])),
-    t3Threads: t3Threads.going,
+    t3Threads,
   }),
 })
 const app = createApp(db, {

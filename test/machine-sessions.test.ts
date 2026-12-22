@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { machineSessions, type SessionPlaces } from '../src/server/machine-sessions.ts'
+import { machineSessions, openClaude, type SessionPlaces } from '../src/server/machine-sessions.ts'
 import { HOST_MACHINE_ID, type MachineListing } from '../src/shared/machine-list.ts'
-import type { WorktreeUsage } from '../src/shared/machines.ts'
+import type { ClaudeSession, WorktreeUsage } from '../src/shared/machines.ts'
 import type { T3LiveThread } from '../src/server/t3-threads.ts'
 import type { AgentSession } from '../src/shared/types.ts'
 import { pullRequest } from './support/pull.ts'
@@ -175,5 +175,46 @@ describe('T3 Code threads PR Dash did not start', () => {
     expect(lines(place([pullRequest(5)], worktrees, [thread({ worktree: '/w/a', pulls })]))?.[0]?.[1]).toBe(5)
     expect(lines(place([], worktrees, [thread({ worktree: '/w/a', pulls })]))?.[0]?.[1]).toBeNull()
     expect(lines(place([], {}, [thread({ pulls: pulls.slice(0, 1) })]))?.[0]?.[1]).toBe(4)
+  })
+})
+
+describe('Claude Code opened by hand', () => {
+  const claude = (over: Partial<ClaudeSession> = {}): ClaudeSession => ({
+    id: 's1',
+    title: 'Fix the build',
+    status: 'working',
+    worktree: '/home/kieron/code/frontend-branch-4',
+    branch: 'branch-4',
+    startedAt: 1,
+    viaT3: false,
+    ...over,
+  })
+  const on = (...sessions: ClaudeSession[]) => new Map([['devbox-kieron', sessions]])
+  const known = new Set(['devbox-kieron'])
+
+  it('is listed on its machine with its pull request and its worktree’s memory', () => {
+    const pulls = [pullRequest(4)]
+    const worktrees = new Map([['devbox-kieron', [usage('branch-4', 3)]]])
+    const placed = machineSessions(machines, pulls, worktrees, places, [], openClaude(on(claude({ status: 'idle' })), pulls, known))
+    expect(placed.get('devbox-kieron')).toMatchObject([{ harness: 'Claude Code', title: 'Fix the build', status: 'other', number: 4, memoryBytes: 3 * GB }])
+  })
+
+  it('does not take a checkout on main for a pull request from a fork’s main', () => {
+    expect(openClaude(on(claude({ branch: 'main' })), [pullRequest(9, { headRef: 'main', baseRef: 'main' })], known)[0]?.pull).toBeNull()
+  })
+
+  it('leaves out one T3 Code started where its threads are known, and keeps it where they are not', () => {
+    const sessions = on(claude({ viaT3: true }))
+    expect(openClaude(sessions, [], known)).toEqual([])
+    expect(openClaude(sessions, [], new Set())).toHaveLength(1)
+    expect(openClaude(sessions, [pullRequest(4, { agentSessions: [session({ branch: 'branch-4' })] })], new Set())).toEqual([])
+  })
+
+  it('leaves out one an Orca agent runs on its branch, and not one beside a T3 Code agent or a stopped one', () => {
+    const beside = (over: Partial<AgentSession>) =>
+      openClaude(on(claude()), [pullRequest(4, { agentSessions: [session({ branch: 'branch-4', ...over })] })], known)
+    expect(beside({ provider: 'orca' })).toEqual([])
+    expect(beside({ provider: 'orca', status: 'finished' })).toHaveLength(1)
+    expect(beside({ provider: 't3' })).toHaveLength(1)
   })
 })

@@ -1,6 +1,16 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { type AgentThread, type AgentThreads, NO_THREADS, otherThreads, type ShownStatus, shownStatus, sourceOf, threadOf } from '../shared/agent-threads.ts'
+import {
+  type AgentThread,
+  type AgentThreads,
+  NO_THREADS,
+  otherThreads,
+  type ShownStatus,
+  shownStatus,
+  sourceLabel,
+  sourceOf,
+  threadOf,
+} from '../shared/agent-threads.ts'
 import {
   againRequest,
   agentKindLabel,
@@ -347,7 +357,7 @@ export function AgentsPage({ items, running = NO_THREADS }: { items: AgentItem[]
             {listed.map((line) => {
               const shown = { open: open.has(line.id), onToggle: () => toggle(line.id) }
               return 'thread' in line ? (
-                <ThreadSection key={line.id} thread={line.thread} place={placeOf(line.thread, running.machines)} {...shown} />
+                <ThreadSection key={line.id} thread={line.thread} place={line.thread.place ?? undefined} {...shown} />
               ) : (
                 <Section
                   key={line.id}
@@ -425,15 +435,15 @@ function tookAndCost({ provider, tookMs, costUsd }: AgentThread): string {
 }
 
 function threadDetail({ provider, status }: AgentThread): string {
-  const name = providerLabel(provider)
+  const name = sourceLabel(provider)
   switch (status) {
     case 'paused':
-      return PAUSED
+      return provider === 'claude' ? 'Claude Code has finished its turn and is still open.' : PAUSED
     case 'creating':
     case 'running':
       return `${name} is working on this.`
     case 'waiting':
-      return `${name} is waiting for an answer. Open it to reply.`
+      return provider === 'claude' ? 'Claude Code is waiting for an answer where it is open.' : `${name} is waiting for an answer. Open it to reply.`
     case 'finished':
       return `${name} finished this run.`
     case 'failed':
@@ -456,7 +466,7 @@ function ThreadSection({ thread, place, open, onToggle }: { thread: AgentThread;
           title={thread.title}
           status={thread.status}
           gist={[
-            providerLabel(thread.provider),
+            sourceLabel(thread.provider),
             ...pulls.map((pull) => `${pull.repo}#${pull.number}`),
             ...(thread.tookMs === null ? [] : [formatDuration(thread.tookMs)]),
             ...(thread.costUsd === null ? [] : [dollars.format(thread.costUsd)]),
@@ -477,11 +487,13 @@ function ThreadSection({ thread, place, open, onToggle }: { thread: AgentThread;
           <p className="agent-meta">
             {threadDetail(thread)} <span title={formatExact(thread.createdAt)}>Started {startedWhen(thread.createdAt)}.</span> {tookAndCost(thread)}
           </p>
-          <div className="agent-links">
-            <SessionLinks
-              session={{ provider: thread.provider, agentId: thread.threadId, environmentId: thread.environmentId, url: thread.url, status: 'running' }}
-            />
-          </div>
+          {thread.provider === 'claude' ? null : (
+            <div className="agent-links">
+              <SessionLinks
+                session={{ provider: thread.provider, agentId: thread.threadId, environmentId: thread.environmentId, url: thread.url, status: 'running' }}
+              />
+            </div>
+          )}
         </div>
       </Fold>
     </section>

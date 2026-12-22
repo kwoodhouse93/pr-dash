@@ -109,8 +109,13 @@ describe('following a station', () => {
   function events() {
     const samples: Sample[] = []
     const worktrees: unknown[] = []
-    const heard: FeedEvents = { sample: (item) => samples.push(item), worktrees: (usage) => worktrees.push(usage) }
-    return { heard, samples, worktrees }
+    const claude: unknown[] = []
+    const heard: FeedEvents = {
+      sample: (item) => samples.push(item),
+      worktrees: (usage) => worktrees.push(usage),
+      claude: (sessions) => claude.push(sessions),
+    }
+    return { heard, samples, worktrees, claude }
   }
 
   it('waits longer after each try that finds nothing, up to a limit', async () => {
@@ -131,18 +136,19 @@ describe('following a station', () => {
     source.stop()
   })
 
-  it('reads samples and worktrees, and starts the waits over once the station is back', async () => {
+  it('reads samples, worktrees and Claude Code sessions, and starts the waits over once the station is back', async () => {
     const net = station()
-    const { heard, samples, worktrees } = events()
+    const { heard, samples, worktrees, claude } = events()
     const source = stationSource(STATION, heard, net.fetch)
     await vi.advanceTimersByTimeAsync(1000 + 2000 + 5000)
     net.answer(true)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(net.opened).toHaveLength(1)
-    net.send(`event: sample\ndata: ${JSON.stringify(sample(5))}\n\nevent: worktrees\ndata: []\n\n`)
+    net.send(`event: sample\ndata: ${JSON.stringify(sample(5))}\n\nevent: worktrees\ndata: []\n\nevent: sessions\ndata: []\n\n`)
     await vi.advanceTimersByTimeAsync(0)
     expect(samples.map((item) => item.at)).toEqual([5])
     expect(worktrees).toEqual([[]])
+    expect(claude).toEqual([[]])
 
     net.end()
     await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]!)
@@ -201,6 +207,19 @@ describe('machine states', () => {
     expect(stateOf(made)).toBe('fine')
     clock += 6000
     expect(stateOf(made)).toBe('unreachable')
+    stop()
+  })
+
+  it('gives the Claude Code sessions of a machine only while it answers', () => {
+    machines = [listing()]
+    const { made, stop } = streams()
+    const open = { id: 's1', title: 'Fix', status: 'idle' as const, worktree: null, branch: null, startedAt: 1, viaT3: false }
+    feeds.get('devbox-kieron')!.claude([open])
+    expect(made.claude().size).toBe(0)
+    feeds.get('devbox-kieron')!.sample(sample(clock))
+    expect(made.claude().get('devbox-kieron')).toEqual([open])
+    clock += 6000
+    expect(made.claude().size).toBe(0)
     stop()
   })
 

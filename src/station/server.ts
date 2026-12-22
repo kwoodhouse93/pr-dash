@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { WorktreeUsage } from '../shared/machines.ts'
+import type { ClaudeSession, WorktreeUsage } from '../shared/machines.ts'
 import { createBuffer, type SampleBuffer } from './buffer.ts'
+import type { ClaudeSampler } from './claude-sessions.ts'
 import type { Sampler } from './sampler.ts'
 import type { WorktreeSampler } from './worktrees.ts'
 
@@ -22,13 +23,17 @@ export function createStation(options: {
   /** Walking every process is slower than a sample, so it runs less often. */
   worktrees?: WorktreeSampler
   worktreesIntervalMs?: number
+  claude?: ClaudeSampler
+  claudeIntervalMs?: number
 }): Station {
-  const { sampler, manifestPath, intervalMs = 1000, worktrees, worktreesIntervalMs = 5000 } = options
+  const { sampler, manifestPath, intervalMs = 1000, worktrees, worktreesIntervalMs = 5000, claude, claudeIntervalMs = 5000 } = options
   const buffer = createBuffer()
   const listeners = new Set<ServerResponse>()
   let timers: ReturnType<typeof setInterval>[] = []
   let sampling = false
   let usage: WorktreeUsage[] = []
+  let sessions: ClaudeSession[] = []
+  let readingSessions = false
 
   async function tick() {
     // A slow tick (a hung `vm_stat`) is not stacked on: the next one waits its turn.
@@ -55,6 +60,22 @@ export function createStation(options: {
     }
   }
 
+  async function readSessions() {
+    // `claude` may take longer than the time between reads, so one is over before the next starts.
+    if (!claude || readingSessions) return
+    readingSessions = true
+    try {
+      const next = await claude.sample()
+      if (JSON.stringify(next) === JSON.stringify(sessions)) return
+      sessions = next
+      for (const listener of listeners) send(listener, 'sessions', sessions)
+    } catch (error) {
+      console.error('station: reading Claude Code sessions failed', error)
+    } finally {
+      readingSessions = false
+    }
+  }
+
   function stream(request: IncomingMessage, response: ServerResponse) {
     response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
     // Sent at once, so a reader knows it is connected before the next tick.
@@ -62,6 +83,7 @@ export function createStation(options: {
     const latest = buffer.latest()
     if (latest) send(response, 'sample', latest)
     if (worktrees) send(response, 'worktrees', usage)
+    if (claude) send(response, 'sessions', sessions)
     listeners.add(response)
     request.on('close', () => listeners.delete(response))
   }
@@ -82,6 +104,7 @@ export function createStation(options: {
     else if (url.pathname === '/manifest') void manifest(response)
     else if (url.pathname === '/samples') reply(response, 200, { samples: buffer.since(Number(url.searchParams.get('since')) || 0) })
     else if (url.pathname === '/worktrees') reply(response, 200, { worktrees: usage })
+    else if (url.pathname === '/sessions') reply(response, 200, { sessions })
     else if (url.pathname === '/stream') {
       if (listeners.size >= MAX_STREAMS) reply(response, 503, { error: 'Too many readers.' })
       else stream(request, response)
@@ -95,8 +118,10 @@ export function createStation(options: {
       if (timers.length > 0) return
       void tick()
       void walkWorktrees()
+      void readSessions()
       timers = [setInterval(() => void tick(), intervalMs)]
       if (worktrees) timers.push(setInterval(() => void walkWorktrees(), worktreesIntervalMs))
+      if (claude) timers.push(setInterval(() => void readSessions(), claudeIntervalMs))
     },
     stop() {
       for (const timer of timers) clearInterval(timer)

@@ -63,6 +63,7 @@ function thread(patch: Partial<AgentThread>): AgentThread {
     threadId: 'thread-1',
     provider: 't3',
     environmentId: null,
+    place: null,
     title: 'Import the ledger',
     status: 'running',
     pulls: [],
@@ -138,8 +139,8 @@ describe('agents page', () => {
     const host = show(
       [pull(1, [session({ agentId: 'cloud' })])],
       [
-        thread({ environmentId: 'env', status: 'waiting', pulls: [{ repo: 'acme/app', number: 9 }] }),
-        thread({ threadId: 'thread-2', title: 'Watch the build', status: 'paused' }),
+        thread({ environmentId: 'env', place: 'devbox-ada', status: 'waiting', pulls: [{ repo: 'acme/app', number: 9 }] }),
+        thread({ threadId: 'thread-2', title: 'Watch the build', place: 'This Mac', status: 'paused' }),
       ],
     )
     expect([...host.querySelectorAll('h2')].map((head) => head.textContent)).toEqual(['Waiting for you1', 'Running1', 'Between turns1'])
@@ -149,6 +150,14 @@ describe('agents page', () => {
       'https://github.com/acme/app/pull/9',
       'https://app.t3.codes/threads/home/thread-1',
     ])
+  })
+
+  it('lists Claude Code open on a machine, with nothing to open it by', () => {
+    const host = show([], [thread({ provider: 'claude', place: 'devbox-ada', status: 'paused', url: null })])
+    expect(host.querySelector('.agent-gist')?.textContent).toBe('Claude Code')
+    act(() => host.querySelector<HTMLButtonElement>('.agent-row')!.click())
+    expect(host.querySelector('.agent-detail')?.textContent).toContain('Claude Code has finished its turn and is still open.')
+    expect(host.querySelector('.agent-links')).toBeNull()
   })
 
   it('says how long a cloud session took and what it cost, on its own line and on one started here', () => {

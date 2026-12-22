@@ -61,13 +61,15 @@ export function liveThreads(listed: ListedThread[], environmentId: string | null
   })
 }
 
-type Environment = { reading: boolean; nextAt: number; readAt: number; threads: T3LiveThread[]; worktrees: Map<string, string | null> }
+type Environment = { reading: boolean; failed: boolean; nextAt: number; readAt: number; threads: T3LiveThread[]; worktrees: Map<string, string | null> }
 
 export type T3Threads = {
   /** What is known now of the threads going in these environments, null being the one on this machine. */
   going(environments: (string | null)[]): T3LiveThread[]
   /** Which of these are being read with nothing recent known, so that they gave no threads says nothing. */
   unread(environments: (string | null)[]): (string | null)[]
+  /** Which of these have their threads listed. One T3 Code could not be asked about, as when it is not signed in to, has not. */
+  listed(environments: (string | null)[]): (string | null)[]
 }
 
 /**
@@ -103,7 +105,9 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
       environment.threads = live.map((thread) => ({ ...thread, worktree: worktrees.get(thread.threadId) ?? null }))
       environment.readAt = now()
       environment.nextAt = now() + READ_MS
+      environment.failed = false
     } catch {
+      environment.failed = true
       environment.nextAt = now() + RETRY_MS
     } finally {
       environment.reading = false
@@ -115,7 +119,7 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
   return {
     going: (environments) =>
       environments.flatMap((id) => {
-        const environment = known.get(id) ?? { reading: false, nextAt: -Infinity, readAt: -Infinity, threads: [], worktrees: new Map() }
+        const environment = known.get(id) ?? { reading: false, failed: false, nextAt: -Infinity, readAt: -Infinity, threads: [], worktrees: new Map() }
         known.set(id, environment)
         if (!environment.reading && now() >= environment.nextAt) {
           environment.reading = true
@@ -127,6 +131,12 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
       environments.filter((id) => {
         const environment = known.get(id)
         return environment?.reading === true && !recent(environment)
+      }),
+    listed: (environments) =>
+      environments.filter((id) => {
+        const environment = known.get(id)
+        // One not answered yet is taken to be listed, so nothing stands in for its threads for a moment first.
+        return !environment?.failed || recent(environment)
       }),
   }
 }

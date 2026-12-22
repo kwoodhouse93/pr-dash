@@ -32,6 +32,12 @@ The Agents page lists every thread going in T3 Code, not only the ones you start
 
 The Agents page also lists your own Inspect and Grok Build sessions, wherever you started them, while they run and for three days after. Inspect's show how long they took and what they cost, and Grok Build's how long the last run took. A provider shows up once its key is set and it is switched on in Settings → Agents.
 
+### Claude Code sessions opened in a terminal
+
+Claude Code sessions you start yourself in a terminal now show on the Agents page and under their machine in the Machines popover, with whether each is working, waiting for you or done with its turn. They show for the Mac PR Dash runs on and for each devbox in Settings → Machines, once the devbox's station is updated.
+
+![A Claude Code session on a devbox waiting for an answer, opened on the Agents page](media/2026-12-22/claude-sessions.png)
+
 ### Machines in Settings
 
 Settings has a Machines page under Workspace, after Agents, for the devboxes your agents run on. Add a devbox by its name on your tailnet, or pick one PR Dash finds there, and each machine gets a card showing what it supports, whether it alerts you when it's struggling, and when its manifest was last read. The Mac PR Dash runs on is always listed.

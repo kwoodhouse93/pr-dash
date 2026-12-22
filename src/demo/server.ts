@@ -5,7 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { createChangeFeed } from '../server/change-feed.ts'
 import { agentThreads } from '../server/agent-threads.ts'
-import { machineSessions } from '../server/machine-sessions.ts'
+import { machineSessions, openClaude } from '../server/machine-sessions.ts'
 import { createMachineStreams, machineStream } from '../server/machine-streams.ts'
 import type { T3LiveThread } from '../server/t3-threads.ts'
 import { tagOf } from '../server/tag.ts'
@@ -434,6 +434,7 @@ const cloudSessions: AgentThread[] = [
   {
     provider: 'inspect',
     threadId: 'demo-flaky',
+    place: 'Cloud',
     environmentId: null,
     title: 'Find why the refund tests are flaky',
     status: 'finished',
@@ -445,11 +446,23 @@ const cloudSessions: AgentThread[] = [
   },
 ]
 app.get('/api/agents/threads', (c) =>
-  c.json(agentThreads({ t3: { going: () => t3Threads, unread: () => [] }, cloud: { recent: () => cloudSessions, unread: () => [] } }, t3Origins(), machines)),
+  c.json(
+    agentThreads(
+      {
+        t3: { going: () => t3Threads, unread: () => [], listed: (environments) => environments },
+        cloud: { recent: () => cloudSessions, unread: () => [] },
+        claude: machineStreams.claude(),
+        pulls: everyPull(),
+      },
+      t3Origins(),
+      machines,
+    ),
+  ),
 )
 const machineStreams = createMachineStreams(() => machines, {
   connect: demoStations(Date.now()),
-  sessions: (shown, worktrees) => machineSessions(shown, everyPull(), worktrees, { t3Origins: t3Origins(), orcaNames: {} }, t3Threads),
+  sessions: (shown, worktrees, claude) =>
+    machineSessions(shown, everyPull(), worktrees, { t3Origins: t3Origins(), orcaNames: {} }, t3Threads, openClaude(claude, everyPull(), new Set())),
 })
 machineStreams.start()
 app.get('/api/machines/stream', machineStream(machineStreams))
