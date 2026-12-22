@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### A page for your machines
+
+Machines has a page of its own, with what runs on each machine already open and what they have cost today between them. Start and stop a machine from it as you do from the popover. Press the Machines button in the top bar, then All machines.
+
+![The Machines page, with a busy devbox, a stopped one and what runs on each](media/2026-12-22/machines-page.png)
+
 ### Read a session's conversation
 
 Click a line on the Agents page to open the session, with the others listed beside it. A T3 Code thread shows its conversation as it happens: your messages, the agent's replies, and the commands and edits between them. Esc goes back to the list. To answer or stop a session, open it in its own app from the link at the top.
