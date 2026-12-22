@@ -39,6 +39,7 @@ export function AgentsPage({
   now = Date.now(),
   open,
   onOpen,
+  onConnect,
 }: {
   items: AgentItem[]
   /** Every pull request on the lists, to say how the ones agents work on are doing. */
@@ -49,6 +50,8 @@ export function AgentsPage({
   /** The session that is open, by its key. */
   open: string | null
   onOpen: (key: string | null) => void
+  /** Goes to where PR Dash is connected to T3 Code. */
+  onConnect: () => void
 }) {
   const lines = agentLines(items, running, now)
   const listed = open === null ? undefined : lines.find((line) => line.key === open)
@@ -68,7 +71,10 @@ export function AgentsPage({
   }
   const known = new Map([...pulls, ...items.map((item) => item.pr)].map((pr) => [pr.key, pr]))
   const groups = groupLines(lines, group)
-  if (shown) return <SessionPage key={shown.key} line={shown} listed={listed !== undefined} groups={groups} known={known} now={now} onOpen={onOpen} />
+  if (shown)
+    return (
+      <SessionPage key={shown.key} line={shown} listed={listed !== undefined} groups={groups} known={known} now={now} onOpen={onOpen} onConnect={onConnect} />
+    )
   return (
     <div className="queue-page agents-page">
       <div className="agent-line agent-heads" aria-hidden="true">

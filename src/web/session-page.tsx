@@ -10,6 +10,7 @@ import { CopyReply, SessionLinks, SessionReport, TryAgain, withCode } from './ag
 import { formatExact } from './format.ts'
 import { Icon } from './icons.tsx'
 import { Markdown } from './markdown.tsx'
+import { SessionTalk, type TalkThread } from './session-talk.tsx'
 import { type Conversation, useTranscript } from './use-transcript.ts'
 
 /** How near the end of a conversation counts as reading along with it. */
@@ -23,6 +24,7 @@ export function SessionPage({
   known,
   now,
   onOpen,
+  onConnect,
 }: {
   line: AgentLine
   /** False once it has left the list, as a T3 Code thread does when it ends. */
@@ -31,6 +33,8 @@ export function SessionPage({
   known: Map<string, PullRequest>
   now: number
   onOpen: (key: string | null) => void
+  /** Goes to where PR Dash is connected to T3 Code. */
+  onConnect: () => void
 }) {
   const { item, thread } = seen
   const threadOf = () => {
@@ -40,10 +44,7 @@ export function SessionPage({
   }
   const reads = threadOf()
   const conversation = useTranscript(reads, listed && going(seen.status))
-  // Off the list, only the conversation says how it ended.
-  const line: AgentLine = listed
-    ? seen
-    : { ...seen, status: conversation.transcript?.ended ?? 'finished', endedAt: seen.endedAt ?? seen.spans.at(-1)?.to ?? now }
+  const line = lineNow(seen, listed, conversation.transcript, now)
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -98,10 +99,20 @@ export function SessionPage({
           </div>
         </header>
         <Facts line={line} now={now} />
-        <Body line={line} reading={reads !== null} conversation={conversation} />
+        <Body line={line} thread={reads} conversation={conversation} onConnect={onConnect} />
       </article>
     </div>
   )
+}
+
+/**
+ * The session as its conversation has it, which is read more often than the list. Off the list, only that says how it ended.
+ */
+function lineNow(line: AgentLine, listed: boolean, transcript: Transcript | null, now: number): AgentLine {
+  if (transcript?.asks) return { ...line, status: 'waiting' }
+  if (transcript?.ended === null && !transcript.waiting && (!listed || line.status === 'waiting')) return { ...line, status: 'running', says: 'Working' }
+  if (listed) return line
+  return { ...line, status: transcript?.ended ?? 'finished', endedAt: line.endedAt ?? line.spans.at(-1)?.to ?? now }
 }
 
 function Facts({ line, now }: { line: AgentLine; now: number }) {
@@ -137,11 +148,28 @@ function Facts({ line, now }: { line: AgentLine; now: number }) {
   )
 }
 
-function Body({ line, reading, conversation }: { line: AgentLine; reading: boolean; conversation: Conversation }) {
+function Body({
+  line,
+  thread: reads,
+  conversation,
+  onConnect,
+}: {
+  line: AgentLine
+  thread: TalkThread | null
+  conversation: Conversation
+  onConnect: () => void
+}) {
   const { item, thread, source } = line
   const { transcript, error } = conversation
-  if (transcript) return <Log line={line} transcript={transcript} conversation={conversation} />
-  if (reading && !error) return <p className="session-note">Reading the conversation…</p>
+  if (transcript && reads) {
+    return (
+      <>
+        <Log line={line} transcript={transcript} conversation={conversation} />
+        <SessionTalk thread={reads} asks={transcript.asks} onSent={conversation.refresh} onConnect={onConnect} />
+      </>
+    )
+  }
+  if (reads && !error) return <p className="session-note">Reading the conversation…</p>
   return (
     <div className="session-log">
       {error ? <p className="session-note session-error">{error}</p> : null}
@@ -189,7 +217,7 @@ function Log({ line, transcript, conversation: { error, readEarlier } }: { line:
     if (before && before.first !== first && !atEnd.current) scroller.scrollTop += scroller.scrollHeight - before.height
     else if (!before || atEnd.current) scroller.scrollTop = scroller.scrollHeight
     drawn.current = { first, height: scroller.scrollHeight }
-  }, [items, line.says])
+  }, [items, line.says, transcript.asks])
 
   const parts = transcriptParts(items)
   return (
@@ -217,7 +245,7 @@ function Log({ line, transcript, conversation: { error, readEarlier } }: { line:
           <span>{withCode(line.says)}</span>
         </p>
       ) : null}
-      {line.status === 'waiting' ? <p className="session-asks">{withCode(line.says)}</p> : null}
+      {line.status === 'waiting' && !transcript.asks ? <p className="session-asks">{withCode(line.says)}</p> : null}
       {error ? <p className="session-note session-error">{error}</p> : null}
     </div>
   )

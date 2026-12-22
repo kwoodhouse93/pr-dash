@@ -4,8 +4,9 @@ import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/server/app.ts'
 import { openDatabase } from '../src/server/db.ts'
-import { t3Transcript } from '../src/server/t3-transcript.ts'
-import { joinTranscript, type Transcript, transcriptParts } from '../src/shared/transcript.ts'
+import { T3ToolError } from '../src/server/t3-mcp.ts'
+import { answerT3, messageT3, t3Transcript } from '../src/server/t3-transcript.ts'
+import { answersOf, joinTranscript, type Question, T3_ACCESS, type Transcript, transcriptParts } from '../src/shared/transcript.ts'
 
 const said = (at: number, text = `${at}`) => ({ id: `${at}`, at, type: 'agent' as const, text, cut: false })
 const step = (at: number) => ({ id: `${at}`, at, type: 'step' as const, kind: 'run' as const, text: `${at}` })
@@ -13,6 +14,8 @@ const stretch = (from: number, to: number, earlier: number | null): Transcript =
   items: Array.from({ length: to - from + 1 }, (_, index) => said(from + index)),
   earlier,
   ended: null,
+  waiting: false,
+  asks: null,
 })
 
 describe('a conversation', () => {
@@ -54,6 +57,8 @@ describe('reading a T3 Code thread', () => {
       ],
       earlier: null,
       ended: 'finished',
+      waiting: false,
+      asks: null,
     })
     expect(tool.mock.calls[1]?.[1]).toMatchObject({ threadId: 't', environmentId: 'env', view: 'messages', afterPosition: 2 })
   })
@@ -92,6 +97,47 @@ describe('reading a T3 Code thread', () => {
   })
 })
 
+const COLOUR: Question = { id: 'c', header: '', question: 'Which colour?', options: [{ label: 'Red', description: '' }] }
+
+describe('answering and messaging a thread', () => {
+  it('takes a pick, a list of picks or what was written, and waits until each question has one', () => {
+    const fruit: Question = { ...COLOUR, id: 'f', multiSelect: true }
+    expect(answersOf([COLOUR, fruit], { c: { values: ['Red'], text: '' } })).toBeNull()
+    expect(answersOf([COLOUR, fruit], { c: { values: ['Red'], text: '' }, f: { values: ['Apple', 'Plum'], text: '' } })).toEqual({
+      c: 'Red',
+      f: ['Apple', 'Plum'],
+    })
+    expect(answersOf([COLOUR], { c: { values: [], text: ' Teal ' } })).toEqual({ c: 'Teal' })
+    expect(answersOf([COLOUR, { ...fruit, required: false }], { c: { values: ['Red'], text: '' } })).toEqual({ c: 'Red' })
+    expect(answersOf([{ ...fruit, minSelections: 2 }], { f: { values: ['Apple'], text: '' } })).toBeNull()
+  })
+
+  it('has the question of a thread that waits on one, though its status is still running', async () => {
+    const tool = vi.fn(async (name: string) =>
+      name === 't3_thread_read'
+        ? { thread: { status: 'running', pendingRequestCount: 1, pendingQuestionRequestIds: ['r'] }, items: [] }
+        : { requestId: 'r', questions: [COLOUR] },
+    )
+    const read = await t3Transcript({ threadId: 't', environmentId: null, before: null }, tool as never)
+    expect(read).toMatchObject({ waiting: true, ended: null, asks: { requestId: 'r', questions: [COLOUR] } })
+  })
+
+  it('sends both to the thread, and says how to give PR Dash the access when it has too little', async () => {
+    const tool = vi.fn(async (_name: string, _args: object) => ({}))
+    const thread = { threadId: 't', environmentId: 'env' }
+    await answerT3(thread, 'r', { c: 'Red' }, tool as never)
+    await messageT3(thread, 'Hello', 'id', tool as never)
+    expect(tool.mock.calls.map(([name, args]) => [name, args])).toEqual([
+      ['t3_pending_request', { ...thread, action: 'respond', requestId: 'r', answers: { c: 'Red' } }],
+      ['t3_thread_send', { ...thread, message: 'Hello', mode: 'auto', clientRequestId: 'id' }],
+    ])
+    const refuse = async () => {
+      throw new T3ToolError("above this caller's limit", 'runtime_mode_escalation_denied')
+    }
+    await expect(messageT3(thread, 'Hello', 'id', refuse)).rejects.toMatchObject({ status: 403, code: T3_ACCESS })
+  })
+})
+
 describe('who a conversation is given to', () => {
   it('is only a dashboard on this machine, and only for a whole question', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'pr-dash-transcript-'))
@@ -103,6 +149,21 @@ describe('who a conversation is given to', () => {
     expect((await ask(false, '?thread=t')).status).toBe(403)
     expect((await ask(true, '')).status).toBe(400)
     expect((await ask(true, '?thread=t&before=-1')).status).toBe(400)
+    const send = (loopbackOnly: boolean, what: string, body: object) => {
+      const address = `http://${loopbackOnly ? '127.0.0.1' : '0.0.0.0'}:4317`
+      const app = createApp(openDatabase(path.join(dir, `${loopbackOnly}.sqlite`)), { loopbackOnly, address })
+      return app.request(`${address}/api/agents/session/${what}`, {
+        method: 'POST',
+        headers: { host: new URL(address).host, origin: address, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    }
+    expect((await send(false, 'message', { thread: 't', text: 'Hi', sendId: '1' })).status).toBe(403)
+    expect((await send(false, 'answer', { thread: 't', requestId: 'r', answers: { a: 'b' } })).status).toBe(403)
+    expect((await send(true, 'message', { thread: 't', text: ' ', sendId: '1' })).status).toBe(400)
+    expect((await send(true, 'message', { thread: 't', text: 'Hi' })).status).toBe(400)
+    expect((await send(true, 'answer', { thread: 't', requestId: 'r', answers: { a: 1 } })).status).toBe(400)
+    expect((await send(true, 'answer', { thread: 't', requestId: 'r', answers: {} })).status).toBe(400)
     rmSync(dir, { recursive: true })
   })
 })

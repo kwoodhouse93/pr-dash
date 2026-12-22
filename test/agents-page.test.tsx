@@ -99,10 +99,12 @@ describe('threads started in T3 Code', () => {
   })
 })
 
+const connect = vi.fn()
+
 /** The page with its open session kept, as the app keeps it. */
-function AgentsPage(props: Omit<Parameters<typeof Page>[0], 'open' | 'onOpen'>) {
+function AgentsPage(props: Omit<Parameters<typeof Page>[0], 'open' | 'onOpen' | 'onConnect'>) {
   const [open, setOpen] = useState<string | null>(null)
-  return <Page {...props} open={open} onOpen={setOpen} />
+  return <Page {...props} open={open} onOpen={setOpen} onConnect={connect} />
 }
 
 describe('agents page', () => {
@@ -147,7 +149,7 @@ describe('agents page', () => {
   })
 
   it('lists the threads started in T3 Code, with their machine, pull requests and link', async () => {
-    vi.spyOn(api, 'agentSession').mockResolvedValue({ items: [], earlier: null, ended: null })
+    vi.spyOn(api, 'agentSession').mockResolvedValue({ items: [], earlier: null, ended: null, waiting: false, asks: null })
     const host = show(
       [pull(1, [session({ agentId: 'cloud' })])],
       [
@@ -261,8 +263,10 @@ describe('agents page', () => {
             ],
             earlier: 5,
             ended: 'failed',
+            waiting: false,
+            asks: null,
           }
-        : { items: [{ id: 'a', at: 0, type: 'user', text: 'Import it', cut: false }], earlier: null, ended: null },
+        : { items: [{ id: 'a', at: 0, type: 'user', text: 'Import it', cut: false }], earlier: null, ended: null, waiting: false, asks: null },
     )
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
@@ -280,6 +284,29 @@ describe('agents page', () => {
     expect(host.querySelector('.session-head .agent-dot')?.className).toContain('failed')
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
     expect(host.querySelector('.session-desk')).toBeNull()
+  })
+
+  it('answers what a thread asks, once each question has an answer, and offers Settings when PR Dash has too little access', async () => {
+    const asks = {
+      requestId: 'r',
+      questions: [{ id: 'c', header: 'Colour', question: 'Which colour?', options: ['Red', 'Blue'].map((label) => ({ label, description: '' })) }],
+    }
+    vi.spyOn(api, 'agentSession').mockResolvedValue({ items: [], earlier: null, ended: null, waiting: true, asks })
+    const refused = Object.assign(new Error('Too little access'), { body: { code: 'T3_ACCESS' } })
+    const answer = vi.spyOn(api, 'answerSession').mockRejectedValueOnce(refused).mockResolvedValue({ sent: true })
+    const host = show([], [thread({ environmentId: 'env' })])
+    await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    expect(host.querySelector('.session-head .agent-dot')?.className).toContain('waiting')
+    const send = host.querySelector<HTMLButtonElement>('.session-asks button[type=submit]')!
+    expect(send.disabled).toBe(true)
+    act(() => host.querySelectorAll<HTMLInputElement>('.session-option input')[1]!.click())
+    await act(async () => send.click())
+    expect(host.querySelector('.launch-error')?.textContent).toBe('Too little access')
+    act(() => host.querySelector<HTMLButtonElement>('.session-asks .ghost')!.click())
+    expect(connect).toHaveBeenCalledOnce()
+    await act(async () => send.click())
+    expect(answer).toHaveBeenLastCalledWith('thread-1', 'env', 'r', { c: 'Blue' })
+    expect(send.disabled).toBe(true)
   })
 
   it('says how to start one when there are none', () => {

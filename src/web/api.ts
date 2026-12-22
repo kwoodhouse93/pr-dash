@@ -1,5 +1,5 @@
 import type { Activity } from '../shared/activity.ts'
-import type { Transcript } from '../shared/transcript.ts'
+import type { Answers, Transcript } from '../shared/transcript.ts'
 import type { AgentThreads } from '../shared/agent-threads.ts'
 import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
@@ -128,6 +128,10 @@ export const api = {
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),
   disconnectT3: () => post<Snapshot>('/api/agents/t3/disconnect', {}),
   openInOrca: (agentId: string) => post<{ opened: boolean }>('/api/agents/orca/open', { agentId }),
+  messageSession: (thread: string, environment: string | null, text: string, sendId: string) =>
+    post<{ sent: boolean }>('/api/agents/session/message', { thread, environment, text, sendId }),
+  answerSession: (thread: string, environment: string | null, requestId: string, answers: Answers) =>
+    post<{ sent: boolean }>('/api/agents/session/answer', { thread, environment, requestId, answers }),
   replyToOrca: (agentId: string, text: string) => post<{ sent: boolean }>('/api/agents/orca/reply', { agentId, text }),
   setDefaultOrcaAgent: (defaultOrcaAgent: string | null) => post<Snapshot>('/api/agents', { defaultOrcaAgent }),
   setDefaultOrcaEnvironment: (defaultOrcaEnvironment: string | null) => post<Snapshot>('/api/agents', { defaultOrcaEnvironment }),

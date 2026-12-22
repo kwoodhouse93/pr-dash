@@ -570,7 +570,7 @@ function T3Environments({
             className="agent-connection"
             data-state={connected ? 'connected' : 'unconnected'}
             data-flagged={needed && !connected && !unknown ? '' : undefined}
-            title="PR Dash signs in to T3 Code on this machine to start threads on another one. Threads on this machine do not need it. T3 Code asks again about once a month."
+            title="PR Dash signs in to T3 Code on this machine to start threads on another one, and to show and answer sessions on the Agents page. Starting threads on this machine does not need it. T3 Code asks again about once a month."
           >
             {t3.connectedUntil
               ? `Threads on other machines: connected until ${new Date(t3.connectedUntil).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
