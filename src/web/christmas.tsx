@@ -280,7 +280,7 @@ export function FestiveButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-/** How much snow lies along the bottom of the window before the plough is offered. */
+/** How much snow lies on the ground before the plough is offered. */
 const PLOUGH_COVER = 0.15
 
 /** A small button in the corner, once snow has built up along the bottom, that sends a plough across to clear it. */

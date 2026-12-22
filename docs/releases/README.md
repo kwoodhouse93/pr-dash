@@ -106,6 +106,7 @@ Settings has a Machines page under Workspace, after Agents, for the devboxes you
 
 ### Also
 
+- Christmas snow settles on top of the status bar, and the snowplough drives along it.
 - A devbox's readings, sessions and start and stop link are given only to the devbox's owner on Tailscale, once its station is updated. To let someone else watch it, add their Tailscale login to `STATION_ALLOW` on the devbox.
 - The Releases page opens straight away with the trains as they were last read, and says how old that is until GitHub answers.
 - The robot button in the top bar no longer has a yellow dot, which covered its count. Hover the button to see how many agents wait for you.

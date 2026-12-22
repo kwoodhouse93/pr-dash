@@ -1,6 +1,6 @@
 /**
  * Snow for the Christmas decorations: it drifts down over the page, settles on the merge column's buttons and
- * along the bottom of the window, and falls off a button when it is pressed. It is one canvas over everything
+ * along the top of the status bar, and falls off a button when it is pressed. It is one canvas over everything
  * that takes no clicks, and it reads where the buttons are without changing them.
  */
 
@@ -14,7 +14,7 @@ const PERCHES = 'td.merge .merge-split, td.merge button:not(.merge-split *)'
 const FLAKES: Record<SnowAmount, number> = { flurry: 45, snowfall: 120, blizzard: 280 }
 /** A pile is kept in columns this many pixels wide. */
 const COLUMN = 3
-/** How high snow builds on a button, and along the bottom of the window. */
+/** How high snow builds on a button, and on the ground. */
 const PILE_MOST = 5
 const GROUND_MOST = 9
 /** The snow is drawn at most this often. The canvas covers the whole window, so each frame is costly to show. */
@@ -27,6 +27,8 @@ let canvas: HTMLCanvasElement | null = null
 let ctx: CanvasRenderingContext2D | null = null
 let width = 0
 let height = 0
+/** How far down the ground is: the top of the status bar, or the bottom of the window where there is no bar in sight. */
+let floor = 0
 let flakes: Flake[] = []
 let bits: Bit[] = []
 let ground: number[] = []
@@ -93,8 +95,15 @@ function resize() {
   height = window.innerHeight
   canvas.width = width
   canvas.height = height
+  floor = groundLevel()
   const columns = Math.ceil(width / COLUMN)
   ground = Array.from({ length: columns }, (_, index) => ground[index] ?? 0)
+}
+
+/** Where snow lies and the plough drives. The review page covers the status bar, so there it is the bottom of the window. */
+export function groundLevel(): number {
+  const bar = document.querySelector('.dv-page') ? null : document.querySelector('.status-bar')
+  return bar?.getBoundingClientRect().top ?? window.innerHeight
 }
 
 function follow(event: PointerEvent) {
@@ -137,6 +146,7 @@ function visiblePerches(now: number): Perch[] {
   if (now - perchesAt > 300) {
     perches = [...document.querySelectorAll(PERCHES)]
     perchesAt = now
+    floor = groundLevel()
   }
   const shown: Perch[] = []
   for (const element of perches) {
@@ -221,14 +231,14 @@ function settleOnGround(x: number, amount: number) {
   }
 }
 
-/** How much snow lies along the bottom of the window, from 0 to 1. */
+/** How much snow lies on the ground, from 0 to 1. */
 export function groundCover(): number {
   if (!ground.length) return 0
   return ground.reduce((sum, depth) => sum + depth, 0) / (ground.length * GROUND_MOST * 0.75)
 }
 
 /**
- * A plough's blade going right from `from` to `to` along the bottom of the window: the snow there is lifted and
+ * A plough's blade going right from `from` to `to` along the ground: the snow there is lifted and
  * thrown ahead of the blade, where it lands and is pushed on again, until it goes off the edge.
  */
 export function plough(from: number, to: number) {
@@ -241,7 +251,7 @@ export function plough(from: number, to: number) {
     for (let lump = 0; lump < Math.ceil(depth / 2.5); lump++) {
       bits.push({
         x: to + 1 + Math.random() * 3,
-        y: height - Math.random() * depth,
+        y: floor - Math.random() * depth,
         vx: 1.6 + Math.random() * 2.6,
         vy: -1.2 - Math.random() * 2.6,
         r: 0.8 + Math.random() * 1.2,
@@ -310,12 +320,12 @@ function tick(now: number) {
       }
     }
     const column = Math.floor(f.x / COLUMN)
-    if (!landed && column >= 0 && column < ground.length && f.y >= height - ground[column]!) {
+    if (!landed && column >= 0 && column < ground.length && f.y >= floor - ground[column]!) {
       settleOnGround(f.x, f.r)
       landed = true
     }
     if (f.x > width + 5) f.x = -5
-    if (landed || f.y > height + 5) Object.assign(f, flake(true))
+    if (landed || f.y > floor + 5) Object.assign(f, flake(true))
     ctx.globalAlpha = f.alpha
     ctx.beginPath()
     ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
@@ -334,12 +344,12 @@ function tick(now: number) {
     bit.x += bit.vx * step
     bit.y += bit.vy * step
     const column = Math.floor(bit.x / COLUMN)
-    if (column >= 0 && column < ground.length && bit.y >= height - ground[column]!) {
+    if (column >= 0 && column < ground.length && bit.y >= floor - ground[column]!) {
       settleOnGround(bit.x, bit.r * 0.5)
       bits.splice(index, 1)
       continue
     }
-    if (bit.y > height + 10) {
+    if (bit.y > floor + 10) {
       bits.splice(index, 1)
       continue
     }
@@ -397,11 +407,11 @@ function drawGround() {
 
 function groundShape(lift: number) {
   ctx!.beginPath()
-  ctx!.moveTo(0, height)
+  ctx!.moveTo(0, floor)
   ground.forEach((depth, index) => {
-    ctx!.lineTo(index * COLUMN + COLUMN / 2, height - depth - lift)
+    ctx!.lineTo(index * COLUMN + COLUMN / 2, floor - depth - lift)
   })
-  ctx!.lineTo(width, height)
+  ctx!.lineTo(width, floor)
   ctx!.closePath()
   ctx!.fill()
 }
