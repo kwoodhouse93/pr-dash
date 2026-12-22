@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### A page for your machines
+
+Machines has a page of its own, with what runs on each machine already open and what they have cost today between them. Start and stop a machine from it as you do from the popover. Press the Machines button in the top bar, then All machines.
+
+![The Machines page, with a busy devbox, a stopped one and what runs on each](media/2026-12-22/machines-page.png)
+
 ### Answer, message and stop sessions
 
 An open T3 Code session can be answered, messaged and stopped from PR Dash. Its questions show under the conversation with their options, or write your own answer. At any other time there is a box to send it a message, which also starts a finished session again. Stop, at the top, stops it and any agents it started. Sessions that run with full access need PR Dash to have it too: press Connect again under Agents in Settings, and pick Full access on T3 Code's page.

@@ -7,7 +7,17 @@ import type { MachineListing, MachineReading, MachineSession, MachineTick } from
 import type { MachineState } from '../src/shared/machines.ts'
 import { api } from '../src/web/api.ts'
 import { feedAfter, EMPTY_FEED } from '../src/web/machine-feed.ts'
-import { buttonState, MachineRow, MachinesButton, sessionCount, stateWord, wantsMachinesButton } from '../src/web/machines.tsx'
+import {
+  buttonState,
+  costToday,
+  MachineRow,
+  MachinesButton,
+  MachinesPage,
+  sessionCount,
+  Sessions,
+  stateWord,
+  wantsMachinesButton,
+} from '../src/web/machines.tsx'
 import { MenuProvider } from '../src/web/menus.tsx'
 import { FakeEventSource } from './support/event-source.ts'
 
@@ -116,6 +126,59 @@ describe('the machines button', () => {
     act(() => root?.unmount())
     root = null
     expect(dataset.machines).toBeUndefined()
+  })
+})
+
+describe('the machines page', () => {
+  let root: Root | null = null
+
+  beforeEach(() => {
+    FakeEventSource.made = []
+    vi.stubGlobal('EventSource', FakeEventSource)
+  })
+
+  afterEach(() => {
+    act(() => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    vi.unstubAllGlobals()
+  })
+
+  function render(machines: MachineListing[] | null, onSettings = vi.fn()) {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    act(() => root?.render(<MachinesPage machines={machines} onMachines={() => {}} onSettings={onSettings} />))
+    return onSettings
+  }
+
+  it('lists each shown machine with what they cost between them', () => {
+    render(demoMachines().map((item) => (item.id === 'devbox-milton' ? { ...item, shown: false } : item)))
+    const cost = (today: number) => ({ cost: { today, currency: 'USD' } as MachineTick['cost'] })
+    act(() =>
+      FakeEventSource.last.emit('tick', {
+        machines: [
+          tick('devbox-ada', 'busy', cost(1.5)),
+          tick('devbox-spare', 'stopped', cost(0.6)),
+          tick('devbox-milton', 'fine', cost(9)),
+          tick('local', 'fine'),
+        ],
+      }),
+    )
+    expect([...document.querySelectorAll('.machine-name')].map((name) => name.textContent)).toEqual(['devbox-ada', 'devbox-spare', 'This Mac'])
+    expect(document.querySelector('.machines-bar span')?.textContent).toMatch(/2\.10 today$/)
+  })
+
+  it('leads to Settings when there is nothing to show', () => {
+    const onSettings = render([])
+    act(() => document.querySelector<HTMLButtonElement>('.empty button')!.click())
+    expect(onSettings).toHaveBeenCalledOnce()
+  })
+
+  it('adds up no costs in different currencies', () => {
+    const cost = (currency: string) => tick('devbox-ada', 'fine', { cost: { today: 1, currency } as MachineTick['cost'] })
+    expect(costToday([cost('USD'), cost('GBP')])).toBeNull()
+    expect(costToday([tick('local', 'fine')])).toBeNull()
   })
 })
 
@@ -232,6 +295,18 @@ describe('a machine in the popover', () => {
       ['other', '#77', 'Faster tests · worktree', ['1.0 GB', '2%']],
       ['other', '', 'Docker', ['3.0 GB', '5%']],
     ])
+  })
+
+  it('has what runs open from the start on the page', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const sessions = [{ kind: 'docker', title: 'Docker', number: null, memoryBytes: null, cpu: null, status: 'other' }] as unknown as MachineSession[]
+    act(() => root?.render(<Sessions sessions={sessions} state="fine" startOpen />))
+    const button = document.querySelector<HTMLButtonElement>('.machine-fold')!
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    act(() => button.click())
+    expect(button.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('opens what runs by itself on a struggling machine', () => {

@@ -1178,8 +1178,14 @@ div.agent-scan { padding-left: 20px; }
 .popover.machines-pop { width: min(470px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 24px)); }
 .machines-head .text-btn { padding: 3px 8px; font-size: 13px; }
 .pop-body.machines-list { padding: 0; }
+.machines-page { gap: 14px; }
+.machines-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--muted); font-size: 14px; }
+.machines-page .machine-trace { height: 44px; background: var(--bg); }
+.machines-page .machine-stats { gap: 18px; }
+@media (max-width: 560px) { .machines-page .machine-stats { grid-template-columns: 1fr 1.6fr 1fr; gap: 12px; } }
 .machine { padding: 10px 14px 12px; border-bottom: 1px solid var(--line); }
 .machine:last-child { border-bottom: 0; }
+.machines-page .machine { border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 16px; background: var(--bg-child); }
 .machine-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .machine-name { min-width: 0; overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .machine[data-state="stopped"] .machine-name { color: var(--muted); }

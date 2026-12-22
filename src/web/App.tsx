@@ -16,7 +16,7 @@ import { ActivityPage, type ActivityView } from './activity.tsx'
 import { api } from './api.ts'
 import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
-import { MachinesButton, wantsMachinesButton } from './machines.tsx'
+import { MachinesButton, MachinesPage, wantsMachinesButton } from './machines.tsx'
 import { MenuProvider } from './menus.tsx'
 import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
 import { askDesktopPermission, markInFront, setNotifications, type NotificationKind } from './notifications.ts'
@@ -620,7 +620,7 @@ export function App() {
                         <MachinesButton
                           machines={machines}
                           onMachines={setMachines}
-                          onAllMachines={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'machines' }))}
+                          onAllMachines={() => setPrefs((current) => ({ ...current, page: 'machines' }))}
                         />
                       ) : null}
                       <button
@@ -794,6 +794,13 @@ export function App() {
                           />
                         )}
                       </AgentProvider>
+                    ) : null}
+                    {page === 'machines' ? (
+                      <MachinesPage
+                        machines={machines}
+                        onMachines={setMachines}
+                        onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'machines' }))}
+                      />
                     ) : null}
                     {page === 'releases' ? (
                       <ReleasesPage
