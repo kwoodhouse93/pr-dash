@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { machineSessions, type SessionPlaces } from '../src/server/machine-sessions.ts'
 import { HOST_MACHINE_ID, type MachineListing } from '../src/shared/machine-list.ts'
 import type { WorktreeUsage } from '../src/shared/machines.ts'
+import type { T3LiveThread } from '../src/server/t3-threads.ts'
 import type { AgentSession } from '../src/shared/types.ts'
 import { pullRequest } from './support/pull.ts'
 
@@ -58,8 +59,18 @@ function usage(branch: string | null, memoryGb: number, over: Partial<WorktreeUs
   return { path: branch ? `/home/kieron/code/frontend-${branch}` : null, branch, kind: 'worktree', memoryBytes: memoryGb * GB, cpu: 0.1, ...over }
 }
 
-const place = (pulls: ReturnType<typeof pullRequest>[], worktrees: Record<string, WorktreeUsage[]> = {}) =>
-  machineSessions(machines, pulls, new Map(Object.entries(worktrees)), places)
+const place = (pulls: ReturnType<typeof pullRequest>[], worktrees: Record<string, WorktreeUsage[]> = {}, threads: T3LiveThread[] = []) =>
+  machineSessions(machines, pulls, new Map(Object.entries(worktrees)), places, threads)
+
+const thread = (over: Partial<T3LiveThread>): T3LiveThread => ({
+  threadId: 'thread',
+  environmentId: 'env-kieron',
+  title: 'Tidy the ledger',
+  status: 'working',
+  pulls: [],
+  worktree: null,
+  ...over,
+})
 
 describe('placing sessions on machines', () => {
   it('puts a T3 Code session on the machine whose station shares its environment’s host', () => {
@@ -119,5 +130,48 @@ describe('placing sessions on machines', () => {
   it('counts a session listed on two pull requests once', () => {
     const shared = session({ agentId: 'agent-stack' })
     expect(place([pullRequest(8, { agentSessions: [shared] }), pullRequest(9, { agentSessions: [shared] })]).get(HOST_MACHINE_ID)).toHaveLength(1)
+  })
+})
+
+describe('T3 Code threads PR Dash did not start', () => {
+  const lines = (placed: ReturnType<typeof place>, id = 'devbox-kieron') =>
+    placed.get(id)?.map((line) => [line.status, line.number, line.title, line.memoryBytes === null ? null : line.memoryBytes / GB])
+
+  it('are listed on their machine with the figures of the worktree they work in', () => {
+    const placed = place([], { 'devbox-kieron': [usage('a', 2, { path: '/w/a' }), usage('b', 1, { path: '/w/b' })] }, [
+      thread({ worktree: '/w/a' }),
+      thread({ threadId: 'here', environmentId: null, title: 'On the Mac', status: 'waiting' }),
+      thread({ threadId: 'gone', environmentId: 'env-gone' }),
+    ])
+    expect(lines(placed)).toEqual([
+      ['working', null, 'Tidy the ledger', 2],
+      ['other', null, 'b', 1],
+    ])
+    expect(lines(placed, HOST_MACHINE_ID)).toEqual([['waiting', null, 'On the Mac', null]])
+  })
+
+  it('are told apart by path when two worktrees are on one branch, before a branch is guessed from', () => {
+    const pr = pullRequest(4, { agentSessions: [session({ environmentId: 'env-kieron', agentId: 'elsewhere' })] })
+    const placed = place([pr], { 'devbox-kieron': [usage('branch-4', 3, { path: '/w/one' }), usage('branch-4', 1, { path: '/w/two' })] }, [
+      thread({ worktree: '/w/one' }),
+    ])
+    expect(lines(placed)).toEqual([
+      ['working', null, 'Tidy the ledger', 3],
+      ['working', 4, 'CI failure', 1],
+    ])
+  })
+
+  it('that PR Dash did start are listed once, by their path and with what T3 Code says of them now', () => {
+    const pr = pullRequest(4, { agentSessions: [session({ environmentId: 'env-kieron', agentId: 'thread', status: 'waiting' })] })
+    const placed = place([pr], { 'devbox-kieron': [usage('t3/new-branch', 2, { path: '/w/a' })] }, [thread({ worktree: '/w/a', status: 'paused' })])
+    expect(lines(placed)).toEqual([['other', 4, 'CI failure', 2]])
+  })
+
+  it('show the pull request their worktree has checked out, or their only open one', () => {
+    const pulls = [4, 5].map((number) => ({ repo: 'initech/frontend', number }))
+    const worktrees = { 'devbox-kieron': [usage('branch-5', 2, { path: '/w/a' })] }
+    expect(lines(place([pullRequest(5)], worktrees, [thread({ worktree: '/w/a', pulls })]))?.[0]?.[1]).toBe(5)
+    expect(lines(place([], worktrees, [thread({ worktree: '/w/a', pulls })]))?.[0]?.[1]).toBeNull()
+    expect(lines(place([], {}, [thread({ pulls: pulls.slice(0, 1) })]))?.[0]?.[1]).toBe(4)
   })
 })
