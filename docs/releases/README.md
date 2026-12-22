@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 22 December 2026
 
+### Machines in the desktop app's sidebar
+
+Once you add a devbox in Settings, the desktop app's sidebar has a Machines link at the bottom, between Merge queue and Settings. It opens the same list as the Machines button in the top bar, and shows the same dot when a machine wants a look. The sidebar is part of the app itself, so the app has to be installed again to get it.
+
+![The foot of the sidebar, with a red dot by Machines](media/2026-12-22/sidebar-machines.png)
+
 ### The Agents page, a line for each session
 
 Each session on the Agents page is one line: what it is doing now or asking you, its pull request and checks, a strip of its last two hours, where it runs, how long it has been at it, and its tokens. Group the lines by state, machine or pull request with the buttons at the top right. Click a line for the rest.

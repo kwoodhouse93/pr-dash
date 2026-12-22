@@ -173,6 +173,9 @@ img.fav, .dot { flex: none; width: 14px; height: 14px; border-radius: 3px; }
 .num.bad { color: var(--red); }
 /* Something in Settings wants putting right. */
 .attention { flex: none; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; background: var(--yellow); }
+.attention[data-state="busy"] { background: var(--amber); }
+.attention:is([data-state="struggling"], [data-state="unreachable"]) { background: var(--red); }
+.attention:is([data-state="starting"], [data-state="stopping"]) { background: var(--blue); }
 .queue-status { flex: none; display: flex; align-items: center; gap: 5px; }
 .queue-status .num.active { color: var(--accent); }
 .queue-status .num.failed { color: var(--red); }
