@@ -16,7 +16,12 @@ export type T3LiveThread = Pick<AgentThread, 'threadId' | 'environmentId' | 'tit
 }
 
 /** A T3 Code thread that has stopped, whoever started it. A message starts it again. */
-export type T3StoppedThread = Omit<T3LiveThread, 'status' | 'worktree'> & { status: 'finished' | 'failed' | 'cancelled'; endedAt: string }
+export type T3StoppedThread = Omit<T3LiveThread, 'status'> & {
+  status: 'finished' | 'failed' | 'cancelled'
+  endedAt: string
+  /** The user has put it away in T3 Code. */
+  settled?: boolean
+}
 
 type ListedThread = {
   threadId?: unknown
@@ -24,6 +29,7 @@ type ListedThread = {
   status?: unknown
   waitingForInput?: unknown
   relationshipToParent?: unknown
+  settled?: unknown
   link?: unknown
   createdAt?: unknown
   updatedAt?: unknown
@@ -110,7 +116,7 @@ type Detail = Pick<T3LiveThread, 'worktree'> & {
 }
 
 /** What a stopped thread's own page says, and when the thread had last changed as that was read. */
-type Ending = { changedAt: string; endedAt: string; branch: string | null; note: string | null }
+type Ending = { changedAt: string; endedAt: string; worktree: string | null; branch: string | null; note: string | null }
 
 type Environment = {
   reading: boolean
@@ -190,7 +196,7 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
   async function ending(where: object, listed: ListedThread, seen?: Ending): Promise<Ending> {
     const changedAt = String(listed.updatedAt)
     if (seen?.changedAt === changedAt) return seen
-    const { thread, items = [] } = await tool<{ thread?: { branch?: unknown }; items?: (T3ActivityItem & { updatedAt?: unknown })[] }>(
+    const { thread, items = [] } = await tool<{ thread?: { worktreePath?: unknown; branch?: unknown }; items?: (T3ActivityItem & { updatedAt?: unknown })[] }>(
       't3_thread_read',
       { ...where, threadId: listed.threadId, view: 'activity', limit: 20, maxCharsPerItem: 400 },
       20_000,
@@ -200,6 +206,7 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
     return {
       changedAt,
       endedAt: did.sort().at(-1) ?? changedAt,
+      worktree: typeof thread?.worktreePath === 'string' ? thread.worktreePath : null,
       branch: typeof thread?.branch === 'string' ? thread.branch : null,
       note: t3Activity(items, run).note,
     }
@@ -248,6 +255,8 @@ export function createT3Threads(tool: Tool = t3Tool, now: () => number = Date.no
             ...listedAs(thread, id),
             status: STOPPED[String(thread.status)] ?? 'finished',
             endedAt: end?.endedAt ?? String(thread.updatedAt),
+            settled: thread.settled === true,
+            worktree: end?.worktree ?? null,
             branch: end?.branch ?? null,
             activity: end?.note ? { note: end.note, doing: null } : null,
           }

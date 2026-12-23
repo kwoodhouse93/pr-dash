@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### Going cold
+
+A Claude session is cheapest to reply to within an hour of its last turn, before it has to read the whole conversation again. On the Agents page a ring beside each session's name shows how long is left and how many tokens it would read again. Pick Going cold at the top to list the most urgent first. A devbox shows these once its station is updated.
+
+![The Agents page, with the sessions going cold first](media/2026-12-23/going-cold.png)
+
 ### Back and forward between pages
 
 Back and Forward move between the pages of the dashboard, a session, a group of Settings and an open review, in a browser or the desktop app. A review comes back at the line you were reading, with a comment you had begun still in its box, so you can look at the merge queue and return. In the desktop app they also move between tabs, in the order you looked at them: ⌘[ and ⌘], or the arrows at the top.

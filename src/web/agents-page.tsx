@@ -3,12 +3,13 @@ import { type AgentThreads, NO_THREADS, sourceLabel } from '../shared/agent-thre
 import { tokensSaid } from '../shared/tokens.ts'
 import type { PullRequest } from '../shared/types.ts'
 import { type AgentGroup, type AgentItem, type AgentLine, agentLines, type AgentsGroup, groupLines, statusLabel, timeOf } from './agent-lines.ts'
-import { dollars, PullChip, Strip, usedBy } from './agent-parts.tsx'
+import { ColdIn, dollars, PullChip, Strip, usedBy } from './agent-parts.tsx'
 import { withCode } from './agents.tsx'
 import { SessionPage } from './session-page.tsx'
 
 const GROUPS: { id: AgentsGroup; label: string }[] = [
   { id: 'state', label: 'State' },
+  { id: 'cold', label: 'Going cold' },
   { id: 'machine', label: 'Machine' },
   { id: 'pull', label: 'Pull request' },
 ]
@@ -149,6 +150,7 @@ function Line({
           {showPull && line.pulls[0] ? <PullChip pull={line.pulls[0]} known={known} /> : null}
           {showPull && line.pulls.length > 1 ? <span className="agent-more">+{line.pulls.length - 1}</span> : null}
           {line.branch ? <code className="agent-branch">{line.branch}</code> : null}
+          {line.cache ? <ColdIn cache={line.cache} now={now} /> : null}
         </div>
         <p className="agent-says">
           <span className="visually-hidden">{statusLabel(status)}: </span>

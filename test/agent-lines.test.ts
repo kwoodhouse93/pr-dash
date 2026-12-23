@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type AgentThread, sessionKey } from '../src/shared/agent-threads.ts'
 import type { HistorySpan } from '../src/shared/history.ts'
-import { agentLines, timeOf } from '../src/web/agent-lines.ts'
+import { agentLines, groupLines, timeOf } from '../src/web/agent-lines.ts'
 
 const MINUTE = 60_000
 const NOW = Date.parse('2026-12-22T12:00:00Z')
@@ -60,5 +60,30 @@ describe('the branch on a line', () => {
     expect(line({ branch: 'main' }).branch).toBeNull()
     expect(line({ branch: 't3code/1a2b3c4d' }).branch).toBeNull()
     expect(line({ branch: 'feat/import', pulls: [{ repo: 'acme/app', number: 1 }] }).branch).toBeNull()
+  })
+})
+
+describe('the ones going cold', () => {
+  const ready = (threadId: string, left: number, patch: Partial<AgentThread> = {}) => ({
+    ...line({}).thread!,
+    threadId,
+    title: threadId,
+    status: 'paused' as const,
+    cache: { at: NOW - (60 - left) * MINUTE, until: NOW + left * MINUTE, tokens: 1000 },
+    ...patch,
+  })
+
+  it('come first, the soonest at the top, ended or not, and not once cold or while at work', () => {
+    const threads = [ready('later', 40), ready('busy', 1, { status: 'running' }), ready('gone', 0), ready('asks', 20, { status: 'waiting' })]
+    const stopped = [ready('ended', 5, { status: 'finished', tookMs: MINUTE }), ready('old', -9, { status: 'finished', tookMs: MINUTE })]
+    const lines = agentLines([], { threads, stopped, machines: {}, unread: [] }, NOW)
+    const shown = (by: 'cold' | 'state') => groupLines(lines, by).map((group) => [group.title, group.lines.map((item) => item.title)])
+    expect(shown('cold')).toEqual([
+      ['Going cold', ['ended', 'asks', 'later']],
+      ['Running', ['busy']],
+      ['Between turns', ['gone']],
+      ['Recent', ['old']],
+    ])
+    expect(shown('state').map(([title]) => title)).toEqual(['Waiting for you', 'Running', 'Between turns', 'Recent'])
   })
 })

@@ -1,5 +1,5 @@
 import type { MachineListing } from '../shared/machine-list.ts'
-import type { MachineUsage } from '../shared/machines.ts'
+import type { MachineUsage, SessionCache } from '../shared/machines.ts'
 import { createUsageReader, type UsageReader } from '../station/index.ts'
 import { type History, MINUTE_MS } from './history.ts'
 
@@ -11,12 +11,14 @@ const AGAIN_MS = 2 * 60 * MINUTE_MS
 /**
  * Asks each machine once a minute what was used there, and writes it down. A machine is asked from the last hour it
  * told of, so one that was away catches up. A station from before this existed answers 404, and is asked again later.
+ * `caches` is what each said last of the conversations Claude still has ready there.
  */
 export function startUsagePoll(
   history: Pick<History, 'use' | 'usedUntil'>,
   machines: () => MachineListing[],
   { local = createUsageReader(), fetcher = (...args) => fetch(...args) }: { local?: UsageReader; fetcher?: typeof fetch } = {},
-): () => void {
+): { caches(): Map<string, SessionCache[]>; stop(): void } {
+  const caches = new Map<string, SessionCache[]>()
   const asking = new Set<string>()
   const failing = new Set<string>()
 
@@ -35,7 +37,10 @@ export function startUsagePoll(
     asking.add(machine.id)
     try {
       const usage = await ask(machine)
-      if (usage) history.use(machine.id, usage)
+      if (usage) {
+        caches.set(machine.id, usage.caches ?? [])
+        history.use(machine.id, usage)
+      }
       failing.delete(machine.id)
     } catch (error) {
       // A machine can be away for days, so it is said once.
@@ -52,5 +57,5 @@ export function startUsagePoll(
   beat()
   const timer = setInterval(beat, MINUTE_MS)
   timer.unref?.()
-  return () => clearInterval(timer)
+  return { caches: () => caches, stop: () => clearInterval(timer) }
 }

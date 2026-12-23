@@ -39,7 +39,7 @@ function sessionOf({ provider, thread, environment }: Named): SessionRef {
   return { provider, threadId: thread, environmentId: typeof environment === 'string' && environment ? environment : null }
 }
 
-export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, t3Threads, cloudSessions, machineStreams, sessionTokens, history }) => {
+export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, t3Threads, cloudSessions, machineStreams, sessionTokens, caches, history }) => {
   app.post('/api/pulls/agents', async (c) => {
     const body = await read<{ key: string; provider: unknown }>(c)
     const parsed = parseAgentRequest(body)
@@ -77,7 +77,7 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
     const pulls = snap ? [...snap.pullRequests, ...snap.reviewPullRequests] : []
     const shown = c.req.query('shown') === '1'
     const answer = agentThreads(
-      { t3: t3Threads, cloud: cloudSessions, open, pulls, tokens: sessionTokens },
+      { t3: t3Threads, cloud: cloudSessions, open, pulls, tokens: sessionTokens, caches: caches?.() },
       t3Origins(),
       machines?.list() ?? [],
       db.agentRouting(),

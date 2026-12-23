@@ -1874,6 +1874,12 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 .agent-pull i.red { background: var(--red); }
 .agent-more { color: var(--muted); font-size: 13px; }
 .agent-branch { min-width: 0; overflow: hidden; color: var(--muted); font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-cold { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.agent-cold svg { width: 14px; height: 14px; transform: rotate(-90deg); fill: none; stroke-width: 2.5; }
+.agent-cold circle:first-child { stroke: var(--chip-strong); }
+.agent-cold circle:last-child { stroke: var(--green); }
+.agent-cold[data-soon] { color: var(--yellow); }
+.agent-cold[data-soon] circle:last-child { stroke: var(--yellow); }
 .agent-says { margin: 2px 0 0; overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .agent-says code { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 13px; }
 .agent-line[data-status="waiting"] .agent-says { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--yellow); white-space: normal; }

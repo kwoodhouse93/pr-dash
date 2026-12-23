@@ -12,6 +12,7 @@ import { SETTINGS_TABS, type SettingsTab } from './settings.tsx'
 
 /** Where the preferences are kept in this browser. index.html reads the theme from it before the page draws. */
 export const PREFERENCES_KEY = 'pr-dash.preferences.v1'
+const AGENT_GROUPS: AgentsGroup[] = ['state', 'cold', 'machine', 'pull']
 const SORT_KEYS = new Set<SortKey>(['updated', 'created', 'size', 'title', 'repo', 'ci'])
 
 export type DashboardPage = ListName | 'activity' | 'agents' | 'machines' | 'queue' | 'releases' | 'usage' | 'settings'
@@ -84,7 +85,7 @@ export function loadPreferences(): Preferences {
       activityView: raw.activityView === 'agents' ? 'agents' : 'pulls',
       agentsView: raw.agentsView === 'history' ? 'history' : 'now',
       agentsSession: null,
-      agentsGroup: raw.agentsGroup === 'machine' || raw.agentsGroup === 'pull' ? raw.agentsGroup : 'state',
+      agentsGroup: AGENT_GROUPS.find((group) => group === raw.agentsGroup) ?? 'state',
       settingsTab: SETTINGS_TABS.find((tab) => tab === raw.settingsTab) ?? 'repositories',
       prLinks: raw.prLinks === 'github' || raw.prLinks === 'graphite' ? raw.prLinks : 'dash',
       theme: themeOf(raw.theme).id,

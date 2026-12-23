@@ -34,6 +34,7 @@ Each Claude Code and Codex session is reported with the tokens it has used, by m
 - `payer` is `program/credential/account`, such as `claude/login/1a2b3c4d`. The account is a short hash of its id. Claude Code writes down how a request is signed in as it goes, so a session that changes part way counts under both. Codex says which plan it is on after each reply. **A part that was not written down is empty**, as in `claude//1a2b3c4d`: Claude Code has recorded it only since December 2026. PR Dash never guesses one.
 - Subagents are paid for as their session is, since their own transcripts do not say. What a forked session copied from another is left out.
 - `limits` is what each program last heard of its plan: Claude Code's from `~/.claude.json`, and Codex's from its transcripts. It is only as fresh as that, so each has its `readAt`.
+- `caches` has a line for each Claude Code session whose conversation is still in Claude's cache, open or closed: when it was last used, when it goes, and how many tokens it holds. It lasts an hour or five minutes from the last reply, whichever the transcript says it was written for. Codex does not say how long its own lasts, so its sessions have none.
 
 Only counts, times, how it was signed in, and the names of models, tools and repositories are taken, never what was said.
 
@@ -66,7 +67,7 @@ Routes:
 | `GET /samples?since=<ms>` | `{ "samples": [...] }`: readings newer than `since`, oldest first, from the last 15 minutes. Without `since`, all of them |
 | `GET /worktrees` | `{ "worktrees": [...] }`: memory and CPU by git worktree, and Docker's containers as one, measured every 5 seconds |
 | `GET /sessions` | `{ "sessions": [...] }`: the Claude Code and Codex sessions open on the machine, each with its `harness`, `claude` or `codex`, and its `tokens` where they are known |
-| `GET /usage?since=<ms>` | `{ "rows": [...], "limits": [...] }`: the tokens used in each hour from `since`, and what each plan signed in to here allows. See [Usage](#usage) |
+| `GET /usage?since=<ms>` | `{ "rows": [...], "limits": [...], "caches": [...] }`: the tokens used in each hour from `since`, what each plan signed in to here allows, and what Claude still has ready for each session. See [Usage](#usage) |
 | `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, and one `worktrees` event every 5 seconds, and one `sessions` event when those sessions change, each starting with the latest |
 
 Any other route is 404. A station sends no CORS headers and refuses any request carrying an `Origin` header with 403: only PR Dash's server reads it, and refusing browsers stops a website open on a tailnet device from reading the wake URL. `/stream` takes at most 8 readers at once and answers 503 beyond that.
