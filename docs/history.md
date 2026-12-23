@@ -4,7 +4,7 @@ PR Dash writes down what ran, where and for how long, once a minute for as long 
 
 The file can be deleted while PR Dash is closed. That loses the past and nothing else. The code is `src/server/history.ts` (the file) and `src/server/history-recorder.ts` (what goes in it).
 
-The sessions and machines are shown under **History** on the Agents page: a column for each of the last 30 days, and the timeline of the day picked (`src/web/history.tsx`). `/api/history` gives the days and `/api/history/:day` one of them. Today and yesterday are added up as they are read, so they are never behind. Nothing shows the totals from before those 30 days yet. The **Now** side draws each session's last two hours from it, and says how long the session has been working or waiting: `/api/agents/threads?shown=1` gives the last 24 hours as `recent`.
+The sessions and machines are shown under **History** on the Agents page: a column for each of the last 30 days, and the timeline of the day picked (`src/web/history.tsx`). `/api/history` gives the days and `/api/history/:day` one of them. Today and yesterday are added up as they are read, so they are never behind. Nothing shows the totals from before those 30 days yet. An open session draws its last two hours from it, and the **Now** side says how long the session has been working or waiting: `/api/agents/threads?shown=1` gives the last 24 hours as `recent`.
 
 | Table | One row for | Kept for |
 |---|---|---|

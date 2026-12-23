@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### A calmer Agents page
+
+The Agents page has three groups: what needs you, what is running, and everything else as Idle, with the oldest folded away. Only the ones that need you take more than a line. Point at a session for its tool, tokens, branch and last words; its last two hours are at the top of the session once you open it. The menu at the top right groups by machine or pull request instead.
+
+![The Agents page, with five sessions that need you above the running and idle ones](media/2026-12-23/calmer-agents.png)
+
 ### Health of a machine
 
 The Machines page has a Health side, which shows how much agent time went on builds and tests over the last 30 days and how much of it was lost because the machine was busy. Pick a day to see when jobs piled up. Below that is what slows down the most, and how much time a second machine, a bigger one or taking turns would win back. A devbox shows these once its station is updated.
@@ -14,11 +20,11 @@ The Machines page has a Health side, which shows how much agent time went on bui
 
 When an agent on the Agents page starts, stops or needs you, its line slides to its new place and stays lit for a moment, so you can follow it while several change at once. The list beside an open session does the same.
 
-![A session sliding from Waiting for you to Running once it is answered](media/2026-12-23/agent-moves.gif)
+![A session sliding down to Running once it is answered](media/2026-12-23/agent-moves.gif)
 
 ### Going cold
 
-A Claude session is cheapest to reply to within an hour of its last turn, before it has to read the whole conversation again. On the Agents page a ring beside each session's name shows how long is left and how many tokens it would read again. Pick Going cold at the top to list the most urgent first. A devbox shows these once its station is updated.
+A Claude session is cheapest to reply to within an hour of its last turn, before it has to read the whole conversation again. On the Agents page a session says so in its last ten minutes. Pick Going cold in the menu at the top right to list every one with time left, the most urgent first, with how many tokens it would read again. A devbox shows these once its station is updated.
 
 ![The Agents page, with the sessions going cold first](media/2026-12-23/going-cold.png)
 

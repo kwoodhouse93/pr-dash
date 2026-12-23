@@ -4,8 +4,8 @@ import { isStartingSession } from '../shared/agents.ts'
 import { formatTokens, tokenParts } from '../shared/tokens.ts'
 import { stepsSaid, isTalkProvider, type SessionRef, type Transcript, type TranscriptPart, transcriptParts } from '../shared/transcript.ts'
 import type { PullRequest } from '../shared/types.ts'
-import { type AgentGroup, type AgentLine, going, statusLabel, timeOf } from './agent-lines.ts'
-import { dollars, PullChip, usedBy } from './agent-parts.tsx'
+import { type AgentGroup, type AgentLine, going, statusLabel, timeOf, whenOf } from './agent-lines.ts'
+import { dollars, hasStrip, PullChip, Strip, usedBy } from './agent-parts.tsx'
 import { api } from './api.ts'
 import { CopyReply, SessionLinks, SessionReport, TryAgain, withCode } from './agents.tsx'
 import { formatExact } from './format.ts'
@@ -87,7 +87,7 @@ export function SessionPage({
             >
               <i className={`agent-dot ${other.status}`} aria-hidden="true" />
               <span>{other.title}</span>
-              <em>{timeOf(other, now).main}</em>
+              <em>{whenOf(other, now)}</em>
             </button>
           )),
         ])}
@@ -160,6 +160,7 @@ function Facts({ line, now }: { line: AgentLine; now: number }) {
   }
   if (costUsd !== null) facts.push(['Cost', dollars(costUsd)])
   if (branch) facts.push(['Branch', <code key="branch">{branch}</code>])
+  if (hasStrip(line.spans, now)) facts.push(['Last 2 hours', <Strip key="strip" spans={line.spans} now={now} />])
   return (
     <dl className="session-facts">
       {facts.map(([name, value, title]) => (

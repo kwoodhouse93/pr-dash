@@ -138,7 +138,7 @@ describe('agents page', () => {
       pull(1, [session({ agentId: 'done', status: 'finished' }), session({ agentId: 'busy', status: 'running' })]),
       pull(2, [session({ agentId: 'asks', status: 'waiting' }), session({ agentId: 'broke', status: 'failed' })]),
     ])
-    expect([...host.querySelectorAll('h2')].map((head) => head.textContent)).toEqual(['Waiting for you1', 'Running1', 'Failed1', 'Finished1'])
+    expect([...host.querySelectorAll('h2')].map((head) => head.textContent)).toEqual(['Needs you1', 'Running1', 'Idle2'])
     expect(host.querySelector('.agent-pull')?.textContent).toBe('app #2')
   })
 
@@ -160,12 +160,8 @@ describe('agents page', () => {
         thread({ threadId: 'thread-2', title: 'Watch the build', place: 'This Mac', status: 'paused' }),
       ],
     )
-    expect([...host.querySelectorAll('h2')].map((head) => head.textContent)).toEqual(['Waiting for you1', 'Running1', 'Between turns1'])
-    expect([...host.querySelectorAll('.agent-line:not(.agent-heads) .agent-where')].map((where) => where.firstChild?.textContent)).toEqual([
-      'devbox-ada',
-      'Cloud',
-      'This Mac',
-    ])
+    expect([...host.querySelectorAll('h2')].map((head) => head.textContent)).toEqual(['Needs you1', 'Running1', 'Idle1'])
+    expect([...host.querySelectorAll('.agent-where')].map((where) => where.textContent)).toEqual(['devbox-ada', 'Cloud', 'This Mac'])
     await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
     expect([...host.querySelectorAll<HTMLAnchorElement>('.session-head a')].map((link) => link.href)).toEqual([
       'https://github.com/acme/app/pull/9',
@@ -175,8 +171,9 @@ describe('agents page', () => {
 
   it('lists Claude Code open on a machine, with nothing to open it by', () => {
     const host = show([], [thread({ provider: 'claude', place: 'devbox-ada', status: 'paused', url: null })])
-    expect(host.querySelector('.agent-line:not(.agent-heads) .agent-where')?.textContent).toBe('devbox-adaClaude Code')
-    expect(host.querySelector('.agent-says')?.textContent).toBe('Between turns: Between turns')
+    expect(host.querySelector('.agent-where')?.textContent).toBe('devbox-ada')
+    expect(host.querySelector('.agent-card')?.textContent).toContain('Runs inClaude Code')
+    expect(host.querySelector('.agent-card p')).toBeNull()
     act(() => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
     expect(host.querySelector('.session-log')?.textContent).toBe('This conversation is in its terminal on devbox-ada.')
     expect(host.querySelector('.agent-links')?.childElementCount).toBe(0)
@@ -211,22 +208,16 @@ describe('agents page', () => {
       [pull(1, [session({ provider: 'inspect', agentId: 'mine', status: 'finished' })])],
       [flaky, thread({ provider: 'inspect', threadId: 'mine', status: 'finished', tookMs: 60_000, costUsd: 0.5 })],
     )
-    const rows = [...host.querySelectorAll('.agent-line:not(.agent-heads)')]
-    const told = rows.map((row) => [
-      row.querySelector('.agent-open')?.textContent,
-      row.querySelector('.agent-time')?.firstChild?.textContent,
-      row.querySelector('.agent-tokens')?.textContent,
-    ])
-    expect(told).toEqual([
-      ['CI failure', '1m', '$0.50'],
-      ['Flaky tests', '14m', '$1.36'],
-    ])
+    const told = Object.fromEntries(
+      [...host.querySelectorAll('.agent-line')].map((row) => [row.querySelector('.agent-open')?.textContent, row.querySelector('.agent-card')?.textContent]),
+    )
+    expect(told).toEqual({ 'CI failure': 'Runs inInspectTook1mCost$0.50', 'Flaky tests': 'Runs inInspectTook14mCost$1.36' })
   })
 
   it('lists a thread PR Dash started once, as its session', () => {
     const host = show([pull(1, [session({ provider: 't3', agentId: 'mine', status: 'waiting' })])], [thread({ threadId: 'mine', status: 'paused' })])
     expect(host.querySelectorAll('.agent-open')).toHaveLength(1)
-    expect(host.querySelector('h2')?.textContent).toBe('Between turns1')
+    expect(host.querySelector('h2')?.textContent).toBe('Idle1')
   })
 
   it('says what each is doing or asks, and how many tokens it used', () => {
@@ -238,8 +229,30 @@ describe('agents page', () => {
         thread({ threadId: 'asks', status: 'waiting', activity: { note: 'Keep the old name?', doing: null } }),
       ],
     )
-    expect([...host.querySelectorAll('.agent-says')].map((says) => says.textContent)).toEqual(['Needs input: Keep the old name?', 'Running: Running npm test'])
-    expect(host.querySelectorAll('.agent-tokens')[2]?.textContent).toBe('1M')
+    expect([...host.querySelectorAll('.agent-says')].map((says) => says.textContent)).toEqual(['Keep the old name?'])
+    expect([...host.querySelectorAll('.agent-now')].map((now) => now.textContent)).toEqual(['Running npm test'])
+    expect(host.querySelectorAll('.agent-card')[1]?.textContent).toContain('Tokens1M')
+  })
+
+  it('says when one goes cold only once it is soon, but always when that is what the page is sorted by', () => {
+    const cache = (minutes: number) => ({ at: Date.now(), until: Date.now() + minutes * 60_000 + 1000, tokens: 1000 })
+    const threads = [thread({ threadId: 'soon', status: 'paused', cache: cache(8) }), thread({ threadId: 'later', status: 'paused', cache: cache(40) })]
+    const told = (group: AgentsGroup) => [...show([], threads, group).querySelectorAll('.agent-cold')].map((cold) => cold.textContent)
+    expect(told('state')).toEqual(['Cold in8m'])
+    act(() => root?.unmount())
+    expect(told('cold')).toEqual(['Cold in8m1k', 'Cold in40m1k'])
+  })
+
+  it('shows a few of the idle ones until it is asked for the rest', () => {
+    const threads = Array.from({ length: 8 }, (_, index) => thread({ threadId: `idle-${index}`, status: 'paused' }))
+    const host = show([], threads)
+    expect(host.querySelector('h2')?.textContent).toBe('Idle8')
+    expect(host.querySelectorAll('.agent-line')).toHaveLength(5)
+    const more = host.querySelector<HTMLButtonElement>('.agents-more')!
+    expect(more.textContent).toBe('Show 3 more')
+    act(() => more.click())
+    expect(host.querySelectorAll('.agent-line')).toHaveLength(8)
+    expect(host.querySelector('.agents-more')).toBeNull()
   })
 
   it('groups by machine or pull request, with what has neither last', () => {
@@ -254,7 +267,7 @@ describe('agents page', () => {
     expect(heads('pull')).toEqual(['app #41', 'No pull request2'])
   })
 
-  it('puts T3 Code threads that stopped under Recent, last to stop first, whatever it is grouped by', async () => {
+  it('puts T3 Code threads that stopped under Recent, last to stop first, by machine or pull request, and with the idle ones by state', async () => {
     const ended = (threadId: string, hours: number, patch: Partial<AgentThread> = {}) =>
       thread({ threadId, title: threadId, status: 'finished', createdAt: '2026-10-20T10:00:00Z', tookMs: hours * 60 * 60_000, ...patch })
     const stopped = [
@@ -262,13 +275,13 @@ describe('agents page', () => {
       ended('last', 2, { activity: { note: 'All done.', doing: null } }),
       ended('bc-1', 3, { provider: 'cursor' }),
     ]
-    for (const group of ['state', 'machine', 'pull'] as const) {
+    for (const group of ['machine', 'pull', 'state'] as const) {
       const host = show([pull(1, [session({})])], [], group, stopped)
-      expect([...host.querySelectorAll('h2')].at(-1)?.textContent).toBe('Recent2')
-      const recent = [...host.querySelectorAll('[data-group="recent"]')]
+      expect([...host.querySelectorAll('h2')].at(-1)?.textContent).toBe(group === 'state' ? 'Idle2' : 'Recent2')
+      const recent = [...host.querySelectorAll(`[data-group="${group === 'state' ? 'idle' : 'recent'}"]`)]
       expect(recent.map((line) => line.querySelector('.agent-open')?.textContent)).toEqual(['last', 'first'])
-      expect(recent[0]?.querySelector('.agent-says')?.textContent).toBe('Finished: All done.')
-      if (group !== 'pull') act(() => root?.unmount())
+      expect(recent[0]?.querySelector('.agent-card p')?.textContent).toBe('All done.')
+      if (group !== 'state') act(() => root?.unmount())
     }
     // Once it has started again, the page says so before the list does.
     const talk = { items: [], earlier: null, ended: 'finished' as const, waiting: false, asks: null }
