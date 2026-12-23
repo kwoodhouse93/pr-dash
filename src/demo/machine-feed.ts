@@ -120,6 +120,19 @@ const SHAPES: Record<string, Shape> = {
     memory: (t) => 0.58 + 0.01 * wobble(t, 6),
     disk: 0.57,
     bootedAgo: 5 * 24 * HOUR,
+    open: (started) => [
+      {
+        harness: 'codex',
+        id: 'demo-search',
+        title: 'Make search forgive typos',
+        status: 'working',
+        worktree: '/Users/ada/code/web',
+        branch: 'spike/search-typos',
+        startedAt: started - 6 * 60_000,
+        viaT3: false,
+        tokens: demoTokens('gpt-6.1-sol', 6),
+      },
+    ],
   },
 }
 

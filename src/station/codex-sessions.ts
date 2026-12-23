@@ -32,6 +32,9 @@ type CodexThread = {
 type Call = (method: string, params: object) => Promise<unknown>
 export type AskCodex = <T>(use: (call: Call) => Promise<T>) => Promise<T>
 
+/** Where the server that every Codex terminal here shares is spoken to. */
+export const codexSocket = () => path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'app-server-control/app-server-control.sock')
+
 /** The open sessions among `threads`, newest first. `terminals` has the folder of each Codex terminal. */
 export function openThreads(threads: CodexThread[], terminals: string[]): OpenSession[] {
   const free = new Map<string, number>()
@@ -94,7 +97,7 @@ async function readTerminals(): Promise<string[]> {
 }
 
 export function createCodexSampler(options: { ask?: AskCodex | null; terminals?: () => Promise<string[]> } = {}): SessionSampler {
-  const socket = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'app-server-control/app-server-control.sock')
+  const socket = codexSocket()
   const terminals = options.terminals ?? readTerminals
   const ask: AskCodex = options.ask ?? ((use) => callOverSocket(socket, TIMEOUT_MS, use))
 

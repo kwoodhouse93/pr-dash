@@ -70,6 +70,17 @@ const TALKS: Record<string, Said[]> = {
       'Two tests make a refund and then read the time again to check it. When the minute turns over between the two, they differ.\n\nI would freeze the clock in `refund.test.ts`, as `invoice.test.ts` already does. Nothing in the refunds themselves is wrong.',
     ],
   ],
+  'demo-search': [
+    ['user', 'Searching for “recieved” finds nothing. Make search forgive a typo or two.'],
+    ['search', 'Searching for `searchOrders`'],
+    ['read', 'Reading `search.ts`'],
+    ['read', 'Reading `search.test.ts`'],
+    ['agent', 'Search matches whole words only. Postgres can rank by how alike two words are, so I’ll try that before adding anything new.'],
+    ['edit', 'Editing `search.ts`'],
+    ['edit', 'Editing `search.test.ts`'],
+    ['run', 'Running `npm test -- search`'],
+    ['agent', '“recieved” now finds “received”, and exact matches still come first. Checking how long it takes on a full table.'],
+  ],
   demo77ci: [
     ['user', 'Find why CI fails on this pull request, and fix it.'],
     ['run', 'Running `gh run view --log-failed`'],

@@ -13,6 +13,9 @@ const PONG = 10
 /** More than a list of sessions comes to; past it something is wrong. */
 const MAX_BYTES = 32 * 1024 * 1024
 
+/** The server answered, and turned the call down. Any other failure leaves it unknown whether the call was heard. */
+export class CallRefused extends Error {}
+
 /** A frame from a client, which has to be masked. */
 export function encodeFrame(opcode: number, payload: Buffer): Buffer {
   const size = payload.length
@@ -100,7 +103,7 @@ export function callOverSocket<T>(
           const call = message.method === undefined && typeof message.id === 'number' ? calls.get(message.id) : undefined
           if (!call) return
           calls.delete(message.id as number)
-          if (message.error) call.reject(new Error(message.error.message ?? 'The server refused.'))
+          if (message.error) call.reject(new CallRefused(message.error.message ?? 'The server refused.'))
           else call.resolve(message.result)
         }
       })

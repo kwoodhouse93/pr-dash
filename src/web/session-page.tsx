@@ -40,13 +40,18 @@ export function SessionPage({
   const { item, thread } = seen
   const threadOf = (): SessionRef | null => {
     const { source: provider } = seen
-    if (!isTalkProvider(provider)) return null
+    // Codex is spoken to through its server on the machine it runs on, and only this one's can be reached.
+    if (!isTalkProvider(provider) || (provider === 'codex' && !thread?.here)) return null
     if (thread) return { provider, threadId: thread.threadId, environmentId: thread.environmentId }
     return item && !isStartingSession(item.session) ? { provider, threadId: item.session.agentId, environmentId: item.session.environmentId } : null
   }
   const reads = threadOf()
   const conversation = useTranscript(reads, listed && going(seen.status))
   const line = lineNow(seen, listed, conversation.transcript, now)
+  // An open Codex session is never over, so it can be stopped only in a turn. Once its terminal has closed nobody would see
+  // what it asks to be allowed, so it is sent nothing then.
+  const terminal = reads?.provider === 'codex'
+  const stops = conversation.transcript?.ended === null && (!terminal || line.status === 'running' || line.status === 'waiting')
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -91,7 +96,7 @@ export function SessionPage({
               <PullChip key={`${pull.repo}#${pull.number}`} pull={pull} known={known} />
             ))}
             <div className="agent-links">
-              {reads && conversation.transcript?.ended === null ? <StopSession thread={reads} onSent={conversation.refresh} /> : null}
+              {reads && stops ? <StopSession thread={reads} onSent={conversation.refresh} /> : null}
               {item ? <TryAgain item={item} /> : null}
               {item ? <SessionLinks session={item.session} /> : null}
               {item ? <CopyReply session={item.session} /> : null}
@@ -104,7 +109,7 @@ export function SessionPage({
           </header>
           <Facts line={line} now={now} />
         </div>
-        <Body line={line} thread={reads} conversation={conversation} onConnect={onConnect} />
+        <Body line={line} thread={reads} writes={!terminal || (listed && going(line.status))} conversation={conversation} onConnect={onConnect} />
       </article>
     </div>
   )
@@ -160,11 +165,14 @@ function Facts({ line, now }: { line: AgentLine; now: number }) {
 function Body({
   line,
   thread: reads,
+  writes,
   conversation,
   onConnect,
 }: {
   line: AgentLine
   thread: SessionRef | null
+  /** Whether it can be sent a message. */
+  writes: boolean
   conversation: Conversation
   onConnect: () => void
 }) {
@@ -177,7 +185,7 @@ function Body({
         <LocalImagesContext.Provider value={reads.provider === 't3' && !reads.environmentId ? (src) => api.sessionImage(reads, src) : null}>
           <Log line={line} transcript={transcript} conversation={conversation} />
         </LocalImagesContext.Provider>
-        <SessionTalk thread={reads} asks={transcript.asks} onSent={conversation.refresh} onConnect={onConnect} />
+        {writes ? <SessionTalk thread={reads} asks={transcript.asks} onSent={conversation.refresh} onConnect={onConnect} /> : null}
       </>
     )
   }

@@ -24,6 +24,8 @@ export type AgentThread = {
   environmentId: string | null
   /** The machine it runs on, or Cloud. Null when that is not known. */
   place: string | null
+  /** It is open in a terminal on the machine the dashboard runs on. */
+  here?: boolean
   title: string
   status: ShownStatus
   /** Its pull requests that are not known to be closed, whether or not they are on a list here. */
