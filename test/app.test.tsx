@@ -209,6 +209,18 @@ describe('the dashboard', () => {
     expect(host.querySelector('.top h1')?.textContent).toBe('Merge queue')
   })
 
+  it('names the pages on the rail when its edge is double-clicked, and hides them the same way', async () => {
+    server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
+    const host = await open()
+    const named = () => host.querySelector('.page-rail')!.hasAttribute('data-names')
+    const doubleClick = () => act(async () => host.querySelector('.rail-edge')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    expect(named()).toBe(false)
+    await doubleClick()
+    expect(named()).toBe(true)
+    await doubleClick()
+    expect(named()).toBe(false)
+  })
+
   it('does not ask GitHub for anything until a repository is chosen', async () => {
     server.snapshot.mockResolvedValue(snapshot({ repos: [], pullRequests: [] }))
     const host = await open()

@@ -41,6 +41,8 @@ export type Preferences = {
   prLinks: PrLinkHost
   /** The colour theme. */
   theme: ThemeId
+  /** Whether the rail names each page beside its icon. */
+  railNames: boolean
   /** Whether buttons click when pressed. */
   sounds: boolean
   /** Which notices are shown. */
@@ -86,6 +88,7 @@ export function loadPreferences(): Preferences {
       settingsTab: SETTINGS_TABS.find((tab) => tab === raw.settingsTab) ?? 'repositories',
       prLinks: raw.prLinks === 'github' || raw.prLinks === 'graphite' ? raw.prLinks : 'dash',
       theme: themeOf(raw.theme).id,
+      railNames: raw.railNames === true,
       sounds: raw.sounds !== false,
       notifications: notificationsOf(raw.notifications),
       animations: animationsOf(raw.animations),
@@ -123,6 +126,7 @@ function fresh(): Preferences {
     settingsTab: 'repositories',
     prLinks: 'dash',
     theme: DEFAULT_THEME,
+    railNames: false,
     sounds: true,
     notifications: notificationsOf(null),
     animations: 'system',

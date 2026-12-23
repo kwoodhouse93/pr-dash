@@ -54,6 +54,12 @@ describe('dashboard preferences', () => {
     expect(loadPreferences().animations).toBe('system')
   })
 
+  it('shows the rail as icons until its names are asked for, and keeps the choice', () => {
+    expect(loadPreferences().railNames).toBe(false)
+    savePreferences({ ...loadPreferences(), railNames: true })
+    expect(loadPreferences().railNames).toBe(true)
+  })
+
   it('keeps button sounds off once switched off, and starts with them on', () => {
     expect(loadPreferences().sounds).toBe(true)
     savePreferences({ ...loadPreferences(), sounds: false })

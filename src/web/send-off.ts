@@ -36,7 +36,8 @@ export function pressBox(): Box | null {
 export async function sendOff(selector: string, from: Box | null, label: string, ready?: Promise<boolean>): Promise<void> {
   if (!from) return
   const button = () => document.querySelector(selector)
-  if (!(await flyParcel({ layer: document.body, from, label, to: () => shownBox(button()), ready, onTakeoff: whoosh }))) return
+  if (!(await flyParcel({ layer: document.body, from, label, to: () => shownBox(button()?.querySelector('svg') ?? button()), ready, onTakeoff: whoosh })))
+    return
   landed()
   markCaught(button())
 }

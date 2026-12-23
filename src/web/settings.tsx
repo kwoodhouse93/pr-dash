@@ -100,6 +100,8 @@ export function SettingsPage({
   onPrLinks = () => {},
   theme = DEFAULT_THEME,
   onTheme = () => {},
+  railNames = false,
+  onRailNames = () => {},
   sounds = true,
   onSounds = () => {},
   notifications,
@@ -159,6 +161,9 @@ export function SettingsPage({
   /** The colour theme in use. */
   theme?: ThemeId
   onTheme?: (theme: ThemeId) => void
+  /** Whether the rail names each page beside its icon. */
+  railNames?: boolean
+  onRailNames?: (on: boolean) => void
   /** Whether buttons click when pressed. */
   sounds?: boolean
   onSounds?: (on: boolean) => void
@@ -637,6 +642,21 @@ export function SettingsPage({
                   ) : null}
                 </div>
                 <Switch label="Seasonal themes" on={seasonal} onChange={onSeasonal} />
+              </div>
+            </section>
+            <section className="panel">
+              <header className="panel-head">
+                <h2>Layout</h2>
+              </header>
+              <div className="panel-row setting">
+                <h3>
+                  Show page names
+                  <InfoTip about="page names">
+                    Names each page beside its icon, down the left edge. Double-clicking the line beside the icons does the same. A narrow window shows only the
+                    icons.
+                  </InfoTip>
+                </h3>
+                <Switch label="Show page names" on={railNames} onChange={onRailNames} />
               </div>
             </section>
             <section className="panel">

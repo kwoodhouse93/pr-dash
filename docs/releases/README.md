@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### Page names
+
+Double-click the line to the right of the page icons to show each page's name beside its icon, and again to go back to icons alone. Settings has the same choice, as Show page names under Appearance. A narrow window always shows only the icons.
+
+![My PRs, with each page named beside its icon down the left edge](media/2026-12-23/page-names.png)
+
 ### From a machine to its sessions
 
 On the Machines page, click an agent in what runs on a machine to open its session on the Agents page.

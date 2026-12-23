@@ -44,6 +44,8 @@ export function PageRail({
   machines,
   settingsWants,
   now,
+  names,
+  onNames,
 }: {
   page: DashboardPage
   onPage: (page: DashboardPage) => void
@@ -56,21 +58,33 @@ export function PageRail({
   /** What Settings has to put right, or null. */
   settingsWants: string | null
   now: number
+  /** Whether each page is named beside its icon. A narrow window shows the icons alone either way. */
+  names: boolean
+  onNames: (names: boolean) => void
 }) {
   const open = useOpenFromFrame(onPage)
   const at = (name: DashboardPage) => ({ page: name, current: page === name, onPage: open })
   return (
-    <nav className="page-rail" aria-label="Pages">
-      <PageButton {...at('mine')} />
-      <PageButton {...at('review')} dot={reviews > 0 ? 'waiting' : null} says={reviews > 0 ? `${reviews} waiting for you` : null} />
-      <PageButton {...at('activity')} />
-      <hr />
-      <PageButton {...at('agents')} className="agents-tool" {...dotFor(agentsStatus(agents))} />
-      {trains?.source || page === 'releases' ? <PageButton {...at('releases')} {...dotFor(releasesStatus(trains, now))} /> : null}
-      <PageButton {...at('queue')} className="queue-tool" {...dotFor(queueStatus(queue))} />
-      {machines && wantsMachines(machines) ? <MachinesPageButton machines={machines} {...at('machines')} /> : null}
-      <PageButton {...at('settings')} className="page-last" dot={settingsWants ? 'waiting' : null} says={settingsWants} />
-    </nav>
+    <>
+      <nav className="page-rail" aria-label="Pages" data-names={names ? '' : undefined}>
+        <PageButton {...at('mine')} />
+        <PageButton {...at('review')} dot={reviews > 0 ? 'waiting' : null} says={reviews > 0 ? `${reviews} waiting for you` : null} />
+        <PageButton {...at('activity')} />
+        <hr />
+        <PageButton {...at('agents')} className="agents-tool" {...dotFor(agentsStatus(agents))} />
+        {trains?.source || page === 'releases' ? <PageButton {...at('releases')} {...dotFor(releasesStatus(trains, now))} /> : null}
+        <PageButton {...at('queue')} className="queue-tool" {...dotFor(queueStatus(queue))} />
+        {machines && wantsMachines(machines) ? <MachinesPageButton machines={machines} {...at('machines')} /> : null}
+        <PageButton {...at('settings')} className="page-last" dot={settingsWants ? 'waiting' : null} says={settingsWants} />
+      </nav>
+      {/* Settings has a switch for the same thing, for the keyboard and for screen readers. */}
+      <div
+        className="rail-edge"
+        aria-hidden="true"
+        title={names ? 'Double-click to hide page names' : 'Double-click to show page names'}
+        onDoubleClick={() => onNames(!names)}
+      />
+    </>
   )
 }
 
@@ -96,6 +110,7 @@ function PageButton({ page, current, onPage, className = '', dot = null, says = 
       onClick={() => onPage(page)}
     >
       <Icon name={PAGE_ICONS[page]} />
+      <span className="page-name">{PAGE_NAMES[page]}</span>
       {dot ? <i className="page-dot" data-tone={dot} /> : null}
     </button>
   )
