@@ -53,7 +53,9 @@ describe('threads for the Agents page', () => {
     ])
     expect(answer.threads).toMatchObject([
       { provider: 'claude', threadId: 's1', place: 'Ada', status: 'paused', url: null, createdAt: '1970-01-01T00:00:00.000Z' },
-      { provider: 'codex', threadId: 's2' },
+      { provider: 'codex', threadId: 's2', here: false },
     ])
+    const here = agentThreads({ open: new Map([['local', [{ ...session, harness: 'codex' as const }]]]) }, {}, [machine({ id: 'local', host: true })])
+    expect(here.threads[0]?.here).toBe(true)
   })
 })

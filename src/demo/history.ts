@@ -212,6 +212,7 @@ export function demoRecent(at: number): Record<string, HistorySpan[]> {
       ['waiting', 3],
     ],
     [sessionKey('codex', null, 'demo-codex')]: [['working', 11]],
+    [sessionKey('codex', null, 'demo-search')]: [['working', 6]],
   }
   return Object.fromEntries(
     Object.entries(stretches).map(([key, list]) => {

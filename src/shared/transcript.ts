@@ -1,9 +1,9 @@
 import type { AgentSessionStatus } from './types.ts'
 
 /** The providers whose sessions can be read, messaged and stopped from here. */
-export type TalkProvider = 't3' | 'inspect' | 'cursor'
+export type TalkProvider = 't3' | 'inspect' | 'cursor' | 'codex'
 
-export const isTalkProvider = (value: unknown): value is TalkProvider => value === 't3' || value === 'inspect' || value === 'cursor'
+export const isTalkProvider = (value: unknown): value is TalkProvider => value === 't3' || value === 'inspect' || value === 'cursor' || value === 'codex'
 
 /** One session: its provider, its id there, and its T3 Code environment when that is on another machine. */
 export type SessionRef = { provider: TalkProvider; threadId: string; environmentId: string | null }

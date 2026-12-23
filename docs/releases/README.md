@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### Codex conversations
+
+Open a Codex session that is running in a terminal on this Mac to read its conversation, send it a message or stop it, from the Agents page. When it asks to be allowed something, answer in its terminal. Codex on another machine is still read there.
+
+![A Codex session open in PR Dash, with a box to message it](media/2026-12-23/codex-session.png)
+
 ### Today's counts, on every page
 
 What you have merged and reviewed today, and the agents you have started, are back at the top right, and now on every page rather than only the two lists. Click a count to open its side of Activity.

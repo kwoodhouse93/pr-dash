@@ -1,7 +1,7 @@
 import type { AgentThread, AgentThreads } from '../shared/agent-threads.ts'
 import { sessionKey } from '../shared/agent-threads.ts'
 import { AGENT_PROVIDERS, isCloudProvider, LOCAL_ENVIRONMENT, providerEnabled, t3ThreadUrl } from '../shared/agents.ts'
-import type { MachineListing } from '../shared/machine-list.ts'
+import { HOST_MACHINE_ID, type MachineListing } from '../shared/machine-list.ts'
 import type { OpenSession } from '../shared/machines.ts'
 import type { AgentRouting, PullRequest } from '../shared/types.ts'
 import type { CloudSessions } from './cloud-sessions.ts'
@@ -67,6 +67,7 @@ export function agentThreads(
       threadId: session.id,
       environmentId: null,
       place: machines.find((item) => item.id === machine)?.name ?? null,
+      here: machine === HOST_MACHINE_ID,
       title: session.title,
       status: session.status === 'idle' ? 'paused' : session.status === 'working' ? 'running' : 'waiting',
       pulls: pull ? [{ repo: pull.repo, number: pull.number }] : [],

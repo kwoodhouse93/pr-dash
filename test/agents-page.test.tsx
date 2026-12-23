@@ -182,6 +182,29 @@ describe('agents page', () => {
     expect(host.querySelector('.agent-links')?.childElementCount).toBe(0)
   })
 
+  it('reads, messages and stops a Codex session open on this machine, and not one elsewhere', async () => {
+    const read = vi.spyOn(api, 'agentSession').mockResolvedValue({
+      items: [{ id: 'a', at: 0, type: 'agent', text: 'Looking', cut: false }],
+      earlier: null,
+      ended: null,
+      waiting: false,
+      asks: null,
+    })
+    const open = async (patch: Partial<AgentThread>) => {
+      const host = show([], [thread({ provider: 'codex', url: null, place: 'Ada', ...patch })])
+      await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+      const shown = [host.querySelector('.session-log')?.textContent, host.querySelector('.agent-links')?.textContent, !!host.querySelector('.session-talk')]
+      act(() => root!.unmount())
+      host.remove()
+      return shown
+    }
+    expect(await open({ here: false })).toEqual(['This conversation is in its terminal on Ada.', '', false])
+    expect(read).not.toHaveBeenCalled()
+    expect(await open({ here: true })).toEqual(['LookingWorking', 'Stop', true])
+    // Between turns there is nothing to stop.
+    expect(await open({ here: true, status: 'paused' })).toEqual(['Looking', '', true])
+  })
+
   it('says how long a cloud session took and what it cost, on its own line and on one started here', () => {
     const flaky = thread({ provider: 'inspect', threadId: 'flaky', title: 'Flaky tests', status: 'finished', tookMs: 14 * 60_000, costUsd: 1.36 })
     const host = show(
