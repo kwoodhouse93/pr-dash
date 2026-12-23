@@ -148,12 +148,16 @@ function loadListPreferences(raw: Partial<ListPreferences> | undefined): ListPre
 }
 
 const PAGES = new Set<DashboardPage>(['mine', 'review', 'activity', 'agents', 'machines', 'queue', 'releases', 'settings'])
+export const isPage = (name: unknown): name is DashboardPage => PAGES.has(name as DashboardPage)
 const CI = new Set<CiLevel>(['red', 'yellow', 'green', 'pending', 'none'])
 const REVIEW = new Set<Filters['review']>(['unmet', 'met', 'human', 'changes', 'none'])
 const FILTER_PARAMS = ['q', 'repo', 'ci', 'review', 'approved', 'initiative', 'awaiting', 'requested', 'approval', 'drafts']
 
-/** The address query for the open page and its filters. Anything at its default is left out. */
-export function locationSearch(prefs: Preferences): string {
+/** The pull request an address opens on the review page, by its key. */
+export const reviewIn = (search: string): string | null => new URLSearchParams(search).get('pull') || null
+
+/** The address query for the open page, its filters and the pull request being reviewed over it. Anything at its default is left out. */
+export function locationSearch(prefs: Preferences, review: string | null = null): string {
   const params = new URLSearchParams()
   if (prefs.page !== 'mine') params.set('view', prefs.page)
   if (prefs.page === 'activity' && prefs.activityView === 'agents') params.set('of', 'agents')
@@ -172,6 +176,7 @@ export function locationSearch(prefs: Preferences): string {
     if (filters.approvalNeeded) params.set('approval', 'needed')
     if (filters.hideDrafts) params.set('drafts', 'hide')
   }
+  if (review) params.set('pull', review)
   const text = params.toString()
   return text ? `?${text}` : ''
 }

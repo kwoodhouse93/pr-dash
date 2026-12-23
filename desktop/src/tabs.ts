@@ -38,6 +38,7 @@ import {
   type T3ConnectAction,
   type T3PromptAction,
 } from './t3-prompt.ts'
+import { Trail } from './trail.ts'
 import { pairingCode, startingAgent, t3ThreadUrl, type StartingAgent } from '../../src/shared/agents.ts'
 
 export const STRIP_HEIGHT = 40
@@ -82,6 +83,8 @@ type Tab = {
   landedAt: number | null
   /** Set while the tab shows T3 Code's approval page for the sign-in Settings started. */
   connect: T3Connect | null
+  /** Whether the user has pressed a key or the mouse in the tab since its page last moved. */
+  pressed: boolean
 }
 
 type T3Connect = {
@@ -169,6 +172,8 @@ export class Tabs {
   private overlay = false
   /** Tabs in the order they were last looked at, newest last. */
   private readonly visited: number[] = []
+  /** What Back and Forward move along. */
+  private readonly trail = new Trail()
   private fetching = false
   private queue: QueueSummary | null = null
   private snapshotTag: string | null = null
@@ -230,7 +235,7 @@ export class Tabs {
 
     ipcMain.on('dashboard', (event, command: string, rail?: unknown, bar?: unknown) => {
       if (event.sender !== this.dash) return
-      if (command === 'front') this.activate(this.dashboard.id)
+      if (command === 'front') this.activate(this.dashboard.id, true)
       else if (command === 'frame' && isLength(rail) && isLength(bar)) {
         this.frame = rail > 0 || bar > 0 ? { rail, bar } : null
         // A page that has just loaded knows neither.
@@ -324,7 +329,7 @@ export class Tabs {
 
   // The dashboard is one page that shows a list, settings or another of its pages, so this only asks it to switch.
   private showSettings() {
-    this.activate(this.dashboard.id)
+    this.activate(this.dashboard.id, true)
     void this.dash.executeJavaScript(raiseInPage('pr-dash:page', 'settings')).catch(() => undefined)
   }
 
@@ -731,6 +736,8 @@ export class Tabs {
     }
     const target = this.tabs[saved.active]
     if (target) this.activate(target.id)
+    this.trail.restart()
+    this.publish()
   }
 
   snapshot(): SavedTabs {
@@ -773,13 +780,27 @@ export class Tabs {
   }
 
   back() {
-    const history = this.page.navigationHistory
-    if (history.canGoBack()) history.goBack()
+    this.travel(-1)
   }
 
   forward() {
+    this.travel(1)
+  }
+
+  /** Goes along the trail, to another tab or another page of this one. Past its ends, the page may have history from before it was looked at. */
+  private travel(by: -1 | 1) {
+    const stop = this.trail.go(by)
+    if (!stop) {
+      const history = this.page.navigationHistory
+      if (by < 0 && history.canGoBack()) history.goBack()
+      else if (by > 0 && history.canGoForward()) history.goForward()
+      return
+    }
+    if (stop.tab !== this.activeId) this.bring(stop.tab)
     const history = this.page.navigationHistory
-    if (history.canGoForward()) history.goForward()
+    // A tab that was put away has only the page it is loading again.
+    if (history.getActiveIndex() !== stop.index && stop.index < history.length()) history.goToIndex(stop.index)
+    this.publish()
   }
 
   reload() {
@@ -841,6 +862,7 @@ export class Tabs {
       starting: options.starting ?? null,
       landedAt: null,
       connect: null,
+      pressed: false,
     }
     const at = options.after ? this.tabs.indexOf(options.after) + 1 : this.tabs.length
     this.tabs.splice(at, 0, tab)
@@ -878,6 +900,7 @@ export class Tabs {
     if (!view) return
     tab.view = null
     tab.loading = false
+    this.trail.slept(tab.id, tab.url)
     this.win.contentView.removeChildView(view)
     view.webContents.close()
   }
@@ -996,8 +1019,16 @@ export class Tabs {
       tab.settled = true
       this.publish()
     })
+    contents.on('input-event', (_event, input) => {
+      if (input.type === 'mouseDown' || input.type === 'rawKeyDown' || input.type === 'keyDown') tab.pressed = true
+    })
     const navigated = () => {
       const url = contents.getURL()
+      const history = contents.navigationHistory
+      const urls = history.getAllEntries().map((entry) => entry.url)
+      // The dashboard makes a step only for a page someone asked for, which may have been from the menu or a notice.
+      this.trail.moved(tab.id, { urls, index: history.getActiveIndex() }, { shown: tab.id === this.activeId, chosen: tab.pinned || tab.pressed })
+      tab.pressed = false
       if (url) tab.url = url
       const shown = tab.pinned ? null : prRef(tab.url)
       if (shown) tab.origin = shown.key
@@ -1034,8 +1065,8 @@ export class Tabs {
     if (params.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' })
     else if (params.selectionText.trim()) items.push({ role: 'copy' }, { type: 'separator' })
     items.push(
-      { label: 'Back', enabled: contents.navigationHistory.canGoBack(), click: () => contents.navigationHistory.goBack() },
-      { label: 'Forward', enabled: contents.navigationHistory.canGoForward(), click: () => contents.navigationHistory.goForward() },
+      { label: 'Back', enabled: this.canGo(-1), click: () => this.back() },
+      { label: 'Forward', enabled: this.canGo(1), click: () => this.forward() },
       { label: 'Reload', click: () => contents.reload() },
       { type: 'separator' },
       { label: 'Open Page in Browser', click: () => void shell.openExternal(shareUrl(contents.getURL())) },
@@ -1046,7 +1077,20 @@ export class Tabs {
     Menu.buildFromTemplate(items).popup({ window: this.win })
   }
 
-  private activate(id: number) {
+  private canGo(by: -1 | 1): boolean {
+    const history = this.page.navigationHistory
+    return this.trail.can(by) || (by < 0 ? history.canGoBack() : history.canGoForward())
+  }
+
+  /** Puts a tab in front as a step of its own. `forPage` is set when the dashboard is on its way to another of its pages. */
+  private activate(id: number, forPage = false) {
+    const tab = this.tabs.find((item) => item.id === id)
+    if (!tab) return
+    this.trail.showed(id, tab.url, forPage)
+    this.bring(id)
+  }
+
+  private bring(id: number) {
     if (!this.tabs.some((tab) => tab.id === id)) return
     const previous = this.active
     if (previous.id !== id) {
@@ -1083,6 +1127,7 @@ export class Tabs {
     // The window is going, and its pages with it. The tabs are kept as they were saved.
     if (this.win.isDestroyed() || this.dashboard.view?.webContents?.isDestroyed() !== false) return
     this.tabs.splice(index, 1)
+    this.trail.closed(id)
     for (const other of this.tabs) if (other.parent === id) other.parent = null
     this.visited.splice(0, this.visited.length, ...this.visited.filter((item) => item !== id))
     if (tab.view) this.win.contentView.removeChildView(tab.view)
@@ -1127,7 +1172,6 @@ export class Tabs {
   private publish() {
     if (this.chrome.webContents.isDestroyed()) return
     if (!this.chrome.webContents.isLoading()) this.dockIcon.show(iconState(this.data, this.queue))
-    const contents = this.page
     const model = this.model()
     this.chrome.webContents.send('state', {
       tabs: model.strip,
@@ -1137,8 +1181,8 @@ export class Tabs {
       width: this.sidebar.width,
       grouping: GROUPINGS.find((item) => item.value === this.sidebar.grouping)!.label,
       activeId: this.activeId,
-      canGoBack: contents.navigationHistory.canGoBack(),
-      canGoForward: contents.navigationHistory.canGoForward(),
+      canGoBack: this.canGo(-1),
+      canGoForward: this.canGo(1),
       external: !this.active.pinned,
       updateReady: this.updateReady,
       fullscreen: this.win.isFullScreen(),

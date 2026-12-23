@@ -19,7 +19,9 @@ import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
 import { CommandBox } from './command-box.tsx'
 import { MachinesPage } from './machines.tsx'
 import { MenuProvider } from './menus.tsx'
-import { loadPreferences, locationSearch, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
+import { useReviewPage } from './diff/open.ts'
+import { atPlace, placeIn, placeOf, recordPlace } from './places.ts'
+import { loadPreferences, locationSearch, type Preferences, reviewIn, savePreferences, withLocation, type DashboardPage } from './prefs.ts'
 import { reportFrame } from './desktop-window.ts'
 import { askDesktopPermission, markInFront, setNotifications, type NotificationKind } from './notifications.ts'
 import { PAGE_NAMES, PageRail } from './page-rail.tsx'
@@ -78,7 +80,7 @@ const LANDING_MS = 1500
 const LANDED_NEWS_MS = 10 * 60 * 1000
 
 export function App() {
-  const [prefs, setPrefs] = useState(() => withLocation(loadPreferences(), window.location.search))
+  const [prefs, setPrefs] = useState(() => atPlace(withLocation(loadPreferences(), window.location.search), placeIn(window.history.state)))
   const snapshot = useSnapshot(prefs.page)
   const { data, booting, refreshing, status, progress, sync, setSync, refresh, mutate } = snapshot
   const [now, setNow] = useState(() => Date.now())
@@ -102,16 +104,7 @@ export function App() {
   const christmas = activeChristmas(prefs.christmas, prefs.seasonal, today)
   useChristmasEffects(christmas)
 
-  useEffect(() => {
-    savePreferences(prefs)
-    const search = locationSearch(prefs)
-    if (search === window.location.search) return
-    try {
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${search}${window.location.hash}`)
-    } catch {
-      // Browsers cap how often the address may change. The next change catches up.
-    }
-  }, [prefs])
+  useEffect(() => savePreferences(prefs), [prefs])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15_000)
@@ -142,7 +135,7 @@ export function App() {
   useEffect(() => {
     toastSyncWarning(data?.warning ?? null, {
       onRetry: () => void refresh({ force: true }),
-      onSettings: () => setPrefs((current) => ({ ...current, page: 'settings' })),
+      onSettings: () => go({ page: 'settings' }),
     })
   }, [data?.warning, prefs.notifications.problems])
 
@@ -159,7 +152,7 @@ export function App() {
   useEffect(() => {
     toastHeld(heldEntries, {
       onRetry: (entryId) => void changeQueue(() => api.retryMerge(entryId)),
-      onView: () => setPrefs((current) => ({ ...current, page: 'queue' })),
+      onView: () => go({ page: 'queue' }),
     })
   }, [heldKey, prefs.notifications.held])
 
@@ -205,14 +198,16 @@ export function App() {
   if (isListName(page)) lastList.current = page
   // The list on screen. Every other page works from your own.
   const list: ListName = page === 'review' ? 'review' : 'mine'
+  // A session is left to find its own place, and the list of them keeps its place meanwhile.
+  const inSession = page === 'agents' && prefs.agentsView === 'now' && prefs.agentsSession !== null
   useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = scrolls.current[page] ?? 0
-  }, [page])
+    if (scrollRef.current && !inSession) scrollRef.current.scrollTop = scrolls.current[page] ?? 0
+  }, [page, inSession])
   // The desktop app's sidebar links to the agents, the release trains, the queue and settings, and back to the list.
   useEffect(() => {
     return onDesktopEvent(window, 'pr-dash:page', (detail) => {
       const target = DESKTOP_PAGES.find((item) => item === detail)
-      if (target) setPrefs((current) => ({ ...current, page: target === 'list' ? lastList.current : target }))
+      if (target) go({ page: target === 'list' ? lastList.current : target })
     })
   }, [])
   // The desktop app pairs with T3 Code from a tab, and says so here, where the setting is kept.
@@ -228,7 +223,7 @@ export function App() {
         })
       }
       if (detail?.prompt === false) setPrefs((current) => ({ ...current, t3PairPrompt: false }))
-      if (detail?.show === true) setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'agents' }))
+      if (detail?.show === true) go({ page: 'settings', settingsTab: 'agents' })
     })
   }, [])
   const viewPrefs = prefs.views[list]
@@ -365,7 +360,25 @@ export function App() {
     return new Map([...keys].map(([id, set]) => [id, set.size]))
   }, [mine, review])
   const prByKey = useMemo(() => new Map(prs.map((pr) => [pr.key, pr])), [prs])
-  const reviewable = useMemo(() => [...mine, ...review], [mine, review])
+  const reviewable = useMemo(() => new Map([...mine, ...review].map((pr) => [pr.key, pr])), [mine, review])
+  const [firstReview] = useState(() => reviewIn(window.location.search))
+  const reviewPage = useReviewPage(reviewable, loaded, firstReview)
+  const reviewKey = reviewPage.key
+  useEffect(() => {
+    // One being read from GitHub may turn out not to open, so it is a step only once it has.
+    if (!reviewPage.opening) recordPlace(placeOf(prefs, reviewKey), locationSearch(prefs, reviewKey), reviewPage.unreadable)
+  }, [prefs, reviewKey, reviewPage.opening, reviewPage.unreadable])
+  const { leave: leaveReview, restore: restoreReview } = reviewPage
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      const place = placeIn(event.state)
+      if (!place) return
+      setPrefs((current) => atPlace(current, place))
+      restoreReview(place.review)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [restoreReview])
   const viewer = data?.viewer ?? null
   const flat = useMemo(() => new Set(viewPrefs.flat), [viewPrefs.flat])
   const outline = useMemo(
@@ -402,6 +415,12 @@ export function App() {
       }
     })
   }, [])
+
+  /** Goes to a page from a notice or the desktop app's window, which can be used while a review is open over the page. */
+  function go(patch: Partial<Preferences>) {
+    leaveReview()
+    setPrefs((current) => ({ ...current, ...patch }))
+  }
 
   function patchFilters(patch: Partial<Filters>) {
     setPrefs((current) => {
@@ -496,7 +515,8 @@ export function App() {
             <Shortcuts open={shortcutsOpen} onOpen={openShortcuts} onClose={closeShortcuts} />
             <ChristmasProvider value={christmas}>
               <ReviewPageProvider
-                prs={reviewable}
+                review={reviewPage}
+                prByKey={reviewable}
                 viewer={viewer}
                 onFeedback={applyFeedback}
                 onRefreshPr={refreshPr}
@@ -587,7 +607,7 @@ export function App() {
                         className="scroll"
                         ref={scrollRef}
                         onScroll={(event) => {
-                          scrolls.current[page] = event.currentTarget.scrollTop
+                          if (!inSession) scrolls.current[page] = event.currentTarget.scrollTop
                         }}
                       >
                         {page === 'settings' ? (

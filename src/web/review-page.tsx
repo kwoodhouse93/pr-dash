@@ -2,19 +2,15 @@ import { type ReactNode, useEffect, useMemo } from 'react'
 import type { FeedbackCounts } from '../shared/feedback.ts'
 import type { AgentRouting, PullRequest } from '../shared/types.ts'
 import { AgentProvider, type StartAgent } from './agent-launch.tsx'
-import { useReviewPage } from './diff/open.ts'
-import { unsentOn } from './diff/store.ts'
+import type { ReviewPage } from './diff/open.ts'
 import { DiffView } from './diff/view.tsx'
 import { FeedbackProvider } from './feedback.tsx'
 import { OpenReviewContext } from './pr-links.tsx'
-import { toastUnsent } from './toasts.tsx'
 
-/**
- * The review page, over whichever page is showing. Pull requests on either list open at once; any other is read
- * from GitHub first.
- */
+/** The review page, over whichever page is showing. */
 export function ReviewPageProvider({
-  prs,
+  review,
+  prByKey,
   viewer,
   onFeedback,
   onRefreshPr,
@@ -23,8 +19,9 @@ export function ReviewPageProvider({
   onStartAgent,
   children,
 }: {
-  /** Both lists, so a pull request opens whichever page is showing. */
-  prs: PullRequest[]
+  review: ReviewPage
+  /** Both lists. */
+  prByKey: Map<string, PullRequest>
   viewer: string | null
   onFeedback: (key: string, counts: FeedbackCounts) => void
   onRefreshPr: (key: string) => Promise<void>
@@ -34,24 +31,12 @@ export function ReviewPageProvider({
   onStartAgent: StartAgent
   children: ReactNode
 }) {
-  const prByKey = useMemo(() => new Map(prs.map((pr) => [pr.key, pr])), [prs])
-  const review = useReviewPage(prByKey)
   useEffect(() => {
     document.documentElement.classList.toggle('opening-review', review.opening)
   }, [review.opening])
   const pr = review.pr
-  const { stack, close } = review
-  const opener = useMemo(
-    () => ({
-      open: review.open,
-      shown: pr?.key ?? null,
-      close: () => {
-        if (pr) toastUnsent(unsentOn(stack.length > 0 ? stack : [pr]))
-        close()
-      },
-    }),
-    [review.open, pr, stack, close],
-  )
+  const shown = pr?.key ?? null
+  const opener = useMemo(() => ({ open: review.open, shown, close: review.leave }), [review.open, shown, review.leave])
   return (
     <OpenReviewContext.Provider value={opener}>
       {children}
@@ -66,6 +51,7 @@ export function ReviewPageProvider({
               stack={review.stack}
               below={review.below}
               switched={review.switched}
+              resumed={review.resumed}
               loadDiff={review.loadDiff}
               onOpen={review.step}
               onClose={review.close}

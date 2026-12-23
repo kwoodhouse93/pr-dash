@@ -55,6 +55,8 @@ export type DiffActions = {
   onEdit: (path: string, lines: DiffLine[], draft: DraftComment) => void
   onDelete: (id: string) => void
   onCancel: () => void
+  /** What has been typed so far in the comment box. */
+  onTyped: (text: string) => void
   onSave: (text: string) => void
   onCommentNow: (text: string) => Promise<void>
   onReply: (threadId: string, body: string) => Promise<void>
@@ -834,7 +836,10 @@ function LineComposer({ composer }: { composer: Composer }) {
         placeholder="Write a comment. Markdown is supported."
         ariaLabel="Comment"
         disabled={pending}
-        onChange={setText}
+        onChange={(next) => {
+          setText(next)
+          actions.onTyped(next)
+        }}
       />
       {error ? <p className="launch-error">{error}</p> : null}
       <div className="thread-actions">
