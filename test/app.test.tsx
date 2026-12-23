@@ -221,6 +221,28 @@ describe('the dashboard', () => {
     expect(named()).toBe(false)
   })
 
+  it("follows a drag of the rail's edge, and settles at the nearer width when let go", async () => {
+    server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
+    const host = await open()
+    const rail = host.querySelector<HTMLElement>('.page-rail')!
+    const edge = host.querySelector<HTMLElement>('.rail-edge')!
+    edge.setPointerCapture = () => {}
+    const send = (type: string, clientX: number) => act(async () => edge.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, pointerId: 1 })))
+    const drag = async (from: number, to: number) => {
+      await send('pointerdown', from)
+      await send('pointermove', to)
+      const during = rail.style.width
+      await send('lostpointercapture', to)
+      expect(rail.style.width).toBe('')
+      return [during, rail.hasAttribute('data-names')]
+    }
+    expect(await drag(46, 48)).toEqual(['', false])
+    expect(await drag(46, 76)).toEqual(['78px', false])
+    expect(await drag(46, 400)).toEqual(['164px', true])
+    expect(await drag(162, 142)).toEqual(['144px', true])
+    expect(await drag(162, 0)).toEqual(['48px', false])
+  })
+
   it('does not ask GitHub for anything until a repository is chosen', async () => {
     server.snapshot.mockResolvedValue(snapshot({ repos: [], pullRequests: [] }))
     const host = await open()

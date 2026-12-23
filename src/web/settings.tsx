@@ -652,8 +652,8 @@ export function SettingsPage({
                 <h3>
                   Show page names
                   <InfoTip about="page names">
-                    Names each page beside its icon, down the left edge. Double-clicking the line beside the icons does the same. A narrow window shows only the
-                    icons.
+                    Names each page beside its icon, down the left edge. Dragging or double-clicking the line beside the icons does the same. A narrow window
+                    shows only the icons.
                   </InfoTip>
                 </h3>
                 <Switch label="Show page names" on={railNames} onChange={onRailNames} />
