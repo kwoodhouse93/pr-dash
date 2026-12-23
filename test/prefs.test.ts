@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { atPlace, placeIn, placeOf } from '../src/web/places.ts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadPreferences, locationSearch, savePreferences, withLocation } from '../src/web/prefs.ts'
 
@@ -112,6 +113,16 @@ describe('dashboard preferences', () => {
     expect(history).toMatchObject({ page: 'agents', agentsView: 'history' })
     expect(locationSearch(history)).toBe('?view=agents&of=history')
     expect(withLocation(history, '?view=agents').agentsView).toBe('now')
+  })
+
+  it('keeps which side of Machines is open in the address, and for Back', () => {
+    const health = withLocation(loadPreferences(), '?view=machines&of=health')
+    expect(health).toMatchObject({ page: 'machines', machinesView: 'health' })
+    expect(locationSearch(health)).toBe('?view=machines&of=health')
+    expect(withLocation(health, '?view=machines').machinesView).toBe('now')
+    const place = placeOf(health, null)
+    expect(place.side).toBe('health')
+    expect(atPlace(loadPreferences(), placeIn({ place }))).toMatchObject({ page: 'machines', machinesView: 'health' })
   })
 
   it('opens the list an address describes, whatever was saved', () => {

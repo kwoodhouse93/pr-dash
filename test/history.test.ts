@@ -110,6 +110,19 @@ describe('the history file', () => {
     expect(rows('SELECT hour FROM usage_hours UNION ALL SELECT hour FROM plan_hours')).toEqual([])
   })
 
+  it('keeps each heavy command once, given again or not, and finds those still going at a time', () => {
+    const at = Date.UTC(2026, 10, 30, 10)
+    const job = (over: object) => ({ at, ms: 60_000, kind: 'Go tests', session: 'a', project: 'ledger', ...over })
+    history.use('box', { rows: [], limits: [], jobs: [job({}), job({ at: at + 120_000, project: null })] })
+    history.use('box', { rows: [], limits: [], jobs: [job({})] })
+    history.use('box', { rows: [], limits: [] })
+    expect(history.jobs(at + 30_000)).toEqual([
+      { machine: 'box', ...job({}) },
+      { machine: 'box', ...job({ at: at + 120_000, project: null }) },
+    ])
+    expect(history.jobs(at + 90_000)).toHaveLength(1)
+  })
+
   it('counts each minute by what the session was doing, and none twice', () => {
     history.record(NOON, [moment()], [machineMinute(NOON)])
     history.record(NOON + 20_000, [moment()], [machineMinute(NOON)])

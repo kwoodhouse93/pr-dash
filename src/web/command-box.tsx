@@ -326,7 +326,7 @@ function useCommandItems(
     page('agents', { agentsView: 'now', agentsSession: null }, 'sessions threads'),
     ...(releases ? [releasesPage()] : []),
     page('queue'),
-    ...(machines && wantsMachines(machines) ? [page('machines', {}, 'devbox devboxes')] : []),
+    ...(machines && wantsMachines(machines) ? [page('machines', { machinesView: 'now' }, 'devbox devboxes')] : []),
     page('usage', {}, 'cost spend tokens limits subscription plan'),
     page('settings', wantedTab ? { settingsTab: wantedTab } : {}, 'preferences'),
     { id: 'shortcuts', group: 'Go to', icon: 'keyboard', label: 'Keyboard shortcuts', keywords: ['keys help'], run: onShortcuts },

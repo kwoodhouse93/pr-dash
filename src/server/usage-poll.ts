@@ -19,12 +19,12 @@ export function startUsagePoll(
   { local = createUsageReader(), fetcher = (...args) => fetch(...args) }: { local?: UsageReader; fetcher?: typeof fetch } = {},
 ): { caches(): Map<string, SessionCache[]>; stop(): void } {
   const caches = new Map<string, SessionCache[]>()
+  // A machine that starts to tell of jobs has older ones to tell of too, so it is asked once for everything.
+  const jobs = new Map<string, 'behind' | 'whole'>()
   const asking = new Set<string>()
   const failing = new Set<string>()
 
-  async function ask(machine: MachineListing): Promise<MachineUsage | null> {
-    const until = history.usedUntil(machine.id)
-    const since = until === null ? 0 : until - AGAIN_MS
+  async function ask(machine: MachineListing, since: number): Promise<MachineUsage | null> {
     if (machine.host) return local.read(since)
     const response = await fetcher(`${machine.stationUrl}/usage?since=${since}`, { signal: AbortSignal.timeout(ANSWER_MS) })
     if (response.status === 404) return null
@@ -36,8 +36,11 @@ export function startUsagePoll(
     if (asking.has(machine.id)) return
     asking.add(machine.id)
     try {
-      const usage = await ask(machine)
+      const until = history.usedUntil(machine.id)
+      const since = until === null || jobs.get(machine.id) === 'behind' ? 0 : until - AGAIN_MS
+      const usage = await ask(machine, since)
       if (usage) {
+        if (usage.jobs && jobs.get(machine.id) !== 'whole') jobs.set(machine.id, since === 0 ? 'whole' : 'behind')
         caches.set(machine.id, usage.caches ?? [])
         history.use(machine.id, usage)
       }

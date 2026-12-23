@@ -327,5 +327,15 @@ export type SessionCache = {
   tokens: number
 }
 
-/** `caches` has the ones not yet gone, and is left out by an older station. */
-export type MachineUsage = { rows: UsageRow[]; limits: PlanLimits[]; caches?: SessionCache[] }
+/** A heavy command an agent waited for, such as a build. Only what kind of work it was is known, never its words. */
+export type Job = {
+  at: number
+  ms: number
+  /** Such as `Go tests`. */
+  kind: string
+  session: string
+  project: string | null
+}
+
+/** `caches` has the ones not yet gone. An older station leaves out it, `jobs`, or both. */
+export type MachineUsage = { rows: UsageRow[]; limits: PlanLimits[]; caches?: SessionCache[]; jobs?: Job[] }

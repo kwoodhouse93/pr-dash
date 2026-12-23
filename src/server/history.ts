@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ThreadSource } from '../shared/agent-threads.ts'
-import type { MachineUsage, ModelTokens, PlanLimits } from '../shared/machines.ts'
+import type { Job, MachineUsage, ModelTokens, PlanLimits } from '../shared/machines.ts'
 import type { CloudUsage, UsageTotal } from '../shared/usage.ts'
 import type { GraphqlBudget, GraphqlSpend } from '../shared/budget.ts'
 import { tokenTotal } from '../shared/tokens.ts'
@@ -79,6 +79,8 @@ export type History = {
   use(machine: string, usage: MachineUsage): void
   /** The latest hour a machine has said anything was used in. */
   usedUntil(machine: string): number | null
+  /** The heavy commands that were still going then or began since, by when they began, with each machine by its id. */
+  jobs(from: number): (Job & { machine: string })[]
   /** What was used from then on, with each machine by its id. */
   used(from: number): UsageTotal[]
   /** The last that was heard of each plan since then. */
@@ -186,6 +188,15 @@ const TABLES = `
     cache_write_long INTEGER NOT NULL,
     output INTEGER NOT NULL,
     PRIMARY KEY (machine, hour, session, model, tool, project, payer)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS jobs (
+    machine TEXT NOT NULL,
+    session TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    ms INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    project TEXT NOT NULL,
+    PRIMARY KEY (machine, session, at)
   ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS plan_hours (
     payer TEXT NOT NULL,
@@ -370,6 +381,9 @@ export function openHistory(file = historyPath()): History {
     SELECT source, count(*) AS sessions, sum(reported_cost_usd) AS costUsd, sum(NULLIF(token_count, 0)) AS tokens
     FROM sessions WHERE started_at >= ? GROUP BY source ORDER BY source
   `)
+  const writeJob = db.prepare('INSERT OR REPLACE INTO jobs (machine, session, at, ms, kind, project) VALUES (?, ?, ?, ?, ?, ?)')
+  const readJobs = db.prepare("SELECT machine, session, at, ms, kind, NULLIF(project, '') AS project FROM jobs WHERE at + ms >= ? ORDER BY at")
+  const dropOldJobs = db.prepare('DELETE FROM jobs WHERE at < ?')
   const dropOldUsed = db.prepare('DELETE FROM usage_hours WHERE hour < ?')
   const dropOldPlans = db.prepare('DELETE FROM plan_hours WHERE hour < ?')
 
@@ -385,7 +399,7 @@ export function openHistory(file = historyPath()): History {
   }
 
   return {
-    use(machine, { rows, limits }) {
+    use(machine, { rows, limits, jobs = [] }) {
       together(() => {
         for (const row of rows) dropUsed.run(machine, row.hour, row.session)
         for (const row of rows)
@@ -404,8 +418,10 @@ export function openHistory(file = historyPath()): History {
             row.output,
           )
         for (const plan of limits) writePlan.run(plan.payer, Math.floor(plan.readAt / HOUR_MS) * HOUR_MS, plan.readAt, JSON.stringify(plan))
+        for (const job of jobs) writeJob.run(machine, job.session, job.at, job.ms, job.kind, job.project ?? '')
       })
     },
+    jobs: (from) => readJobs.all(from) as (Job & { machine: string })[],
     used: (from) => readUsed.all(from) as UsageTotal[],
     plans: (from) => (readPlans.all(from) as { limits: string }[]).map((row) => JSON.parse(row.limits) as PlanLimits),
     reported: (from) => readReported.all(from) as CloudUsage[],
@@ -477,6 +493,7 @@ export function openHistory(file = historyPath()): History {
         dropSessionMinutes.run(minutesFrom)
         dropMachineMinutes.run(minutesFrom)
         dropWindows.run(at - MINUTES_KEPT_MS)
+        dropOldJobs.run(at - SESSIONS_KEPT_MS)
         dropOldUsed.run(at - SESSIONS_KEPT_MS)
         dropOldPlans.run(at - SESSIONS_KEPT_MS)
         dropSessions.run(at - SESSIONS_KEPT_MS, at - SESSIONS_KEPT_MS)

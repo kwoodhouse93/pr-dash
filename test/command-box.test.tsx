@@ -197,7 +197,7 @@ describe('the command box', () => {
     type('machines')
     expect(labels()[0]).toBe('Machines')
     key('Enter')
-    expect(on.go).toHaveBeenCalledWith({ page: 'machines' })
+    expect(on.go).toHaveBeenCalledWith({ page: 'machines', machinesView: 'now' })
   })
 
   it('lists Releases only once trains are set up', () => {

@@ -65,3 +65,18 @@ it('passes over an older station, and says once that a machine cannot be read', 
   expect(use).not.toHaveBeenCalled()
   expect(errors).toHaveBeenCalledTimes(1)
 })
+
+it('asks once for everything when a machine starts to tell of its jobs', async () => {
+  const since: string[] = []
+  let answer: MachineUsage = NOTHING
+  const asked = async (url: string) => {
+    since.push(url.split('=')[1]!)
+    return Response.json(answer)
+  }
+  start([machine('box')], asked, 10 * HOUR)
+  await vi.advanceTimersByTimeAsync(1)
+  answer = { ...NOTHING, jobs: [] }
+  await vi.advanceTimersByTimeAsync(4 * MINUTE_MS)
+  const late = String(8 * HOUR)
+  expect(since).toEqual([late, late, '0', late, late])
+})

@@ -4332,3 +4332,35 @@ a.ship-status:hover { text-decoration: underline; }
 .release-hold p { margin: 0; }
 .release-hold p + p { margin-top: 2px; }
 .release-hold p > span { margin-left: 4px; color: var(--faint); font-size: 14px; }
+
+/* Machines: how each has coped. */
+.fleet-page b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.fleet-page small { color: var(--muted); font-size: 13px; }
+.fleet-page i:is(.lost, .more) { background: var(--red); }
+.fleet-page i.worked { background: var(--line-hover); }
+.fleet-page i.two { background: var(--amber); }
+.fleet-page .fleet-day i.one { background: var(--muted); }
+.fleet-page i.alone { background: var(--green); }
+.fleet-page .fleet-slowed i.one, .fleet-page .act-panel:has(.fleet-slowed) .act-legend i.one { background: var(--amber); }
+.fleet-machines { width: fit-content; }
+.fleet-day { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.fleet-day h3 { margin: 0; font-size: 15px; font-weight: 500; }
+.fleet-steps { display: flex; align-items: flex-end; gap: 1px; height: 72px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+.fleet-steps i { flex: 1; min-width: 0; border-radius: 1px 1px 0 0; }
+.fleet-hours { position: relative; height: 18px; margin-top: 4px; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fleet-hours span { position: absolute; }
+.panel ul:is(.fleet-slowed, .fleet-fixes) { margin: 10px 0 0; padding: 0; list-style: none; }
+.panel ul:is(.fleet-slowed, .fleet-fixes) li { display: grid; align-items: center; gap: 14px; padding: 6px 0; font-size: 15px; }
+.panel ul.fleet-slowed li { grid-template-columns: minmax(0, 190px) 1fr 130px 82px; }
+.panel ul.fleet-fixes li { grid-template-columns: minmax(0, 290px) 1fr 82px 82px; }
+.fleet-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fleet-dots { height: 2px; background: var(--line); border-radius: 1px; }
+.fleet-dots > span { position: relative; display: block; margin: 0 6px; }
+.fleet-dots i { position: absolute; top: -4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; }
+.fleet-times, .fleet-lost, .fleet-saved { color: var(--muted); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .panel ul.fleet-slowed li { grid-template-columns: 1fr auto auto; }
+  .fleet-dots { display: none; }
+  .panel ul.fleet-fixes li { grid-template-columns: 1fr auto auto; }
+  .fleet-fixes .act-repo-bar { display: none; }
+}

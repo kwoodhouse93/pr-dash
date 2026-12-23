@@ -1,4 +1,5 @@
 import type { AgentsView } from './history.tsx'
+import type { MachinesView } from './machines.tsx'
 import type { ActivityView } from './activity.tsx'
 import { type DashboardPage, isPage, type Preferences } from './prefs.ts'
 import { SETTINGS_TABS, type SettingsTab } from './settings.tsx'
@@ -6,14 +7,20 @@ import { SETTINGS_TABS, type SettingsTab } from './settings.tsx'
 // Where you are in the dashboard, as a step in the browser's history, so Back and Forward move between pages. The
 // desktop app reads the same history. Filters and sorting change the address of a step and are not steps themselves.
 
-/** `side` is the side of Activity or Agents, or the group of Settings. `review` is the pull request open over the page. */
+/** `side` is the side of Activity, Agents or Machines, or the group of Settings. `review` is the pull request open over the page. */
 export type Place = { page: DashboardPage; side: string | null; session: string | null; review: string | null }
 
-type Placed = Pick<Preferences, 'page' | 'activityView' | 'agentsView' | 'agentsSession' | 'settingsTab'>
+type Placed = Pick<Preferences, 'page' | 'activityView' | 'agentsView' | 'agentsSession' | 'machinesView' | 'settingsTab'>
 
 export function placeOf(prefs: Placed, review: string | null): Place {
   const { page } = prefs
-  const side = page === 'activity' ? prefs.activityView : page === 'agents' ? prefs.agentsView : page === 'settings' ? prefs.settingsTab : null
+  const sides: Partial<Record<DashboardPage, string>> = {
+    activity: prefs.activityView,
+    agents: prefs.agentsView,
+    machines: prefs.machinesView,
+    settings: prefs.settingsTab,
+  }
+  const side = sides[page] ?? null
   return { page, side, session: page === 'agents' && prefs.agentsView === 'now' ? prefs.agentsSession : null, review }
 }
 
@@ -23,6 +30,7 @@ export function atPlace(prefs: Preferences, place: Place | null): Preferences {
   const { page, side, session } = place
   if (page === 'activity') return { ...prefs, page, activityView: side as ActivityView }
   if (page === 'agents') return { ...prefs, page, agentsView: side as AgentsView, agentsSession: session }
+  if (page === 'machines') return { ...prefs, page, machinesView: side as MachinesView }
   if (page === 'settings') return { ...prefs, page, settingsTab: side as SettingsTab }
   return { ...prefs, page }
 }
@@ -37,7 +45,9 @@ export function placeIn(state: unknown): Place | null {
       ? side === 'pulls' || side === 'agents'
       : page === 'agents'
         ? side === 'now' || side === 'history'
-        : page !== 'settings' || SETTINGS_TABS.some((tab) => tab === side)
+        : page === 'machines'
+          ? side === 'now' || side === 'health'
+          : page !== 'settings' || SETTINGS_TABS.some((tab) => tab === side)
   if (!known) return null
   const text = (value: unknown) => (typeof value === 'string' ? value : null)
   return { page, side: text(side), session: text(place.session), review: text(place.review) }
