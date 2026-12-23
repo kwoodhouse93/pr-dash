@@ -7,6 +7,8 @@ import { messageOf, Refused } from './errors.ts'
 
 /** How often the power of each shown machine is asked for. */
 export const POWER_CHECK_MS = 15_000
+/** How often the manifest of each running machine is read again, for a change made while it stays up. */
+export const MANIFEST_READ_MS = 60 * 60_000
 /** A start refused because the machine is still shutting down is tried again this often, for this long, as `bin/devbox` does. */
 export const START_RETRY_MS = 10_000
 export const START_RETRY_FOR_MS = 3 * 60_000
@@ -44,6 +46,9 @@ export function createMachines(db: DashboardDb, overrides: Partial<MachineDeps> 
   // Power is what the wake URLs last said. It is soon asked again after a restart, so it is not worth a table.
   const powers = new Map<string, Power>()
   const powerOf = (name: string): Power => powers.get(name) ?? { power: null, checkedAt: null, startedAt: null, retrying: false }
+
+  /** When each manifest was last asked for, so one that cannot be read waits its turn again rather than being asked for every tick. */
+  const manifestAsked = new Map<string, number>()
 
   function record(name: string, power: PowerState) {
     const before = powerOf(name)
@@ -161,6 +166,29 @@ export function createMachines(db: DashboardDb, overrides: Partial<MachineDeps> 
     await Promise.all(due.map(checkOne))
   }
 
+  /**
+   * Reads a machine's manifest again without being asked to. One that cannot be read keeps the copy there is, since
+   * that copy can still start the machine.
+   */
+  async function refreshManifest(id: string): Promise<void> {
+    const machine = db.machines().find((item) => item.name === id)
+    if (!machine) return
+    manifestAsked.set(id, deps.now())
+    const manifest = await readManifest(machine.stationUrl).catch(() => null)
+    // It may have been removed meanwhile, and saving would add it back.
+    if (!manifest || !db.machines().some((item) => item.name === id && item.stationUrl === machine.stationUrl)) return
+    db.saveMachine({ name: id, manifest, manifestReadAt: deps.now(), stationUrl: machine.stationUrl })
+  }
+
+  /** Reads again the manifest of each shown machine that has not been read for an hour. A stopped one cannot answer. */
+  async function refreshOldManifests(): Promise<void> {
+    const due = db.machines().filter((machine) => {
+      const last = Math.max(machine.manifestReadAt, manifestAsked.get(machine.name) ?? 0)
+      return machine.shown && powerOf(machine.name).power !== 'stopped' && deps.now() - last >= MANIFEST_READ_MS
+    })
+    await Promise.all(due.map((machine) => refreshManifest(machine.name)))
+  }
+
   let checking: Promise<void> | null = null
 
   return {
@@ -199,6 +227,7 @@ export function createMachines(db: DashboardDb, overrides: Partial<MachineDeps> 
       if (id === HOST_MACHINE_ID) throw new Refused('PR Dash runs on this machine, so it cannot be removed.', 409)
       db.forgetMachine(stored(id).name)
       powers.delete(id)
+      manifestAsked.delete(id)
     },
 
     setSwitches(id: string, switches: MachineSwitches): MachineListing {
@@ -236,12 +265,15 @@ export function createMachines(db: DashboardDb, overrides: Partial<MachineDeps> 
     },
 
     checkPower,
+    refreshManifest,
+    refreshOldManifests,
 
-    /** Checks power now and every so often. A tick is skipped while the last is still waiting on a slow wake URL. */
+    /** Checks power, and for manifests not read lately, now and every so often. A tick is skipped while the last is still waiting on a slow wake URL. */
     startWatch(everyMs = POWER_CHECK_MS): () => void {
       const tick = () => {
         if (checking) return
         checking = checkPower()
+          .then(refreshOldManifests)
           .catch(() => undefined)
           .finally(() => {
             checking = null

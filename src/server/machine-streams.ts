@@ -18,7 +18,13 @@ export const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000]
 const HOUR_MS = 60 * 60_000
 
 /** What a source hears from a machine. */
-export type FeedEvents = { sample(sample: Sample): void; worktrees(usage: WorktreeUsage[]): void; open(sessions: OpenSession[]): void }
+export type FeedEvents = {
+  sample(sample: Sample): void
+  worktrees(usage: WorktreeUsage[]): void
+  open(sessions: OpenSession[]): void
+  /** The station has answered, for the first time or after being away. */
+  connected(): void
+}
 export type Source = { stop(): void }
 /** Starts listening to a machine. The demo hands in its own, to play invented machines. */
 export type Connect = (machine: MachineListing, events: FeedEvents) => Source
@@ -58,7 +64,13 @@ export type MachineStreams = {
  */
 export function createMachineStreams(
   list: () => MachineListing[],
-  options: { connect?: Connect; now?: () => number; sessions?: PlaceSessions } = {},
+  options: {
+    connect?: Connect
+    now?: () => number
+    sessions?: PlaceSessions
+    /** Called with a machine's id each time its station answers after being away, as when it has restarted. */
+    onConnected?: (id: string) => void
+  } = {},
 ): MachineStreams {
   const connect = options.connect ?? defaultConnect
   const now = options.now ?? Date.now
@@ -92,6 +104,9 @@ export function createMachineStreams(
         },
         open(sessions) {
           if (feeds.get(machine.id) === feed) feed.open = sessions
+        },
+        connected() {
+          if (feeds.get(machine.id) === feed) options.onConnected?.(machine.id)
         },
       })
     }
@@ -280,6 +295,7 @@ export function stationSource(stationUrl: string, events: FeedEvents, fetcher: t
       if (recent.ok) read(await recent.text(), (body) => ((body as { samples?: unknown[] }).samples ?? []).filter(isSample).forEach(events.sample))
       const response = await fetcher(`${stationUrl}/stream`, { signal: opened.signal, headers: { accept: 'text/event-stream' } })
       if (!response.ok || !response.body) throw new Error(`The station answered ${response.status}.`)
+      events.connected()
       const parser = createSseParser(({ event, data }) => {
         if (event === 'sample')
           read(data, (sample) => {

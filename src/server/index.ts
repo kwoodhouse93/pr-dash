@@ -52,6 +52,8 @@ const machineStreams = createMachineStreams(() => machines.list(), {
     orcaNames: async () => Object.fromEntries((await orcaEnvironments()).map((environment) => [environment.id, environment.name])),
     t3Threads,
   }),
+  // What a machine is changes when it is resized or set up again, and both restart its station.
+  onConnected: (id) => void machines.refreshManifest(id),
 })
 const cloudSessions = createCloudSessions()
 // One for the page and the recorder, so both know what a thread used before its program closed.
