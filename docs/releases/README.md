@@ -10,6 +10,12 @@ Double-click the line to the right of the page icons to show each page's name be
 
 ![My PRs, with each page named beside its icon down the left edge](media/2026-12-23/page-names.png)
 
+### From a machine to its sessions
+
+On the Machines page, click an agent in what runs on a machine to open its session on the Agents page.
+
+![An agent's line on the Machines page, lit under the pointer](media/2026-12-23/machine-session-link.png)
+
 ### Codex conversations
 
 Open a Codex session that is running in a terminal on this Mac to read its conversation, send it a message or stop it, from the Agents page. When it asks to be allowed something, answer in its terminal. Codex on another machine is still read there.

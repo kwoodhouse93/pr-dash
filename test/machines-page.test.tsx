@@ -124,7 +124,7 @@ describe('the machines page', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    act(() => root?.render(<MachinesPage machines={machines} onMachines={() => {}} onSettings={onSettings} />))
+    act(() => root?.render(<MachinesPage machines={machines} onMachines={() => {}} onSettings={onSettings} onSession={() => {}} />))
     return onSettings
   }
 
@@ -168,11 +168,18 @@ describe('a machine on the page', () => {
     vi.clearAllMocks()
   })
 
-  function render(listing: MachineListing, state: MachineTick | null, readings: MachineReading[] = [], onMachines = vi.fn(), sessions: MachineSession[] = []) {
+  function render(
+    listing: MachineListing,
+    state: MachineTick | null,
+    readings: MachineReading[] = [],
+    onMachines = vi.fn(),
+    sessions: MachineSession[] = [],
+    onSession = vi.fn(),
+  ) {
     const container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    act(() => root?.render(<MachineRow machine={listing} tick={state} readings={readings} sessions={sessions} onMachines={onMachines} />))
+    act(() => root?.render(<MachineRow machine={listing} tick={state} readings={readings} sessions={sessions} onMachines={onMachines} onSession={onSession} />))
     return onMachines
   }
 
@@ -271,6 +278,15 @@ describe('a machine on the page', () => {
     ])
     act(() => fold()!.click())
     expect(fold()?.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('opens an agent’s session from its line, and nothing from a worktree or Docker', () => {
+    const onSession = vi.fn()
+    const listed = sessions.map((session, index) => (session.kind === 'agent' ? { ...session, id: `t3::thread-${index}` } : session))
+    render(machine('devbox-ada'), tick('devbox-ada', 'fine'), [], vi.fn(), listed, onSession)
+    expect(rows().map((row) => row.querySelector('button') !== null)).toEqual([true, true, false, false])
+    act(() => rows()[1]!.querySelector('button')!.click())
+    expect(onSession).toHaveBeenCalledExactlyOnceWith('t3::thread-1')
   })
 
   it('marks in red the session holding the most memory, only while the machine is short of room', () => {
