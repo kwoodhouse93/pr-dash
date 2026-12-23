@@ -38,6 +38,18 @@ Each Claude Code and Codex session is reported with the tokens it has used, by m
 
 Only counts, times, how it was signed in, and the names of models, tools and repositories are taken, never what was said.
 
+### Jobs
+
+`/usage` also has `jobs`: the heavy commands agents ran, which are what fills a machine. Each is a build, test run, lint, typecheck or install that took 3 seconds or more, with when it began, how long the agent waited for it, its session and its repository. `src/station/jobs.ts` has the list of what counts. Only the kind of work leaves the machine, such as `Go tests`, never the command.
+
+- Claude Code runs the commands of one reply one after another, so each is counted from when the one before it ended.
+- One sent to the background lasts until Claude Code says it has ended. One that never ended is left out.
+- Commits and pushes are left out: they take the same time however busy the machine is.
+- A command that also sleeps, watches or starts a server is left out, since it takes as long as it was told to.
+- Time spent waiting for you to allow a command counts too, because the transcript does not tell the two apart.
+- Codex says how long each command took, so its jobs are as it gives them.
+- What you run yourself in a terminal is not seen.
+
 Settings, as environment variables:
 
 | Variable | Default | |
@@ -67,7 +79,7 @@ Routes:
 | `GET /samples?since=<ms>` | `{ "samples": [...] }`: readings newer than `since`, oldest first, from the last 15 minutes. Without `since`, all of them |
 | `GET /worktrees` | `{ "worktrees": [...] }`: memory and CPU by git worktree, and Docker's containers as one, measured every 5 seconds |
 | `GET /sessions` | `{ "sessions": [...] }`: the Claude Code and Codex sessions open on the machine, each with its `harness`, `claude` or `codex`, and its `tokens` where they are known |
-| `GET /usage?since=<ms>` | `{ "rows": [...], "limits": [...], "caches": [...] }`: the tokens used in each hour from `since`, what each plan signed in to here allows, and what Claude still has ready for each session. See [Usage](#usage) |
+| `GET /usage?since=<ms>` | `{ "rows": [...], "limits": [...], "caches": [...], "jobs": [...] }`: the tokens used in each hour from `since`, what each plan signed in to here allows, what Claude still has ready for each session, and the heavy commands that ended after `since`. See [Usage](#usage) and [Jobs](#jobs) |
 | `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, and one `worktrees` event every 5 seconds, and one `sessions` event when those sessions change, each starting with the latest |
 
 Any other route is 404. A station sends no CORS headers and refuses any request carrying an `Origin` header with 403: only PR Dash's server reads it, and refusing browsers stops a website open on a tailnet device from reading the wake URL. `/stream` takes at most 8 readers at once and answers 503 beyond that.

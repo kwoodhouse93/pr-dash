@@ -8,8 +8,9 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { MachineUsage, PlanLimits, PlanWindow, SessionCache, UsageRow } from '../shared/machines.ts'
+import type { Job, MachineUsage, PlanLimits, PlanWindow, SessionCache, UsageRow } from '../shared/machines.ts'
 import { followLines, type LineReader } from './follow.ts'
+import { claudeJobs, jobOf } from './jobs.ts'
 import { worktreeRoot } from './worktrees.ts'
 
 const HOUR_MS = 60 * 60_000
@@ -59,14 +60,18 @@ function claudeReader(
   signIn: SignIn,
   projectOf: (cwd: string | null) => string | null,
   onCache: (cache: SessionCache) => void,
+  onJob: (job: Job) => void,
 ): LineReader {
   let last: unknown = null
   let home: string | null = null
   let lasts: number | null = null
+  const marks = ['"usage"', '"api-request-route"', '"session-owner"']
+  const jobs = claudeJobs(session, onJob, marks)
   return {
-    marks: ['"usage"', '"api-request-route"', '"session-owner"'],
+    marks,
     line(entry) {
       const { type, message, timestamp, cwd, entrypoint, forkedFrom, ...rest } = record(entry)
+      if (!forkedFrom) followJobs(jobs, record(entry), projectOf)
       if (type === 'session-owner') signIn.account = hashOf(text(rest.organizationUuid))
       if (type === 'api-request-route') {
         // Written before the reply it is about, and only when there is something to say.
@@ -111,8 +116,28 @@ function claudeReader(
   }
 }
 
+/** A command that never ran, or whose session ended under it. */
+const REFUSED = /^(User rejected|The user doesn't want|\[Tool call interrupted)/
+
+function followJobs(jobs: ReturnType<typeof claudeJobs>, entry: Json, projectOf: (cwd: string | null) => string | null) {
+  const at = Date.parse(String(entry.timestamp))
+  if (!Number.isFinite(at)) return
+  const { content } = record(entry.message)
+  for (const raw of Array.isArray(content) ? content : []) {
+    const { type, id, name, input, tool_use_id } = record(raw)
+    if (type === 'tool_use' && name === 'Bash' && typeof id === 'string') jobs.asked(id, text(record(input).command) ?? '', at, projectOf(text(entry.cwd)))
+    if (type !== 'tool_result' || typeof tool_use_id !== 'string') continue
+    const { toolUseResult: result } = entry
+    const refused = record(result).interrupted === true || (typeof result === 'string' && REFUSED.test(result))
+    jobs.answered(tool_use_id, at, refused ? 'refused' : record(result).backgroundTaskId ? 'background' : 'done')
+  }
+  // Said in one of several ways, depending on whether the agent was busy.
+  const said = [content, entry.content, record(entry.attachment).prompt].find((words) => typeof words === 'string' && words.includes('<task-notification>'))
+  if (said) jobs.told(String(said), at)
+}
+
 /** Codex says which plan it is on just after each reply's counts, so a reply waits for that. */
-function codexReader(rows: Rows, limits: Map<string, PlanLimits>, projectOf: (cwd: string | null) => string | null): LineReader {
+function codexReader(rows: Rows, limits: Map<string, PlanLimits>, projectOf: (cwd: string | null) => string | null, onJob: (job: Job) => void): LineReader {
   let account = ''
   let session = ''
   let tool = 'codex:'
@@ -125,7 +150,7 @@ function codexReader(rows: Rows, limits: Map<string, PlanLimits>, projectOf: (cw
     waiting = []
   }
   return {
-    marks: ['"session_meta"', '"turn_context"', '"token_usage_record"', '"token_count"'],
+    marks: ['"session_meta"', '"turn_context"', '"token_usage_record"', '"token_count"', '"CommandExecution"'],
     line(entry) {
       const { type, payload: raw, timestamp } = record(entry)
       const payload = record(raw)
@@ -155,6 +180,14 @@ function codexReader(rows: Rows, limits: Map<string, PlanLimits>, projectOf: (cw
             output: count(used.output_tokens),
           },
         })
+      } else if (type === 'event_msg' && payload.type === 'item_completed') {
+        const item = record(payload.item)
+        const { secs, nanos } = record(item.duration)
+        // The shell and its flags come first.
+        const command = Array.isArray(item.command) ? text(item.command.at(-1)) : null
+        if (item.type !== 'CommandExecution' || !command) return
+        const job = jobOf(command, at - count(secs) * 1000 - count(nanos) / 1e6, at, { session, project: projectOf(cwd) })
+        if (job) onJob(job)
       } else if (type === 'event_msg' && payload.type === 'token_count') {
         const said = codexLimits(record(payload.rate_limits), `codex/login/${account}`, at)
         settle(said ? 'login' : '')
@@ -234,7 +267,7 @@ export function projectAt(cwd: string): string | null {
   return /\/\.t3\/worktrees\/([^/]+)\/[^/]+/.exec(`${cwd}/`)?.[1] ?? null
 }
 
-type Followed = { rows: Rows; read(): Promise<void> }
+type Followed = { rows: Rows; jobs: Job[]; read(): Promise<void> }
 
 export type UsageReader = {
   /** What was used in every hour from then on, and what each plan here allows. */
@@ -261,11 +294,13 @@ export function createUsageReader(options: { claudeHome?: string; claudeFile?: s
     return projects.get(cwd)!
   }
 
-  function followed(file: string, make: (rows: Rows) => LineReader): Followed {
-    const made: Followed = { rows: new Map(), read: () => follower.read() }
+  function followed(file: string, make: (rows: Rows, onJob: (job: Job) => void) => LineReader): Followed {
+    const made: Followed = { rows: new Map(), jobs: [], read: () => follower.read() }
     const follower = followLines(file, () => {
       made.rows = new Map()
-      return make(made.rows)
+      made.jobs = []
+      const { jobs } = made
+      return make(made.rows, (job) => jobs.push(job))
     })
     return made
   }
@@ -278,7 +313,7 @@ export function createUsageReader(options: { claudeHome?: string; claudeFile?: s
     signIns.set(home, signIn)
     // A subagent has a cache of its own, which nobody comes back to.
     const own = first.endsWith('.jsonl')
-    return followed(file, (rows) => claudeReader(rows, session, signIn, projectOf, (cache) => own && caches.set(session, cache)))
+    return followed(file, (rows, onJob) => claudeReader(rows, session, signIn, projectOf, (cache) => own && caches.set(session, cache), onJob))
   }
 
   async function readAll() {
@@ -292,7 +327,7 @@ export function createUsageReader(options: { claudeHome?: string; claudeFile?: s
     // One after another, so that they are not all in memory at once.
     for (const [list, make] of [
       [claudeFiles, claude],
-      [codexFiles, (file: string) => followed(file, (rows) => codexReader(rows, codexPlans, projectOf))],
+      [codexFiles, (file: string) => followed(file, (rows, onJob) => codexReader(rows, codexPlans, projectOf, onJob))],
     ] as const) {
       for (const file of list) {
         const known = files.get(file) ?? make(file)
@@ -324,6 +359,8 @@ export function createUsageReader(options: { claudeHome?: string; claudeFile?: s
       return {
         rows: [...rows.values()],
         limits: [...(claudePlan ? [claudePlan] : []), ...codexPlans.values()],
+        // By when it ended, so that a long one begun before then is not missed.
+        jobs: [...files.values()].flatMap((file) => file.jobs.filter((job) => job.at + job.ms >= since)),
         caches: [...caches.values()].map((cache) => ({ ...cache, worktree: cache.worktree && worktreeRoot(cache.worktree) })),
       }
     },
