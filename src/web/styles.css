@@ -1307,7 +1307,7 @@ div.agent-scan { padding-left: 20px; }
 .machine-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
 .popover p.machine-none { margin: 8px 0 0; color: var(--faint); font-size: 13px; }
 .machine-sessions { margin-top: 5px; border-top: 1px solid var(--line); }
-.machine-session { display: grid; grid-template-columns: 9px 48px minmax(0, 1fr) 64px 40px; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.machine-session { position: relative; display: grid; grid-template-columns: 9px 48px minmax(0, 1fr) 64px 40px; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .machine-session:last-child { border-bottom: 0; }
 .machine-session.head { padding: 4px 0 2px; border-bottom: 0; color: var(--faint); font-size: 11.5px; }
 .machine-session.head .machine-figure { color: var(--faint); font-family: inherit; font-size: 11.5px; }
@@ -1316,6 +1316,12 @@ div.agent-scan { padding-left: 20px; }
 .machine-session-dot[data-status="waiting"] { background: var(--blue); }
 .machine-session-number { color: var(--muted); font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12.5px; }
 .machine-session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.machine-session:has(button):hover { background: var(--bg-hover); }
+button.machine-session-title { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+/* The whole line opens the session. */
+button.machine-session-title::after { content: ""; position: absolute; inset: 0; }
+button.machine-session-title:focus-visible { outline: 0; }
+button.machine-session-title:focus-visible::after { outline: 2px solid var(--accent); }
 .machine-session-harness { color: var(--faint); }
 .machine-session .machine-figure { text-align: right; font-family: "Source Code Pro", ui-monospace, monospace; font-size: 12.5px; white-space: nowrap; }
 .machine-session .machine-figure[data-heaviest] { color: var(--red); }
