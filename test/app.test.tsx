@@ -168,6 +168,34 @@ describe('the dashboard', () => {
     expect(host.querySelectorAll('tr[data-row]')).toHaveLength(2)
   })
 
+  it('counts what was done today on every page, and opens its side of Activity from the count', async () => {
+    server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
+    const run = (id: string, at: Date) => ({
+      id,
+      key: 'initech/frontend#1',
+      repo: 'initech/frontend',
+      repoName: 'frontend',
+      number: 1,
+      url: 'https://github.com/initech/frontend/pull/1',
+      kind: 'ci',
+      provider: 't3',
+      environmentId: null,
+      status: 'finished',
+      at: at.toISOString(),
+      changedAt: at.toISOString(),
+    })
+    const yesterday = new Date(new Date().setHours(0, 0, 0, 0) - 1000)
+    server.activity.mockResolvedValue({ merged: [], reviewed: [], agents: [run('old', yesterday), run('a', new Date()), run('b', new Date())] })
+    const host = await open()
+    const count = () => host.querySelector<HTMLButtonElement>('.tally button[aria-label="Agent activity"]')!
+    expect(count().textContent).toBe('2 agents')
+    expect(host.querySelector('.tally button[aria-label="Pull request activity"]')).toBeNull()
+    await act(async () => host.querySelector<HTMLButtonElement>('.page-rail [aria-label^="Merge queue"]')!.click())
+    expect(count().textContent).toBe('2 agents')
+    await act(async () => count().click())
+    expect(host.querySelector('.act-page [aria-label="Activity of"] [aria-pressed="true"]')?.textContent).toBe('Agents')
+  })
+
   it('goes between pages on the rail, and marks Review while a pull request there waits on you', async () => {
     server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString(), reviewPullRequests: [pullRequest(3, { reviewPending: true })] }))
     const host = await open()

@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### Today's counts, on every page
+
+What you have merged and reviewed today, and the agents you have started, are back at the top right, and now on every page rather than only the two lists. Click a count to open its side of Activity.
+
+![The top bar, with today's merges, reviews and agents counted at the right](media/2026-12-23/today-counts.png)
+
 ### Images in conversations
 
 A T3 Code conversation shows its images: the ones you attached and the ones the agent took. Click one to see it in full. They show for sessions on this machine, as long as the file is still there.
@@ -36,7 +42,7 @@ The Agents page ends with a Recent group: the T3 Code threads that stopped in th
 
 ### Pages down the left edge
 
-The tabs and buttons along the top are now icons down the left edge, in the same place on every page. My PRs and Review each have their own, and hovering an icon names it. An amber dot means something there waits on you, and a red one means something has failed; the status bar says the rest in words. Keyboard shortcuts are at the bottom of the menu in Settings, or press `?`. Today's counts of merges, reviews and agents are on the Activity page.
+The tabs and buttons along the top are now icons down the left edge, in the same place on every page. My PRs and Review each have their own, and hovering an icon names it. An amber dot means something there waits on you, and a red one means something has failed; the status bar says the rest in words. Keyboard shortcuts are at the bottom of the menu in Settings, or press `?`.
 
 ![My PRs, with the pages down the left edge and the status bar along the bottom](media/2026-12-22/page-rail.png)
 

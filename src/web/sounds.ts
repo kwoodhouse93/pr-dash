@@ -13,10 +13,10 @@ export const SOUNDS: Sound[] = ['halo-space', 'halo-shift', 'halo-soft', 'halo-h
 const RULES: [selector: string, sound: Sound][] = [
   // Actions that commit to something: merge, fix or resolve with an agent, send a reply, full sync, retry.
   ['.primary', 'halo-space'],
-  // Moving between views: the pages on the rail, and what a drawer shows.
+  // Moving between views: the pages on the rail, today's counts, and what a drawer shows.
   ['.refresh-tool', 'halo-hard'],
   [
-    '.page-btn, .tool-btn, .status-slot, .feedback-filters button, .feedback-hit, .agent-all, .pop-back, ' +
+    '.page-btn, .tally button, .tool-btn, .status-slot, .feedback-filters button, .feedback-hit, .agent-all, .pop-back, ' +
       '.settings-rail button, .settings-results button, ' +
       '.dv-tabs [role="tab"], .dv-panel-toggle, .dv-stack-pr',
     'halo-shift',
