@@ -42,7 +42,7 @@ import {
 import { demoHistoryDay, demoHistoryDays, demoRecent } from './history.ts'
 import { demoUsage } from './usage.ts'
 import { demoStations, demoTokens } from './machine-feed.ts'
-import { DEMO_IMAGE, demoAnswer, demoSay, demoStop, demoTranscript } from './transcripts.ts'
+import { DEMO_IMAGE, demoAnswer, demoAsks, demoSay, demoStop, demoTranscript } from './transcripts.ts'
 
 // The dashboard on invented data, for screenshots and recordings. It answers the page's requests from memory:
 // it reads no token, asks GitHub, Linear and the agent providers nothing, and forgets every change when it stops.
@@ -554,7 +554,13 @@ app.get('/api/agents/threads', (c) =>
     ...agentThreads(
       {
         t3: {
-          going: () => t3Threads,
+          // One that waited goes back to work once it is answered.
+          going: () =>
+            t3Threads.map((thread) =>
+              thread.status === 'waiting' && !demoAsks(thread.threadId)
+                ? { ...thread, status: 'working' as const, activity: { note: null, doing: 'Editing `parse-ledger.ts`' } }
+                : thread,
+            ),
           stopped: () => t3Stopped.filter((thread) => demoTranscript(thread.threadId)?.ended),
           unread: () => [],
           listed: (environments) => environments,

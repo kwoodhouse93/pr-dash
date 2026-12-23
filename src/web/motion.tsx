@@ -134,6 +134,85 @@ export function useSlidingRows(body: RefObject<HTMLElement | null>) {
   })
 }
 
+const MOVE_MS = 450
+/** How long a row that was moved stays lit, from when it sets off. */
+const LIT_MS = 1500
+
+/** The longest run of places that are already in order, as indexes into the list: what stood still while the rest were moved. */
+function inOrder(places: number[]): Set<number> {
+  const length: number[] = []
+  const previous: number[] = []
+  let end = -1
+  for (let index = 0; index < places.length; index += 1) {
+    length[index] = 1
+    previous[index] = -1
+    for (let before = 0; before < index; before += 1) {
+      if (places[before]! < places[index]! && length[before]! + 1 > length[index]!) {
+        length[index] = length[before]! + 1
+        previous[index] = before
+      }
+    }
+    if (end < 0 || length[index]! > length[end]!) end = index
+  }
+  const still = new Set<number>()
+  for (let index = end; index >= 0; index = previous[index]!) still.add(index)
+  return still
+}
+
+/**
+ * Carries the rows of a short list to their new places, however far, so one can be followed as it changes group.
+ * The rows that were moved pass over the ones that only made room, and stay lit for a moment after they land.
+ * A row is known by its `data-flip` name and its group by `data-group`; a heading has only the name.
+ * A new `view` is another way to look at the list, chosen by the user, so nothing is carried from the last one.
+ */
+export function useMovingRows(list: RefObject<HTMLElement | null>, view?: string) {
+  const last = useRef<{ view?: string; rows: Map<string, { top: number; place: number; group?: string }> }>({ rows: new Map() })
+  const moves = useRef(new Map<string, { from: number; run: Animation }>())
+  useLayoutEffect(() => {
+    const root = list.current
+    const before = last.current
+    const elements = root ? [...root.querySelectorAll<HTMLElement>('[data-flip]')] : []
+    const rows = new Map(elements.map((row, place) => [row.dataset.flip!, { top: row.offsetTop, place, group: row.dataset.group }]))
+    last.current = { view, rows }
+    if (!root || before.rows.size === 0 || before.view !== view || reducedMotion() || typeof root.animate !== 'function') return
+    const known = elements.filter((row) => row.dataset.group !== undefined && before.rows.has(row.dataset.flip!))
+    const still = inOrder(known.map((row) => before.rows.get(row.dataset.flip!)!.place))
+    const moved = new Set(known.filter((row, index) => !still.has(index) || before.rows.get(row.dataset.flip!)!.group !== row.dataset.group))
+    const scroller = root.closest<HTMLElement>('.scroll')
+    const height = scroller?.clientHeight ?? window.innerHeight
+    for (const row of elements) {
+      const name = row.dataset.flip!
+      const was = before.rows.get(name)
+      if (!was) {
+        row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: 'ease-out' })
+        continue
+      }
+      const shift = was.top - rows.get(name)!.top
+      if (shift === 0) continue
+      // One still on its way sets off again from where it had got to.
+      const under = moves.current.get(name)
+      const left = under ? under.from * (1 - (under.run.effect?.getComputedTiming().progress ?? 1)) : 0
+      under?.run.cancel()
+      // From further than a screen away it would only be a blur.
+      const from = Math.max(-height, Math.min(height, shift + left))
+      const over = moved.has(row) ? { zIndex: 2 } : {}
+      const run = row.animate(
+        [
+          { transform: `translateY(${from}px)`, ...over },
+          { transform: 'none', ...over },
+        ],
+        { duration: MOVE_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+      )
+      moves.current.set(name, { from, run })
+      if (moved.has(row)) {
+        const lit = { backgroundColor: 'var(--chip)' }
+        row.animate([lit, { ...lit, offset: 0.5 }, { offset: 1 }], { duration: LIT_MS, easing: 'ease-out' })
+      }
+    }
+    for (const name of moves.current.keys()) if (!rows.has(name)) moves.current.delete(name)
+  })
+}
+
 /**
  * Names the things whose signature changed since the last look, for a few seconds each. The first set of
  * signatures is where it starts from, so nothing is called changed when the page loads.

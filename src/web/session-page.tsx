@@ -11,6 +11,7 @@ import { CopyReply, SessionLinks, SessionReport, TryAgain, withCode } from './ag
 import { formatExact } from './format.ts'
 import { Icon } from './icons.tsx'
 import { LocalImagesContext, Markdown } from './markdown.tsx'
+import { useMovingRows } from './motion.tsx'
 import { SessionTalk, StopSession } from './session-talk.tsx'
 import { type Conversation, useTranscript } from './use-transcript.ts'
 
@@ -53,6 +54,8 @@ export function SessionPage({
   const terminal = reads?.provider === 'codex'
   const stops = conversation.transcript?.ended === null && (!terminal || line.status === 'running' || line.status === 'waiting')
   const heading = useRef<HTMLHeadingElement>(null)
+  const side = useRef<HTMLElement>(null)
+  useMovingRows(side)
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
@@ -68,19 +71,26 @@ export function SessionPage({
 
   return (
     <div className="session-desk">
-      <nav className="session-side" aria-label="Sessions">
-        {groups.map((group) => (
-          <section key={group.id}>
-            <h3>{group.title}</h3>
-            {group.lines.map((other) => (
-              <button key={other.id} type="button" aria-current={other.key === seen.key || undefined} onClick={() => onOpen(other.key)}>
-                <i className={`agent-dot ${other.status}`} aria-hidden="true" />
-                <span>{other.title}</span>
-                <em>{timeOf(other, now).main}</em>
-              </button>
-            ))}
-          </section>
-        ))}
+      <nav ref={side} className="session-side" aria-label="Sessions">
+        {groups.flatMap((group) => [
+          <h3 key={`group:${group.id}`} data-flip={`group:${group.id}`}>
+            {group.title}
+          </h3>,
+          ...group.lines.map((other) => (
+            <button
+              key={other.id}
+              type="button"
+              data-flip={other.id}
+              data-group={group.id}
+              aria-current={other.key === seen.key || undefined}
+              onClick={() => onOpen(other.key)}
+            >
+              <i className={`agent-dot ${other.status}`} aria-hidden="true" />
+              <span>{other.title}</span>
+              <em>{timeOf(other, now).main}</em>
+            </button>
+          )),
+        ])}
       </nav>
       <article className="session-main">
         <div className="session-top">

@@ -1854,6 +1854,8 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
   padding: 10px 8px;
   border-radius: 7px;
 }
+.agent-list { position: relative; }
+.agent-list > .agent-line ~ .queue-repo-head { margin-top: 22px; }
 .agent-line:not(.agent-heads):hover { background: var(--bg-hover); }
 .agent-line + .agent-line { border-top: 1px solid var(--line); border-top-left-radius: 0; border-top-right-radius: 0; }
 .agent-heads { padding-block: 0; margin-bottom: -14px; color: var(--faint); font-size: 13px; }
@@ -1908,8 +1910,8 @@ td.agents { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px
 .session-desk { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1180px; margin: 0 auto; padding: 14px 22px 0; }
 .session-side { position: sticky; top: 14px; align-self: start; max-height: calc(100dvh - 90px); overflow: auto; overscroll-behavior: contain; }
 .session-side h3 { margin: 14px 8px 4px; color: var(--muted); font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
-.session-side section:first-child h3 { margin-top: 4px; }
-.session-side button { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 7px 10px 7px 8px; border: 0; border-radius: 7px; background: none; text-align: left; }
+.session-side h3:first-child { margin-top: 4px; }
+.session-side button { position: relative; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 7px 10px 7px 8px; border: 0; border-radius: 7px; background: none; text-align: left; }
 .session-side button:hover { background: var(--bg-hover); }
 .session-side button[aria-current] { background: var(--chip); }
 .session-side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

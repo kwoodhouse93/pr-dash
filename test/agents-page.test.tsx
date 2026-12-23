@@ -264,10 +264,10 @@ describe('agents page', () => {
     ]
     for (const group of ['state', 'machine', 'pull'] as const) {
       const host = show([pull(1, [session({})])], [], group, stopped)
-      const sections = [...host.querySelectorAll('section')]
-      expect(sections.at(-1)?.querySelector('h2')?.textContent).toBe('Recent2')
-      expect([...sections.at(-1)!.querySelectorAll('.agent-open')].map((open) => open.textContent)).toEqual(['last', 'first'])
-      expect(sections.at(-1)?.querySelector('.agent-says')?.textContent).toBe('Finished: All done.')
+      expect([...host.querySelectorAll('h2')].at(-1)?.textContent).toBe('Recent2')
+      const recent = [...host.querySelectorAll('[data-group="recent"]')]
+      expect(recent.map((line) => line.querySelector('.agent-open')?.textContent)).toEqual(['last', 'first'])
+      expect(recent[0]?.querySelector('.agent-says')?.textContent).toBe('Finished: All done.')
       if (group !== 'pull') act(() => root?.unmount())
     }
     // Once it has started again, the page says so before the list does.
