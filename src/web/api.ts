@@ -4,6 +4,7 @@ import type { AgentThreads } from '../shared/agent-threads.ts'
 import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
+import type { FleetReport } from '../shared/fleet.ts'
 import type { HistoryDay, HistoryDays } from '../shared/history.ts'
 import type { UsageDays, UsageReport } from '../shared/usage.ts'
 import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
@@ -118,6 +119,7 @@ export const api = {
     }),
   agentChecks: () => request<AgentChecks>('/api/agents/checks'),
   history: () => request<HistoryDays>('/api/history'),
+  fleet: () => request<FleetReport>('/api/fleet'),
   usage: (days: UsageDays) => request<UsageReport>(`/api/usage?days=${days}`),
   historyDay: (day: string) => request<HistoryDay>(`/api/history/${day}`),
   agentThreads: (shown: boolean) => request<AgentThreads>(`/api/agents/threads${shown ? '?shown=1' : ''}`),

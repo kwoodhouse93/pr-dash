@@ -17,7 +17,8 @@ import { api } from './api.ts'
 import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
 import { CommandBox } from './command-box.tsx'
-import { MachinesPage } from './machines.tsx'
+import { FleetPage } from './fleet.tsx'
+import { MachinesPage, MachinesTabs } from './machines.tsx'
 import { UsagePage } from './usage.tsx'
 import { MenuProvider } from './menus.tsx'
 import { useReviewPage } from './diff/open.ts'
@@ -746,12 +747,19 @@ export function App() {
                           </AgentProvider>
                         ) : null}
                         {page === 'machines' ? (
-                          <MachinesPage
-                            machines={machines}
-                            onMachines={setMachines}
-                            onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'machines' }))}
-                            onSession={(agentsSession) => setPrefs((current) => ({ ...current, page: 'agents', agentsView: 'now', agentsSession }))}
-                          />
+                          <>
+                            <MachinesTabs view={prefs.machinesView} onView={(machinesView) => setPrefs((current) => ({ ...current, machinesView }))} />
+                            {prefs.machinesView === 'health' ? (
+                              <FleetPage />
+                            ) : (
+                              <MachinesPage
+                                machines={machines}
+                                onMachines={setMachines}
+                                onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'machines' }))}
+                                onSession={(agentsSession) => setPrefs((current) => ({ ...current, page: 'agents', agentsView: 'now', agentsSession }))}
+                              />
+                            )}
+                          </>
                         ) : null}
                         {page === 'usage' ? <UsagePage /> : null}
                         {page === 'releases' ? (

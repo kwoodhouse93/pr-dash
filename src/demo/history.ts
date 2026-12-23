@@ -81,7 +81,7 @@ const WORK: Work[] = [
 ]
 
 /** A number from 0 to 1 that is always the same for the same words. */
-function chance(words: string): number {
+export function chance(words: string): number {
   let hash = 2166136261
   for (const letter of words) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619)
   hash = Math.imul(hash ^ (hash >>> 15), 2246822507)

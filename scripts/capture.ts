@@ -105,6 +105,7 @@ try {
           settingsTab: tab,
           activityView: tab,
           agentsView: tab,
+          machinesView: tab,
           theme,
           sounds: false,
           animations: 'on',
