@@ -2475,6 +2475,7 @@ tbody tr:hover .review-grid td { background: none; }
 /* A link that is only a picture, such as Graphite's logo, needs no arrow or underline. */
 .md a:has(> .md-img):not(:has(> :not(.md-img)))::after { content: none; }
 .md a:has(> .md-img) { text-decoration: none; }
+.md .md-img-local { display: block; max-height: 420px; border: 1px solid var(--line); border-radius: 8px; }
 .md .md-img-light { display: none; }
 .md .md-video { display: block; max-width: 100%; max-height: 640px; margin: 8px 0; border-radius: 6px; background: var(--bg-child); }
 :root[data-theme="paper"] .md .md-img-light { display: inline; }

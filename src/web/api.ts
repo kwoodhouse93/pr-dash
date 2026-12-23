@@ -132,6 +132,7 @@ export const api = {
   connectT3: () => post<{ authorizeUrl: string }>('/api/agents/t3/connect', {}),
   disconnectT3: () => post<Snapshot>('/api/agents/t3/disconnect', {}),
   openInOrca: (agentId: string) => post<{ opened: boolean }>('/api/agents/orca/open', { agentId }),
+  sessionImage: ({ provider, threadId }: SessionRef, src: string) => `/api/agents/session/image?${new URLSearchParams({ provider, thread: threadId, src })}`,
   messageSession: (session: SessionRef, text: string, sendId: string) =>
     post<{ sent: boolean }>('/api/agents/session/message', { ...named(session), text, sendId }),
   stopSession: (session: SessionRef) => post<{ stopped: boolean }>('/api/agents/session/stop', named(session)),

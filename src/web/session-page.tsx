@@ -6,10 +6,11 @@ import { stepsSaid, isTalkProvider, type SessionRef, type Transcript, type Trans
 import type { PullRequest } from '../shared/types.ts'
 import { type AgentGroup, type AgentLine, going, statusLabel, timeOf } from './agent-lines.ts'
 import { dollars, PullChip, usedBy } from './agent-parts.tsx'
+import { api } from './api.ts'
 import { CopyReply, SessionLinks, SessionReport, TryAgain, withCode } from './agents.tsx'
 import { formatExact } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Markdown } from './markdown.tsx'
+import { LocalImagesContext, Markdown } from './markdown.tsx'
 import { SessionTalk, StopSession } from './session-talk.tsx'
 import { type Conversation, useTranscript } from './use-transcript.ts'
 
@@ -172,7 +173,10 @@ function Body({
   if (transcript && reads) {
     return (
       <>
-        <Log line={line} transcript={transcript} conversation={conversation} />
+        {/* Another machine's files are not here to show. */}
+        <LocalImagesContext.Provider value={reads.provider === 't3' && !reads.environmentId ? (src) => api.sessionImage(reads, src) : null}>
+          <Log line={line} transcript={transcript} conversation={conversation} />
+        </LocalImagesContext.Provider>
         <SessionTalk thread={reads} asks={transcript.asks} onSent={conversation.refresh} onConnect={onConnect} />
       </>
     )
@@ -213,8 +217,16 @@ function Log({ line, transcript, conversation: { error, readEarlier } }: { line:
     const onScroll = () => {
       atEnd.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_PX
     }
+    // An image takes up its room only once it has loaded.
+    const onLoad = () => {
+      if (atEnd.current) scroller.scrollTop = scroller.scrollHeight
+    }
     scroller.addEventListener('scroll', onScroll, { passive: true })
-    return () => scroller.removeEventListener('scroll', onScroll)
+    scroller.addEventListener('load', onLoad, true)
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('load', onLoad, true)
+    }
   }, [])
 
   useLayoutEffect(() => {

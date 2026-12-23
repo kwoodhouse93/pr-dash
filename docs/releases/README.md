@@ -2,6 +2,14 @@
 
 What changed in PR Dash, newest first, with a section for each day that changed something. The pictures are of the demo (`npm run demo`), which runs on invented pull requests. Notes before 24 November were written afterwards from the commit history and have no pictures.
 
+## 23 December 2026
+
+### Images in conversations
+
+A T3 Code conversation shows its images: the ones you attached and the ones the agent took. Click one to see it in full. They show for sessions on this machine, as long as the file is still there.
+
+![An open session with a picture of the page the agent worked on](media/2026-12-23/session-images.png)
+
 ## 22 December 2026
 
 ### Start things from ⌘K

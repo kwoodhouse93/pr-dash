@@ -349,6 +349,22 @@ describe('agents page', () => {
     expect(host.querySelector('.session-talk')).not.toBeNull()
   })
 
+  it('shows the images of a session on this machine, and the words for one that is gone or elsewhere', async () => {
+    const text = 'Here it is: ![The page](/tmp/page.png)'
+    const items = [{ id: 'a', at: 0, type: 'agent' as const, text, cut: false }]
+    vi.spyOn(api, 'agentSession').mockResolvedValue({ items, earlier: null, ended: 'finished', waiting: false, asks: null })
+    const host = show([], [thread({})])
+    await act(async () => host.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    const image = host.querySelector<HTMLImageElement>('.session-reply img')!
+    expect(image.getAttribute('src')).toBe('/api/agents/session/image?provider=t3&thread=thread-1&src=%2Ftmp%2Fpage.png')
+    act(() => void image.dispatchEvent(new Event('error')))
+    expect(host.querySelector('.session-reply')?.textContent).toBe('Here it is: The page')
+    act(() => root?.unmount())
+    const elsewhere = show([], [thread({ environmentId: 'env' })])
+    await act(async () => elsewhere.querySelector<HTMLButtonElement>('.agent-open')!.click())
+    expect(elsewhere.querySelector('.session-reply img')).toBeNull()
+  })
+
   it('stops a session, and shows it stopped before the list does', async () => {
     const going = { items: [], earlier: null, ended: null, waiting: false, asks: null }
     const read = vi.spyOn(api, 'agentSession').mockResolvedValue(going)

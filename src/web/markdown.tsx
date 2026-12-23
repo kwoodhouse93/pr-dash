@@ -7,6 +7,9 @@ const readiedDetails = new WeakSet<HTMLDetailsElement>()
 /** Whether HTML comments (`<!-- -->`) are shown, muted. GitHub hides them, and so does the dashboard unless asked. */
 export const MarkdownCommentsContext = createContext(false)
 
+/** Where an image that is a file can be had from. Without it, one is drawn as its alt text. */
+export const LocalImagesContext = createContext<((src: string) => string) | null>(null)
+
 /** GitHub-flavoured markdown, drawn the same way everywhere. `className` adds the surface's own spacing to `.md`. */
 export function Markdown({ text, className }: { text: string; className?: string }) {
   // Draws again once the emoji list has loaded, so `:tada:` shows as 🎉.
@@ -200,8 +203,22 @@ function renderInlines(nodes: Inline[]): ReactNode[] {
   })
 }
 
+/** An image that is a file, opened in full by clicking it. The file may be gone by now, as agents' screenshots often are. */
+function LocalImage({ src, alt }: { src: string; alt: string }) {
+  const addressOf = useContext(LocalImagesContext)
+  const [failed, setFailed] = useState(false)
+  if (!addressOf || failed) return alt || 'Image'
+  const address = addressOf(src)
+  return (
+    <a href={address} target="_blank" rel="noreferrer">
+      <img className="md-img md-img-local" src={address} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+    </a>
+  )
+}
+
 /** An image from a comment. One with a dark variant draws both, and the theme's stylesheet shows the one that fits. */
 function Image({ node }: { node: Extract<Inline, { type: 'image' }> }) {
+  if (node.local) return <LocalImage src={node.src} alt={node.alt} />
   const shared = { width: node.width, height: node.height, loading: 'lazy', referrerPolicy: 'no-referrer' } as const
   if (!node.darkSrc) return <img className="md-img" src={node.src} alt={node.alt} {...shared} />
   return (

@@ -35,7 +35,10 @@ const TALKS: Record<string, Said[]> = {
   'demo-watch': [
     ['user', 'See this through review. Fix what comes up, and leave the merge to me.'],
     ['run', 'Running `gh pr checks`'],
-    ['agent', 'The checks are green. Waiting for a review.'],
+    [
+      'agent',
+      'The checks are green. This is the last page as a guest sees it, for whoever reviews it:\n\n![The confirmation page after a guest checkout](/demo/confirmation.png)\n\nWaiting for a review.',
+    ],
   ],
   'demo-rounding': [
     ['user', 'Two invoices for the same order differ by a penny. Why?'],
@@ -100,6 +103,15 @@ const ended = new Map<string, 'finished' | 'cancelled'>([
   ['demo77ci', 'finished'],
   ['agent-prompt-77', 'finished'],
 ])
+
+/** The one picture in the demo's conversations: a page an agent has just changed. */
+export const DEMO_IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" font-family="system-ui, sans-serif">
+<rect width="400" height="300" fill="#f7f5f0"/><rect width="400" height="48" fill="#2f4a3c"/><text x="24" y="31" fill="#fff" font-size="17">Acme</text>
+<text x="24" y="96" fill="#222" font-size="24" font-weight="600">Thank you for your order</text>
+<text x="24" y="124" fill="#666" font-size="15">Order number A-20417</text>
+<rect x="24" y="146" width="352" height="112" rx="10" fill="#fff" stroke="#ddd8cc"/>
+<g fill="#444" font-size="15"><text x="42" y="177">Two mugs</text><text x="358" y="177" text-anchor="end">£24.00</text><text x="42" y="203">Delivery</text><text x="358" y="203" text-anchor="end">£3.50</text></g>
+<g fill="#222" font-size="17" font-weight="600"><text x="42" y="238">Total</text><text x="358" y="238" text-anchor="end">£27.50</text></g></svg>`
 
 export function demoStop(threadId: string): void {
   delete ASKS[threadId]

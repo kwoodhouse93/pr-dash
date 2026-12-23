@@ -5,7 +5,15 @@ export type Inline =
   | { type: 'em'; children: Inline[] }
   | { type: 'link'; href: string; children: Inline[] }
   /** An HTML `<img>`. `darkSrc` comes from a `<picture>` that offers one for dark themes. */
-  | { type: 'image'; src: string; darkSrc?: string; alt: string; width?: number; height?: number }
+  | {
+      type: 'image'
+      src: string
+      darkSrc?: string
+      alt: string
+      width?: number
+      height?: number /** It is a file, not an address, so only a page that can get at it can draw it. */
+      local?: true
+    }
   | { type: 'tag'; tag: 'sub' | 'sup' | 'kbd' | 'del'; children: Inline[] }
   /** The box at the start of a task list item, `- [ ]` or `- [x]`. */
   | { type: 'check'; checked: boolean }
@@ -719,6 +727,7 @@ function attributes(source: string): Record<string, string> {
 function imageFrom(attrs: Record<string, string>, darkSrc?: string): Inline | null {
   const src = decodeEntities(attrs.src ?? '')
   const alt = decodeEntities(attrs.alt ?? '')
+  if (isLocalImage(src)) return { type: 'image', src, alt, local: true }
   if (!isImageSource(src)) return alt ? { type: 'text', text: alt } : null
   // Sizes are pixels, written `16` or `16px`, as Graphite does. A percentage is left to the stylesheet.
   const size = (value: string | undefined) => {
@@ -749,6 +758,11 @@ function pictureImage(inner: string): Inline[] {
   const node = image ? imageFrom(image, darkSrc) : null
   return node ? [node] : []
 }
+
+/** How T3 Code writes an image attached to a message, before the image's id. */
+export const T3_IMAGE = 't3-context://v1/image/'
+
+const isLocalImage = (src: string) => src.startsWith(T3_IMAGE) || /^\/[^/].*\.(png|jpe?g|gif|webp)$/i.test(src)
 
 function isImageSource(src: string): boolean {
   try {

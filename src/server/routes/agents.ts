@@ -22,6 +22,7 @@ import { installedOrcaAgents, openOrcaWorktree, orcaEnvironments, replyToOrcaAge
 import { beginT3Connect, disconnectT3, finishT3Connect } from '../t3-mcp.ts'
 import { t3Origins } from '../t3-remotes.ts'
 import { type Answers, isTalkProvider, type SessionRef } from '../../shared/transcript.ts'
+import { sessionImage } from '../session-images.ts'
 import { readTalk, sendTalk, stopTalk } from '../session-talk.ts'
 import { answerT3 } from '../t3-transcript.ts'
 import { t3Environments, t3PairLink, t3RemotePairLink } from '../t3.ts'
@@ -94,6 +95,15 @@ export const agentRoutes: Routes = (app, db, { loopbackOnly, address, machines, 
     if (!loopbackOnly) throw new Refused('Conversations are only shown when the dashboard runs on this machine.', 403)
     const { before, ...session } = c.req.query()
     return tagged(c, JSON.stringify(await readTalk(sessionOf(session), before ?? null)))
+  })
+
+  app.get('/api/agents/session/image', async (c) => {
+    if (!loopbackOnly) throw new Refused('Conversations are only shown when the dashboard runs on this machine.', 403)
+    const { src = '', ...named } = c.req.query()
+    const { provider, threadId } = sessionOf(named)
+    if (provider !== 't3') throw new Refused('Only images in T3 Code can be shown.')
+    const { type, bytes } = await sessionImage(threadId, src)
+    return c.body(new Uint8Array(bytes), 200, { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=300' })
   })
 
   /** The session a message, an answer or a stop is for. It can set an agent to work, so like reading one it is only for a dashboard here. */
