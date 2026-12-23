@@ -7,6 +7,7 @@ When you change files in this repository, open a pull request for the change bef
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you push. CI runs the same checks, and `main` requires them to pass.
 - Push the branch and open a pull request against `main`. Write a short title and a plain description of what changed and why.
 - Do not merge the pull request, push to `main` or approve your own work unless the user asks. A merge to `main` publishes the build the desktop app downloads.
+- `main` requires an approving review. Only the project owner, `kwoodhouse93`, may bypass it. When they ask you to merge a pull request, use `gh pr merge <number> --squash --admin` once its required checks pass, without asking again. Check that `gh api user --jq .login` prints `kwoodhouse93` first. For anyone else, wait for an approval.
 - When you report that a pull request merged, give the short hash (7 characters) of the commit that landed on `main`, not the branch's last commit. The desktop app shows its build the same way, so the two can be compared. `gh pr view <number> --json mergeCommit --jq '.mergeCommit.oid[:7]'` prints it.
 - If CI fails on the pull request, fix it on the same branch.
 - Do not commit secrets (`.env`, credentials, tokens).
