@@ -73,9 +73,10 @@ a:hover { text-decoration: underline; }
 .page-last { margin-top: auto; }
 .page-name { display: none; }
 /* Lies inside the rail, over its padding, so a tab in the desktop app does not cover it. */
-.rail-edge { flex: none; display: none; width: 6px; margin-left: -6px; border-right: 2px solid transparent; cursor: e-resize; }
-.rail-edge:hover { border-color: var(--accent); }
+.rail-edge { flex: none; display: none; width: 6px; margin-left: -6px; border-right: 2px solid transparent; cursor: e-resize; touch-action: none; user-select: none; }
+.rail-edge:is(:hover, [data-dragging]) { border-color: var(--accent); }
 .page-rail[data-names] + .rail-edge { cursor: w-resize; }
+.page-rail[data-names] + .rail-edge[data-dragging] { cursor: ew-resize; }
 /* A narrow window needs the room for the page, so there the rail stays as icons. */
 @media (min-width: 901px) {
   .rail-edge { display: block; }
@@ -83,7 +84,7 @@ a:hover { text-decoration: underline; }
   .page-rail[data-names] hr { width: auto; margin: 5px 9px; }
   .page-rail[data-names] .page-btn { display: flex; align-items: center; gap: 10px; padding: 0 24px 0 9px; font-size: 15px; }
   .page-rail[data-names] .page-btn svg { flex: none; }
-  .page-rail[data-names] .page-name { display: block; white-space: nowrap; }
+  .page-rail[data-names] .page-name { display: block; min-width: 0; overflow: hidden; white-space: nowrap; }
   .page-rail[data-names] .page-dot { top: 14px; right: 10px; }
 }
 /* In the desktop app a tab is laid over the page inside the rail and status bar. Neither says you are on a page then,

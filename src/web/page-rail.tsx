@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ShownStatus } from '../shared/agent-threads.ts'
 import { onDesktopEvent } from '../shared/desktop-events.ts'
 import type { MachineListing } from '../shared/machine-list.ts'
@@ -33,6 +33,10 @@ export const PAGE_ICONS: Record<DashboardPage, IconName> = {
   settings: 'settings',
 }
 
+/** How wide the rail is as icons alone and with names, as in styles.css. */
+const ICONS_WIDTH = 48
+const NAMES_WIDTH = 164
+
 /** The pages down the left edge. A dot is only ever something that waits on you, or has failed; the status bar has the rest in words. */
 export function PageRail({
   page,
@@ -63,10 +67,11 @@ export function PageRail({
   onNames: (names: boolean) => void
 }) {
   const open = useOpenFromFrame(onPage)
+  const { width, handlers } = useEdgeDrag(names, onNames)
   const at = (name: DashboardPage) => ({ page: name, current: page === name, onPage: open })
   return (
     <>
-      <nav className="page-rail" aria-label="Pages" data-names={names ? '' : undefined}>
+      <nav className="page-rail" aria-label="Pages" data-names={names || width !== null ? '' : undefined} style={width === null ? undefined : { width }}>
         <PageButton {...at('mine')} />
         <PageButton {...at('review')} dot={reviews > 0 ? 'waiting' : null} says={reviews > 0 ? `${reviews} waiting for you` : null} />
         <PageButton {...at('activity')} />
@@ -81,11 +86,44 @@ export function PageRail({
       <div
         className="rail-edge"
         aria-hidden="true"
-        title={names ? 'Double-click to hide page names' : 'Double-click to show page names'}
+        title={names ? 'Drag or double-click to hide page names' : 'Drag or double-click to show page names'}
+        data-dragging={width === null ? undefined : ''}
+        {...handlers}
         onDoubleClick={() => onNames(!names)}
       />
     </>
   )
+}
+
+/** Dragging the rail's edge: it follows the pointer between its two widths, and settles at the nearer one when let go. */
+function useEdgeDrag(names: boolean, onNames: (names: boolean) => void) {
+  const [width, setWidth] = useState<number | null>(null)
+  const drag = useRef<{ from: number; width: number | null } | null>(null)
+  const start = names ? NAMES_WIDTH : ICONS_WIDTH
+  const handlers = {
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      drag.current = { from: event.clientX, width: null }
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const held = drag.current
+      if (!held) return
+      const moved = event.clientX - held.from
+      // A hand that shakes during a double-click is not dragging.
+      if (held.width === null && Math.abs(moved) < 4) return
+      held.width = Math.min(NAMES_WIDTH, Math.max(ICONS_WIDTH, start + moved))
+      setWidth(held.width)
+    },
+    // Letting go ends the capture, and so does anything that interrupts the drag.
+    onLostPointerCapture: () => {
+      const end = drag.current?.width ?? null
+      drag.current = null
+      setWidth(null)
+      if (end !== null) onNames(end > (ICONS_WIDTH + NAMES_WIDTH) / 2)
+    },
+  }
+  return { width, handlers }
 }
 
 type PageButtonProps = {
