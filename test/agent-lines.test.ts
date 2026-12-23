@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type AgentThread, sessionKey } from '../src/shared/agent-threads.ts'
 import type { HistorySpan } from '../src/shared/history.ts'
-import { agentLines, groupLines, timeOf } from '../src/web/agent-lines.ts'
+import { agentLines, groupLines, timeOf, whenOf } from '../src/web/agent-lines.ts'
 
 const MINUTE = 60_000
 const NOW = Date.parse('2026-12-22T12:00:00Z')
@@ -77,13 +77,36 @@ describe('the ones going cold', () => {
     const threads = [ready('later', 40), ready('busy', 1, { status: 'running' }), ready('gone', 0), ready('asks', 20, { status: 'waiting' })]
     const stopped = [ready('ended', 5, { status: 'finished', tookMs: MINUTE }), ready('old', -9, { status: 'finished', tookMs: MINUTE })]
     const lines = agentLines([], { threads, stopped, machines: {}, unread: [] }, NOW)
-    const shown = (by: 'cold' | 'state') => groupLines(lines, by).map((group) => [group.title, group.lines.map((item) => item.title)])
+    const shown = (by: 'cold' | 'state') => groupLines(lines, by, NOW).map((group) => [group.title, group.lines.map((item) => item.title)])
     expect(shown('cold')).toEqual([
       ['Going cold', ['ended', 'asks', 'later']],
       ['Running', ['busy']],
-      ['Between turns', ['gone']],
-      ['Recent', ['old']],
+      ['Idle', ['gone', 'old']],
     ])
-    expect(shown('state').map(([title]) => title)).toEqual(['Waiting for you', 'Running', 'Between turns', 'Recent'])
+    expect(shown('state')).toEqual([
+      ['Needs you', ['asks']],
+      ['Running', ['busy']],
+      ['Idle', ['ended', 'later', 'gone', 'old']],
+    ])
+  })
+})
+
+describe('what needs you', () => {
+  it('is what waits, then what failed in the last day, and not a T3 Code thread that stopped', () => {
+    const failed = (threadId: string, hours: number): AgentThread => ({
+      ...line({}).thread!,
+      threadId,
+      title: threadId,
+      status: 'failed',
+      createdAt: new Date(NOW - (hours * 60 + 5) * MINUTE).toISOString(),
+      tookMs: 5 * MINUTE,
+    })
+    const asks: AgentThread = { ...line({ status: 'waiting' }).thread!, threadId: 'asks', title: 'asks' }
+    const lines = agentLines([], { threads: [failed('new', 1), failed('old', 25), asks], stopped: [failed('stopped', 2)], machines: {}, unread: [] }, NOW)
+    expect(groupLines(lines, 'state', NOW).map((group) => [group.title, group.lines.map((item) => item.title)])).toEqual([
+      ['Needs you', ['asks', 'new']],
+      ['Idle', ['stopped', 'old']],
+    ])
+    expect(lines.map((item) => whenOf(item, NOW))).toContain('1h ago')
   })
 })

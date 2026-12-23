@@ -206,33 +206,52 @@ export function timeOf(line: AgentLine, now: number): { main: string; sub: strin
     : { main: own, sub: `of ${all}`, title: `${statusLabel(line.status)} for ${own}, started ${all} ago` }
 }
 
-const STATES: { title: string; statuses: ShownStatus[] }[] = [
-  { title: 'Waiting for you', statuses: ['waiting'] },
-  { title: 'Running', statuses: ['creating', 'running'] },
-  { title: 'Between turns', statuses: ['paused'] },
-  { title: 'Failed', statuses: ['failed'] },
-  { title: 'Finished', statuses: ['finished', 'cancelled', 'expired'] },
-]
-const urgency = (line: AgentLine) => STATES.findIndex((state) => state.statuses.includes(line.status))
+/** When a session began what it does now, or ended: `5m`, `52m ago`. */
+export const whenOf = (line: AgentLine, now: number): string =>
+  line.endedAt === null ? timeOf(line, now).main : formatAgo(new Date(line.endedAt).toISOString(), now)
+
+/** How long from a session's start to its end, or to now, or null where that is not known. */
+export function openFor(line: AgentLine, now: number): string | null {
+  const ms = (line.endedAt ?? now) - line.startedAt
+  return ms > 0 ? lasted(ms) : null
+}
+
+/** Whether a session waits for the user: it asked something, or failed in the last day. One from T3 Code that has stopped does not. */
+export const needsYou = (line: AgentLine, now: number): boolean =>
+  !line.recent && (line.status === 'waiting' || (line.status === 'failed' && now - (line.endedAt ?? now) < DAY_MS))
+
+const URGENCY: ShownStatus[] = ['waiting', 'failed', 'creating', 'running', 'paused']
+/** A lower number is more in need of the user. */
+function urgency({ status }: AgentLine): number {
+  const at = URGENCY.indexOf(status === 'creating' ? 'running' : status)
+  return at < 0 ? URGENCY.length : at
+}
+
+/** The soonest to go cold first, then the ones with nothing ready. */
+const byCold = (left: AgentLine, right: AgentLine) => (left.cache?.until ?? Infinity) - (right.cache?.until ?? Infinity) || 0
+const byEnd = (left: AgentLine, right: AgentLine) => (right.endedAt ?? Infinity) - (left.endedAt ?? Infinity) || 0
 
 /** A heading of the page and what is under it. `pull` is the pull request it stands for. */
 export type AgentGroup = { id: string; title: string; pull: AgentLine['pulls'][number] | null; lines: AgentLine[] }
 
 /**
  * The lines under their headings. The ones most in need of you are first in each, and the headings follow the same order.
+ * By `state` there are three: what needs you, what is running, and everything else, where the ones about to go cold lead.
  * By `cold`, the ones Claude is still ready for come first, the soonest to go cold at the top, ended or not.
- * The recent ones come after all of them under a heading of their own, whatever the page is grouped by, the last to stop first.
+ * By machine or pull request, the recent ones come last under a heading of their own, the last to stop first.
  */
-export function groupLines(lines: AgentLine[], by: AgentsGroup): AgentGroup[] {
+export function groupLines(lines: AgentLine[], by: AgentsGroup, now: number): AgentGroup[] {
   if (by === 'cold') {
     const ready = lines.filter((line) => line.cache).sort((left, right) => left.cache!.until - right.cache!.until)
     const rest = groupLines(
       lines.filter((line) => !line.cache),
       'state',
+      now,
     )
     return ready.length > 0 ? [{ id: 'cold', title: 'Going cold', pull: null, lines: ready }, ...rest] : rest
   }
-  const recent = lines.filter((line) => line.recent).sort((left, right) => (right.endedAt ?? 0) - (left.endedAt ?? 0))
+  if (by === 'state') return groupStates(lines, now)
+  const recent = lines.filter((line) => line.recent).sort(byEnd)
   const groups = groupCurrent(
     lines.filter((line) => !line.recent),
     by,
@@ -240,12 +259,21 @@ export function groupLines(lines: AgentLine[], by: AgentsGroup): AgentGroup[] {
   return recent.length > 0 ? [...groups, { id: 'recent', title: 'Recent', pull: null, lines: recent }] : groups
 }
 
-function groupCurrent(lines: AgentLine[], by: AgentsGroup): AgentGroup[] {
-  if (by === 'state') {
-    return STATES.map(({ title, statuses }) => ({ id: title, title, pull: null, lines: lines.filter((line) => statuses.includes(line.status)) })).filter(
-      (group) => group.lines.length > 0,
-    )
-  }
+function groupStates(lines: AgentLine[], now: number): AgentGroup[] {
+  const needs: AgentLine[] = []
+  const running: AgentLine[] = []
+  const idle: AgentLine[] = []
+  for (const line of lines) (needsYou(line, now) ? needs : line.status === 'creating' || line.status === 'running' ? running : idle).push(line)
+  needs.sort((left, right) => urgency(left) - urgency(right) || byCold(left, right))
+  idle.sort((left, right) => byCold(left, right) || byEnd(left, right))
+  return [
+    { id: 'needs', title: 'Needs you', pull: null, lines: needs },
+    { id: 'running', title: 'Running', pull: null, lines: running },
+    { id: 'idle', title: 'Idle', pull: null, lines: idle },
+  ].filter((group) => group.lines.length > 0)
+}
+
+function groupCurrent(lines: AgentLine[], by: 'machine' | 'pull'): AgentGroup[] {
   const groups = new Map<string, AgentGroup>()
   for (const line of [...lines].sort((left, right) => urgency(left) - urgency(right))) {
     const pull = by === 'pull' ? (line.pulls[0] ?? null) : null
