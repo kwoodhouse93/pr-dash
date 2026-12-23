@@ -89,7 +89,7 @@ A JSON file. Everything but `format` and `name` is optional. Each section a mach
 | `limits` | Where the agents' memory limit slows them (`agentsSlowedAt`) and kills them (`agentsKilledAt`), as shares of all memory. On a devbox these are `agents.slice`'s `MemoryHigh` and `MemoryMax` |
 | `harnesses` | The agent harnesses installed: any of `t3`, `orca`, `orchestrator`, `claude`, `codex`, each an object (empty for now) |
 
-PR Dash keeps a copy of the manifest, so it can start a machine whose station is down because the machine is stopped. **Read again** in Settings fetches it afresh, and PR Dash does so by itself when a wake URL is refused.
+PR Dash keeps a copy of the manifest, so it can start a machine whose station is down because the machine is stopped. PR Dash reads it again by itself each time the station answers after being away, once an hour while the machine is up, and when a wake URL is refused. A manifest that changes is picked up soonest if the station is restarted with it. **Read again** in Settings fetches it at once.
 
 The wake URL is a secret of sorts: anyone with it can start and stop the machine. The station gives it only to those who [may read it](#who-may-read-it).
 

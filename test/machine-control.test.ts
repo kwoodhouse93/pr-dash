@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/server/app.ts'
 import { type DashboardDb, openDatabase } from '../src/server/db.ts'
-import { createMachines, type MachineDeps, parseTailnet, powerState, STALE_WAKE_URL, type Tailnet } from '../src/server/machines.ts'
+import { createMachines, MANIFEST_READ_MS, type MachineDeps, parseTailnet, powerState, STALE_WAKE_URL, type Tailnet } from '../src/server/machines.ts'
 import { HOST_MACHINE_ID } from '../src/shared/machine-list.ts'
 
 const WAKE = 'https://wake.example.com/?token=secret'
@@ -206,6 +206,67 @@ describe('machines', () => {
       service.setSwitches('devbox-kieron', { shown: false })
       await service.checkPower()
       expect(net.calls.filter((call) => call.action === 'status')).toHaveLength(3)
+    })
+  })
+
+  describe('reading manifests again', () => {
+    const before = { perHour: 0.4662, currency: 'USD', instance: 'm7i.2xlarge' }
+    const after = { perHour: 0.5629, currency: 'USD', instance: 'm8a.2xlarge' }
+    const reads = (net: ReturnType<typeof network>) => vi.mocked(net.fetch).mock.calls.filter(([url]) => String(url).endsWith('/manifest')).length
+
+    it('picks up a resized machine, keeping its switches', async () => {
+      const stations: Record<string, unknown> = { [STATION]: manifest({ cost: before }) }
+      const { service } = await added(network(stations))
+      service.setSwitches('devbox-kieron', { alert: false })
+      stations[STATION] = manifest({ cost: after })
+      clock = 5_000
+      await service.refreshManifest('devbox-kieron')
+      expect(service.list()[0]).toMatchObject({ manifest: { cost: after }, manifestReadAt: 5_000, alert: false })
+    })
+
+    it('keeps the copy it has when the station does not answer', async () => {
+      const stations: Record<string, unknown> = { [STATION]: manifest({ cost: before }) }
+      const { service } = await added(network(stations))
+      delete stations[STATION]
+      await service.refreshManifest('devbox-kieron')
+      expect(service.list()[0]).toMatchObject({ manifest: { cost: before, power: { wakeUrl: WAKE } }, manifestReadAt: 1_000 })
+    })
+
+    it('does not add back a machine removed while it was being read', async () => {
+      const { service } = await added()
+      const reading = service.refreshManifest('devbox-kieron')
+      service.remove('devbox-kieron')
+      await reading
+      expect(service.list().map((machine) => machine.id)).toEqual([HOST_MACHINE_ID])
+    })
+
+    it('reads one again after an hour, and waits another hour when it fails', async () => {
+      const stations: Record<string, unknown> = { [STATION]: manifest() }
+      const { service, net } = await added(network(stations))
+      clock += MANIFEST_READ_MS - 1
+      await service.refreshOldManifests()
+      expect(reads(net)).toBe(1)
+      delete stations[STATION]
+      clock += 1
+      await service.refreshOldManifests()
+      await service.refreshOldManifests()
+      expect(reads(net)).toBe(2)
+      clock += MANIFEST_READ_MS
+      await service.refreshOldManifests()
+      expect(reads(net)).toBe(3)
+    })
+
+    it('leaves hidden and stopped machines alone', async () => {
+      const { service, net } = await added()
+      clock += MANIFEST_READ_MS
+      net.wakeAnswers.push([200, 'The box is stopped.'])
+      await service.checkPower()
+      await service.refreshOldManifests()
+      net.wakeAnswers.push([200, 'The box is running.'])
+      await service.checkPower()
+      service.setSwitches('devbox-kieron', { shown: false })
+      await service.refreshOldManifests()
+      expect(reads(net)).toBe(1)
     })
   })
 

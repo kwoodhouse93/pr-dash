@@ -40,6 +40,10 @@ A T3 Code conversation shows its images: the ones you attached and the ones the 
 
 ![An open session with a picture of the page the agent worked on](media/2026-12-23/session-images.png)
 
+### Also
+
+- A devbox's instance type and hourly price now update by themselves after it is resized, once the devbox reports them. Read again, in Settings, is only for when you do not want to wait.
+
 ## 22 December 2026
 
 ### Start things from ⌘K

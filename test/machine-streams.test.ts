@@ -110,12 +110,14 @@ describe('following a station', () => {
     const samples: Sample[] = []
     const worktrees: unknown[] = []
     const open: unknown[] = []
+    const connected = vi.fn()
     const heard: FeedEvents = {
       sample: (item) => samples.push(item),
       worktrees: (usage) => worktrees.push(usage),
       open: (sessions) => open.push(sessions),
+      connected,
     }
-    return { heard, samples, worktrees, open }
+    return { heard, samples, worktrees, open, connected }
   }
 
   it('waits longer after each try that finds nothing, up to a limit', async () => {
@@ -172,6 +174,21 @@ describe('following a station', () => {
     expect(net.opened).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(STALL_MS + BACKOFF_MS[0]!)
     expect(net.opened).toHaveLength(2)
+    source.stop()
+  })
+
+  it('says each time the station answers after being away, and not while it is down', async () => {
+    const net = station()
+    const { heard, connected } = events()
+    const source = stationSource(STATION, heard, net.fetch)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(connected).not.toHaveBeenCalled()
+    net.answer(true)
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]!)
+    expect(connected).toHaveBeenCalledTimes(1)
+    net.end()
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS[1]!)
+    expect(connected).toHaveBeenCalledTimes(2)
     source.stop()
   })
 
@@ -264,6 +281,15 @@ describe('machine states', () => {
     machines = []
     await vi.advanceTimersByTimeAsync(1000)
     expect(feeds.has('devbox-kieron')).toBe(false)
+    stop()
+  })
+
+  it('passes on which machine has answered again', () => {
+    machines = [host, listing()]
+    const onConnected = vi.fn()
+    const stop = createMachineStreams(() => machines, { connect, now: () => clock, onConnected }).start()
+    feeds.get('devbox-kieron')!.connected()
+    expect(onConnected.mock.calls).toEqual([['devbox-kieron']])
     stop()
   })
 
