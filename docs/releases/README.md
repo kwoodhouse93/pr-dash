@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### Health of a machine
+
+The Machines page has a Health side, which shows how much agent time went on builds and tests over the last 30 days and how much of it was lost because the machine was busy. Pick a day to see when jobs piled up. Below that is what slows down the most, and how much time a second machine, a bigger one or taking turns would win back. A devbox shows these once its station is updated.
+
+![The Health side of the Machines page, with time lost each day, what slows down and what would help](media/2026-12-23/machine-health.png)
+
 ### Agents move where you can see them
 
 When an agent on the Agents page starts, stops or needs you, its line slides to its new place and stays lit for a moment, so you can follow it while several change at once. The list beside an open session does the same.

@@ -54,7 +54,25 @@ export function costToday(ticks: MachineTick[]): string | null {
   )
 }
 
-/** The Machines page: every machine shown, with what runs on each already open. */
+/** Machines shows one of two things: how each is right now, or how it has coped. */
+export type MachinesView = 'now' | 'health'
+
+export function MachinesTabs({ view, onView }: { view: MachinesView; onView: (view: MachinesView) => void }) {
+  return (
+    <div className="agents-tabs">
+      <div className="segmented" role="group" aria-label="Machines">
+        <button type="button" aria-pressed={view === 'now'} onClick={() => onView('now')}>
+          Now
+        </button>
+        <button type="button" aria-pressed={view === 'health'} onClick={() => onView('health')}>
+          Health
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** The Now side of the Machines page: every machine shown, with what runs on each already open. */
 export function MachinesPage({
   machines,
   onMachines,
