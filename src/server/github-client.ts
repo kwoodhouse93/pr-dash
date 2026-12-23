@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { budgetFromHeaders, GRAPHQL_SINGLE_FLOOR, type GraphqlBudget, graphqlView, type GraphqlView, rememberWindow } from '../shared/budget.ts'
+import { askCost, budgetFromHeaders, GRAPHQL_SINGLE_FLOOR, type GraphqlBudget, graphqlView, type GraphqlView, rememberWindow } from '../shared/budget.ts'
 import { Refused } from './errors.ts'
+import { noteSpend } from './github-spend.ts'
 import { requestSignal } from './request-signal.ts'
 
 export function loadGithubToken(): string {
@@ -32,8 +33,7 @@ export function assertGraphql(floor = GRAPHQL_SINGLE_FLOOR, now = Date.now()) {
   if (view.paused && view.message) throw new GraphqlPaused(view.message)
 }
 
-function rememberGraphql(response: Response): GraphqlBudget | null {
-  const next = budgetFromHeaders(response.headers)
+function rememberGraphql(next: GraphqlBudget | null): GraphqlBudget | null {
   if (!next) return null
   graphqlWindows = rememberWindow(graphqlWindows, next)
   return graphqlWindows.find((window) => window.resetAt === next.resetAt) ?? next
@@ -46,6 +46,7 @@ function markGraphqlSpent(seen: GraphqlBudget | null, resetAt = Date.now() + 60_
 
 export async function graphql<T>(token: string, query: string, variables?: Record<string, unknown>, partial = false): Promise<T> {
   assertGraphql()
+  const asked = askCost(query)
   const response = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: {
@@ -53,13 +54,16 @@ export async function graphql<T>(token: string, query: string, variables?: Recor
       'Content-Type': 'application/json',
       'User-Agent': 'pr-dash',
     },
-    body: JSON.stringify({ query, variables }),
+    body: JSON.stringify({ query: asked.query, variables }),
     signal: requestSignal(60_000),
   })
-  const seen = rememberGraphql(response)
+  const budget = budgetFromHeaders(response.headers)
+  const seen = rememberGraphql(budget)
   const text = await response.text()
   if (!response.ok) throw new Error(`GitHub ${response.status}: ${text.slice(0, 280)}`)
-  const body = JSON.parse(text) as { data?: T; errors?: { message: string }[] }
+  const body = JSON.parse(text) as { data?: T & { rateLimit?: { cost?: number } | null }; errors?: { message: string }[] }
+  // The least anything costs is a point, which is also what a mutation does.
+  if (budget) noteSpend(budget, asked.name, body.data?.rateLimit?.cost ?? 1)
   if (body.errors?.length) {
     if (body.errors.some((error) => /rate limit/i.test(error.message))) {
       markGraphqlSpent(seen)

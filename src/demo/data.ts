@@ -718,6 +718,12 @@ export function syncStatus(snap: Snapshot): SyncStatus {
       { id: 'sync-1', kind: 'full', outcome: 'done', message: 'Read 13 pull requests', startedAt: ago(26.03), finishedAt: ago(26.02) },
     ],
     graphql: { paused: false, limit: 5000, remaining: 4312, resetAt, message: null, windows: [{ limit: 5000, remaining: 4312, resetAt }] },
+    spending: [
+      { resetAt: ago(5.4), limit: 5000, used: 4839, queries: { Review: 412, Checks: 176, Pulls: 604, States: 148, Behind: 203, Threads: 61 } },
+      { resetAt: ago(3.4), limit: 5000, used: 1630, queries: { Review: 206, Checks: 88, Pulls: 402, States: 150, Behind: 96, Threads: 40 } },
+      { resetAt: ago(0.4), limit: 5000, used: 1214, queries: { Review: 206, Checks: 71, Pulls: 318, States: 150, Behind: 84, Threads: 22 } },
+      { resetAt, limit: 5000, used: 688, queries: { Review: 103, Checks: 44, Pulls: 158, States: 61, Behind: 37, Threads: 18 } },
+    ],
     rules: snap.repos.map((repo) => ({ repo, fetchedAt: ago(26), checks: requiredNames(repo.slice(ORG.length + 1)) })),
   }
 }

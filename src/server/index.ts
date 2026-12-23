@@ -9,6 +9,7 @@ import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
 import { databasePath, openDatabase } from './db.ts'
 import { agentThreads } from './agent-threads.ts'
+import { keepSpending } from './github-spend.ts'
 import { type History, openHistory } from './history.ts'
 import { startHistory } from './history-recorder.ts'
 import { createSessionPlacer } from './machine-sessions.ts'
@@ -62,6 +63,7 @@ try {
   // The past is worth less than the dashboard, which runs without it.
   console.error('history: could not be opened, so nothing is kept', error)
 }
+keepSpending(history ?? null)
 const app = createApp(db, {
   loopbackOnly: isLoopback(hostname),
   address: `http://${hostname}:${port}`,
