@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentChecks, strandedRepos } from '../shared/agents.ts'
 import { STACK_METHOD_NOTES, STACK_METHODS, stackMethodLabel, type StackMethod } from '../shared/queue.ts'
 import { parseRepoName, removalWarning, type RepoCatalog, type RepoChoice } from '../shared/repos.ts'
+import { type GraphqlSpend, heaviestSpends, spendByPurpose, spendSplit } from '../shared/budget.ts'
 import { nextSeason } from '../shared/christmas.ts'
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/themes.ts'
 import { type AgentSetup, AgentSetupScope, AgentSettingsPanel, agentsNeedAttention } from './agent-settings.tsx'
@@ -696,6 +697,10 @@ export function SettingsPage({
                     </li>
                     <li>Review replies load after the checks, and again only when the pull request changes.</li>
                     <li>If GitHub's allowance drops below {BUDGET_FLOOR} points, refreshes pause until it tops up.</li>
+                    <li>
+                      That allowance is shared by everything signed in to GitHub as you, such as agents, other apps and other machines. PR Dash counts what it
+                      spends itself, so the rest is theirs.
+                    </li>
                     <li>Refresh on a row reloads just that pull request.</li>
                   </ul>
                 </InfoTip>
@@ -770,6 +775,7 @@ export function SettingsPage({
                 ))}
                 {status?.graphql.paused && status.graphql.message ? <p className="sync-warn">{status.graphql.message}</p> : null}
               </dd>
+              <SpendFacts spends={status?.spending ?? []} />
               <dt>Recent</dt>
               <dd>
                 {history.length === 0 ? <p className="panel-note">No full or ruleset syncs yet.</p> : null}
@@ -864,6 +870,65 @@ function SyncButton({
     <button type="button" className={className} title={title} disabled={disabled} onClick={onQueue}>
       {label}
     </button>
+  )
+}
+
+const points = (count: number) => count.toLocaleString('en-GB')
+
+/** Where the hours that are open have gone, and the hours that are over in which the most was spent. */
+function SpendFacts({ spends }: { spends: GraphqlSpend[] }) {
+  const now = Date.now()
+  const open = spends.filter((spend) => Date.parse(spend.resetAt) > now)
+  const heaviest = heaviestSpends(spends, now)
+  const others = open.reduce((sum, spend) => sum + spendSplit(spend).others, 0)
+  const ours = open.reduce((sum, spend) => sum + spendSplit(spend).ours, 0)
+  return (
+    <>
+      {open.length > 0 ? (
+        <>
+          <dt>Spent on</dt>
+          <dd className="sync-spend">
+            <div className="sync-fact">
+              <span>PR Dash</span>
+              <span className="sync-points">{points(ours)}</span>
+            </div>
+            {spendByPurpose(open).map((purpose) => (
+              <div key={purpose.label} className="sync-fact sync-purpose">
+                <span>{purpose.label}</span>
+                <span className="sync-points">{points(purpose.points)}</span>
+              </div>
+            ))}
+            <div className="sync-fact">
+              <span>Everything else signed in as you</span>
+              <span className="sync-points">{points(others)}</span>
+            </div>
+          </dd>
+        </>
+      ) : null}
+      {heaviest.length > 0 ? (
+        <>
+          <dt>Busiest hours</dt>
+          <dd>
+            {heaviest.map((spend) => {
+              const split = spendSplit(spend)
+              return (
+                <div key={spend.resetAt} className="sync-fact">
+                  <span title={`Ended ${formatExact(spend.resetAt)}`}>
+                    {formatTime(new Date(Date.parse(spend.resetAt) - 60 * 60 * 1000).toISOString())} to {formatTime(spend.resetAt)}
+                  </span>
+                  <span className="repo-meta">
+                    {points(split.ours)} PR Dash · {points(split.others)} everything else
+                  </span>
+                  <span className="sync-points">
+                    {points(spend.used)} of {points(spend.limit)}
+                  </span>
+                </div>
+              )
+            })}
+          </dd>
+        </>
+      ) : null}
+    </>
   )
 }
 

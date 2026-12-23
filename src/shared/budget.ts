@@ -77,3 +77,55 @@ export function graphqlView(windows: GraphqlBudget[], now: number, floor = GRAPH
     windows: shown,
   }
 }
+
+/** What was spent of one hour's GraphQL allowance, as PR Dash last saw it. GitHub shares the allowance between everything signed in as you. */
+export type GraphqlSpend = {
+  resetAt: string
+  limit: number
+  /** Points spent by everything. */
+  used: number
+  /** Points PR Dash spent, by the name of the query. */
+  queries: Record<string, number>
+}
+
+const PURPOSES: { label: string; queries: string[] }[] = [
+  { label: 'Reading the lists', queries: ['Review', 'Checks', 'Cursors', 'Viewer', 'Teams'] },
+  { label: 'Rereading pull requests that changed', queries: ['Pulls', 'PullIds', 'PullOutcomes'] },
+  { label: 'Looking for changes', queries: ['States'] },
+  { label: 'Comparing branches with their base', queries: ['Behind'] },
+  { label: 'Review threads and replies', queries: ['Threads', 'Feedback', 'ReplyThread', 'ResolveThread', 'UnresolveThread', 'AddComment'] },
+  { label: 'Merging', queries: ['Live', 'PullState', 'MarkReady', 'Carried'] },
+]
+
+/** The name of a GraphQL query, and the query asking for its own cost. GitHub gives a mutation no way to ask. */
+export function askCost(query: string): { name: string; query: string } {
+  const [, kind, name] = /^\s*(query|mutation)\s+(\w+)/.exec(query) ?? []
+  const end = query.lastIndexOf('}')
+  return { name: name ?? 'Other', query: kind === 'query' && end !== -1 ? `${query.slice(0, end)} rateLimit { cost } }` : query }
+}
+
+/** One hour's spending, split between PR Dash and everything else. */
+export function spendSplit(spend: GraphqlSpend): { ours: number; others: number } {
+  const ours = Object.values(spend.queries).reduce((sum, points) => sum + points, 0)
+  return { ours, others: Math.max(0, spend.used - ours) }
+}
+
+/** What PR Dash spent points on, the most first. */
+export function spendByPurpose(spends: GraphqlSpend[]): { label: string; points: number }[] {
+  const totals = new Map<string, number>()
+  for (const spend of spends) {
+    for (const [query, points] of Object.entries(spend.queries)) {
+      const label = PURPOSES.find((purpose) => purpose.queries.includes(query))?.label ?? 'Other'
+      totals.set(label, (totals.get(label) ?? 0) + points)
+    }
+  }
+  return [...totals].map(([label, points]) => ({ label, points })).sort((left, right) => right.points - left.points)
+}
+
+/** The hours that are over in which the most was spent, the most first. */
+export function heaviestSpends(spends: GraphqlSpend[], now: number, count = 3): GraphqlSpend[] {
+  return spends
+    .filter((spend) => Date.parse(spend.resetAt) <= now)
+    .sort((left, right) => right.used - left.used)
+    .slice(0, count)
+}

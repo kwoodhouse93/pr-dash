@@ -1456,6 +1456,8 @@ button.machine-session-title:focus-visible::after { outline: 2px solid var(--acc
 .sync-fact .sync-budget { flex: none; min-width: 112px; font-variant-numeric: tabular-nums; }
 .sync-fact .meter { flex: 1; margin-top: 0; }
 .sync-fact .repo-meta { min-width: 84px; text-align: right; }
+.sync-fact .sync-points { flex: none; min-width: 100px; text-align: right; font-variant-numeric: tabular-nums; }
+.sync-purpose { padding-left: 16px; color: var(--faint); font-size: 14px; }
 .panel .sync-warn { color: var(--yellow); font-size: 14px; }
 .meter { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--chip); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 2px; background: var(--green); transition: width 0.3s; }

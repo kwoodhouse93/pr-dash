@@ -1,4 +1,4 @@
-import type { GraphqlView } from './budget.ts'
+import type { GraphqlSpend, GraphqlView } from './budget.ts'
 import type { Snapshot } from './types.ts'
 
 // What the server says about its refreshes, and the page reads.
@@ -33,6 +33,8 @@ export type SyncStatus = {
   queue: SyncJob[]
   history: SyncHistoryEntry[]
   graphql: GraphqlView
+  /** What was spent of the GitHub budget over the last day, by the hour it is counted in, the oldest first. */
+  spending: GraphqlSpend[]
   /** When each repository's rules were last read, and the checks they require. */
   rules: { repo: string; fetchedAt: string; checks?: string[] }[]
 }

@@ -28,6 +28,7 @@ function status(patch: Partial<SyncStatus> = {}): SyncStatus {
       message: null,
       windows: [],
     },
+    spending: [],
     rules: [],
     ...patch,
   }
@@ -101,6 +102,26 @@ describe('settings sync queue', () => {
   }
 
   const renderSync = (sync: SyncStatus | null, repos?: string[]) => render(sync, repos, 'sync')
+
+  it('splits what was spent between PR Dash and everything else', async () => {
+    const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+    await renderSync(
+      status({
+        spending: [
+          { resetAt: at(-3), limit: 5000, used: 4839, queries: { Pulls: 1400 } },
+          { resetAt: at(0.5), limit: 5000, used: 900, queries: { Pulls: 250, PullIds: 10, States: 40 } },
+        ],
+      }),
+    )
+    const lines = [...document.querySelectorAll('.sync-spend .sync-fact')].map((line) => [...line.children].map((part) => part.textContent))
+    expect(lines).toEqual([
+      ['PR Dash', '300'],
+      ['Rereading pull requests that changed', '260'],
+      ['Looking for changes', '40'],
+      ['Everything else signed in as you', '600'],
+    ])
+    expect(document.querySelector('.sync-facts')?.textContent).toContain('1,400 PR Dash · 3,439 everything else4,839 of 5,000')
+  })
 
   it('queues a sync while another is running, and takes one that is waiting back out', async () => {
     const view = await renderSync(

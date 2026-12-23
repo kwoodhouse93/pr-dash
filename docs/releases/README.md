@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### What spends the GitHub budget
+
+Settings, under Sync, says what the GitHub budget went on: each kind of thing PR Dash reads, and everything else signed in as you, such as agents and other machines. Below that are the busiest hours of the last day, so an hour that ran out can still be looked into once it is over.
+
+![The Sync settings, with points spent by PR Dash and by everything else](media/2026-12-23/github-budget.png)
+
 ### Page names
 
 Drag the line to the right of the page icons, or double-click it, to show each page's name beside its icon. Do the same again to go back to icons alone. Settings has the same choice, as Show page names under Appearance. A narrow window always shows only the icons.

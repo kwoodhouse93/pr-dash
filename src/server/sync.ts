@@ -14,6 +14,7 @@ import { agentProviders, cleanUpOrcaWorktrees } from './agents.ts'
 import type { DashboardDb } from './db.ts'
 import { pullGone } from './errors.ts'
 import { GraphqlPaused, assertGraphql, graphqlStatus, loadGithubToken } from './github-client.ts'
+import { recentSpending } from './github-spend.ts'
 import { fetchPullOutcomes, fetchPullState, type PullOutcome } from './github-pull.ts'
 import {
   fetchAuthoredPullRequests,
@@ -83,6 +84,7 @@ export function describeSync(db: DashboardDb): SyncStatus {
     queue: queue.upcoming,
     history: queue.history,
     graphql: graphqlStatus(GRAPHQL_PAUSE_BELOW),
+    spending: recentSpending(),
     rules: db.ruleCache().map((rule) => ({ repo: rule.repo, fetchedAt: rule.fetchedAt, checks: rule.checks })),
   }
 }

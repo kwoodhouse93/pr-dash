@@ -13,6 +13,8 @@ It is shown under **History** on the Agents page: a column for each of the last 
 | `sessions` | Each session: title, provider, machine, pull request, when it was seen, its minutes of each kind and the tokens it used | A year |
 | `session_days` | Each day, machine, provider and repository: sessions and their minutes | For ever |
 | `machine_days` | Each day and machine: minutes heard from, CPU and memory | For ever |
+| `github_windows` | Each hour of GitHub's GraphQL allowance: when it ended, its limit and the points everything had spent when PR Dash last asked | 30 days |
+| `github_spend` | The points PR Dash spent in each of those hours, by query | 30 days |
 
 With five sessions going around the clock on three machines it comes to about 20 MB. No prompt or reply is kept, except that a session started with your own prompt is titled by its first line, as it is on the Agents page.
 

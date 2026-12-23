@@ -62,6 +62,7 @@ const idle: SyncStatus = {
   queue: [],
   history: [],
   graphql: { paused: false, limit: null, remaining: null, resetAt: null, message: null, windows: [] },
+  spending: [],
   rules: [],
 }
 

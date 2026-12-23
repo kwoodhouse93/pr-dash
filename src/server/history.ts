@@ -8,6 +8,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ThreadSource } from '../shared/agent-threads.ts'
 import type { ModelTokens } from '../shared/machines.ts'
+import type { GraphqlBudget, GraphqlSpend } from '../shared/budget.ts'
 import { tokenTotal } from '../shared/tokens.ts'
 import { type Doing, type HistoryDays, type HistorySession, type HistorySpan, type HistoryUsage, USAGE_STEP_MS } from '../shared/history.ts'
 import { databasePath } from './db.ts'
@@ -69,6 +70,10 @@ export type History = {
   tokens(from: number): Record<string, ModelTokens[]>
   /** What ran on a day whose minutes are still kept, by when it began. */
   day(day: string): DayRecord
+  /** Adds what one GraphQL query cost to the hour GitHub counted it in. */
+  spend(budget: GraphqlBudget, query: string, points: number): void
+  /** What was spent in each of those hours that ended after then, the oldest first. */
+  spending(from: number): GraphqlSpend[]
   close(): void
 }
 
@@ -144,7 +149,21 @@ const TABLES = `
     memory_total_mb INTEGER NOT NULL,
     PRIMARY KEY (day, machine)
   ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS github_windows (
+    reset_at INTEGER PRIMARY KEY,
+    points_limit INTEGER NOT NULL,
+    used INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS github_spend (
+    reset_at INTEGER NOT NULL REFERENCES github_windows (reset_at) ON DELETE CASCADE,
+    query TEXT NOT NULL,
+    points INTEGER NOT NULL,
+    PRIMARY KEY (reset_at, query)
+  ) WITHOUT ROWID;
 `
+
+/** GitHub can give the end of one hour a second or so apart. Two of its hours are minutes apart. */
+const SAME_WINDOW_MS = 30_000
 
 const mb = (bytes: number) => Math.round(bytes / 1024 ** 2)
 /** Missed minutes that a stretch carries on over, since the recorder can be a beat late. */
@@ -284,6 +303,18 @@ export function openHistory(file = historyPath()): History {
       OR (started_at >= :from AND started_at < :to AND working_minutes + waiting_minutes + idle_minutes = 0)
   `)
 
+  const findWindow = db.prepare('SELECT reset_at AS resetAt FROM github_windows WHERE abs(reset_at - ?) < ? LIMIT 1')
+  const writeWindow = db.prepare(`
+    INSERT INTO github_windows (reset_at, points_limit, used) VALUES (?, ?, ?)
+    ON CONFLICT (reset_at) DO UPDATE SET points_limit = excluded.points_limit, used = max(used, excluded.used)
+  `)
+  const addSpend = db.prepare(`
+    INSERT INTO github_spend (reset_at, query, points) VALUES (?, ?, ?) ON CONFLICT (reset_at, query) DO UPDATE SET points = points + excluded.points
+  `)
+  const readWindows = db.prepare('SELECT reset_at AS resetAt, points_limit AS "limit", used FROM github_windows WHERE reset_at > ? ORDER BY reset_at')
+  const readSpend = db.prepare('SELECT query, points FROM github_spend WHERE reset_at = ?')
+  const dropWindows = db.prepare('DELETE FROM github_windows WHERE reset_at < ?')
+
   function together(write: () => void) {
     db.exec('BEGIN IMMEDIATE')
     try {
@@ -296,6 +327,22 @@ export function openHistory(file = historyPath()): History {
   }
 
   return {
+    spend({ limit, remaining, resetAt }, query, points) {
+      const known = findWindow.get(resetAt, SAME_WINDOW_MS) as { resetAt: number } | undefined
+      const window = known?.resetAt ?? resetAt
+      together(() => {
+        writeWindow.run(window, limit, limit - remaining)
+        addSpend.run(window, query, points)
+      })
+    },
+    spending(from) {
+      return (readWindows.all(from) as { resetAt: number; limit: number; used: number }[]).map(({ resetAt, limit, used }) => ({
+        resetAt: new Date(resetAt).toISOString(),
+        limit,
+        used,
+        queries: Object.fromEntries((readSpend.all(resetAt) as { query: string; points: number }[]).map((row) => [row.query, row.points])),
+      }))
+    },
     record(at, sessions, machines) {
       const minute = Math.floor(at / MINUTE_MS)
       together(() => {
@@ -346,6 +393,7 @@ export function openHistory(file = historyPath()): History {
         const minutesFrom = midnightOf(dayOf(at - MINUTES_KEPT_MS)) / MINUTE_MS
         dropSessionMinutes.run(minutesFrom)
         dropMachineMinutes.run(minutesFrom)
+        dropWindows.run(at - MINUTES_KEPT_MS)
         dropSessions.run(at - SESSIONS_KEPT_MS, at - SESSIONS_KEPT_MS)
       })
     },
