@@ -59,11 +59,14 @@ export function MachinesPage({
   machines,
   onMachines,
   onSettings,
+  onSession,
 }: {
   /** Null until they have been read. */
   machines: MachineListing[] | null
   onMachines: (machines: MachineListing[]) => void
   onSettings: () => void
+  /** Opens an agent session on the Agents page, by its key. */
+  onSession: (key: string) => void
 }) {
   const feed = useMachineFeed(true)
   if (!machines) {
@@ -106,6 +109,7 @@ export function MachinesPage({
           readings={feed.readings.get(machine.id) ?? []}
           sessions={feed.sessions.get(machine.id) ?? []}
           onMachines={onMachines}
+          onSession={onSession}
         />
       ))}
     </div>
@@ -149,12 +153,14 @@ export function MachineRow({
   readings,
   sessions = [],
   onMachines,
+  onSession,
 }: {
   machine: MachineListing
   tick: MachineTick | null
   readings: MachineReading[]
   sessions?: MachineSession[]
   onMachines: (machines: MachineListing[]) => void
+  onSession: (key: string) => void
 }) {
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState<MachinePowerAction | null>(null)
@@ -202,7 +208,7 @@ export function MachineRow({
       {!quiet && reading ? (
         <>
           <Stats machine={machine} tick={tick!} readings={readings} />
-          <Sessions sessions={sessions} state={state} />
+          <Sessions sessions={sessions} state={state} onSession={onSession} />
         </>
       ) : null}
     </section>
@@ -339,8 +345,25 @@ export function sessionCount(sessions: MachineSession[]): string {
   return paused === sessions.length ? `${paused} paused` : `${sessions.length - paused} running`
 }
 
-/** The fold under a machine's resources. Open until folded. */
-export function Sessions({ sessions, state }: { sessions: MachineSession[]; state: MachineState }) {
+function SessionTitle({ session, onSession }: { session: MachineSession; onSession: (key: string) => void }) {
+  const { id } = session
+  const tag = tagOf(session)
+  const text = (
+    <>
+      {session.title}
+      {tag ? <span className="machine-session-harness"> · {tag}</span> : null}
+    </>
+  )
+  if (id === null) return <span className="machine-session-title">{text}</span>
+  return (
+    <button type="button" className="machine-session-title" onClick={() => onSession(id)}>
+      {text}
+    </button>
+  )
+}
+
+/** The fold under a machine's resources. Open until folded. An agent's line opens its session. */
+export function Sessions({ sessions, state, onSession }: { sessions: MachineSession[]; state: MachineState; onSession: (key: string) => void }) {
   const [open, setOpen] = useState(true)
   if (sessions.length === 0) return <p className="machine-none">Nothing running</p>
   const red = heaviest(sessions, state)
@@ -368,13 +391,10 @@ export function Sessions({ sessions, state }: { sessions: MachineSession[]; stat
             <span className="machine-figure">CPU</span>
           </div>
           {sessions.map((session, index) => (
-            <div key={`${session.number}:${session.title}:${index}`} className="machine-session">
+            <div key={session.id ?? `${session.number}:${session.title}:${index}`} className="machine-session">
               <span className="machine-session-dot" data-status={session.status} aria-hidden="true" />
               <span className="machine-session-number">{session.number === null ? '' : `#${session.number}`}</span>
-              <span className="machine-session-title">
-                {session.title}
-                {tagOf(session) ? <span className="machine-session-harness"> · {tagOf(session)}</span> : null}
-              </span>
+              <SessionTitle session={session} onSession={onSession} />
               <span className="machine-figure" data-heaviest={session === red ? '' : undefined}>
                 {session.memoryBytes === null ? '' : `${(session.memoryBytes / GB).toFixed(1)} GB`}
               </span>

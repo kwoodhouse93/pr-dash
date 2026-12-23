@@ -725,6 +725,7 @@ export function App() {
                             machines={machines}
                             onMachines={setMachines}
                             onSettings={() => setPrefs((current) => ({ ...current, page: 'settings', settingsTab: 'machines' }))}
+                            onSession={(agentsSession) => setPrefs((current) => ({ ...current, page: 'agents', agentsView: 'now', agentsSession }))}
                           />
                         ) : null}
                         {page === 'releases' ? (
