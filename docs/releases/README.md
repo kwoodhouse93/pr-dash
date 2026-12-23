@@ -4,6 +4,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### Agents move where you can see them
+
+When an agent on the Agents page starts, stops or needs you, its line slides to its new place and stays lit for a moment, so you can follow it while several change at once. The list beside an open session does the same.
+
+![A session sliding from Waiting for you to Running once it is answered](media/2026-12-23/agent-moves.gif)
+
 ### Going cold
 
 A Claude session is cheapest to reply to within an hour of its last turn, before it has to read the whole conversation again. On the Agents page a ring beside each session's name shows how long is left and how many tokens it would read again. Pick Going cold at the top to list the most urgent first. A devbox shows these once its station is updated.

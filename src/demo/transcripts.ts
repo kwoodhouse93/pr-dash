@@ -160,6 +160,9 @@ const ASKS: Record<string, Asked> = {
   },
 }
 
+/** Whether a thread still waits for an answer. */
+export const demoAsks = (threadId: string): boolean => threadId in ASKS
+
 export function demoTranscript(threadId: string): Transcript | null {
   const talk = TALKS[threadId]
   if (!talk) return null

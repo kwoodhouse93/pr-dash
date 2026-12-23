@@ -5,6 +5,7 @@ import type { PullRequest } from '../shared/types.ts'
 import { type AgentGroup, type AgentItem, type AgentLine, agentLines, type AgentsGroup, groupLines, statusLabel, timeOf } from './agent-lines.ts'
 import { ColdIn, dollars, PullChip, Strip, usedBy } from './agent-parts.tsx'
 import { withCode } from './agents.tsx'
+import { useMovingRows } from './motion.tsx'
 import { SessionPage } from './session-page.tsx'
 
 const GROUPS: { id: AgentsGroup; label: string }[] = [
@@ -58,6 +59,8 @@ export function AgentsPage({
   const listed = open === null ? undefined : lines.find((line) => line.key === open)
   // A thread leaves the list as it ends. One being read stays open, as it was last seen.
   const last = useRef<AgentLine | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useMovingRows(list, group)
   if (listed) last.current = listed
   const shown = listed ?? (open !== null && last.current?.key === open ? last.current : null)
   if (lines.length === 0 && !shown) {
@@ -85,13 +88,15 @@ export function AgentsPage({
         <span className="agent-time">Time</span>
         <span className="agent-tokens">Tokens</span>
       </div>
-      {groups.map((shown) => (
-        <section key={shown.id}>
-          <GroupHead group={shown} known={known} />
-          {shown.lines.map((line) => (
+      {/* One flat list, so a line that changes group is moved there and keeps its focus, where one in a box of its own would be made again. */}
+      <div ref={list} className="agent-list">
+        {groups.flatMap((shown) => [
+          <GroupHead key={`group:${shown.id}`} group={shown} known={known} />,
+          ...shown.lines.map((line) => (
             <Line
               key={line.id}
               line={line}
+              group={shown.id}
               known={known}
               now={now}
               showPull={group !== 'pull'}
@@ -99,17 +104,17 @@ export function AgentsPage({
               focused={last.current?.key === line.key}
               onOpen={() => onOpen(line.key)}
             />
-          ))}
-        </section>
-      ))}
+          )),
+        ])}
+      </div>
     </div>
   )
 }
 
-function GroupHead({ group: { title, pull, lines }, known }: { group: AgentGroup; known: Map<string, PullRequest> }) {
+function GroupHead({ group: { id, title, pull, lines }, known }: { group: AgentGroup; known: Map<string, PullRequest> }) {
   const pr = pull ? known.get(`${pull.repo}#${pull.number}`) : null
   return (
-    <h2 className="queue-repo-head">
+    <h2 className="queue-repo-head" data-flip={`group:${id}`}>
       {pull ? <PullChip pull={pull} known={known} /> : title}
       {pr ? <span className="agent-group-title">{pr.title}</span> : null}
       <span className="queue-repo-sum">{lines.length}</span>
@@ -119,6 +124,7 @@ function GroupHead({ group: { title, pull, lines }, known }: { group: AgentGroup
 
 function Line({
   line,
+  group,
   known,
   now,
   showPull,
@@ -126,6 +132,8 @@ function Line({
   onOpen,
 }: {
   line: AgentLine
+  /** The group it is under, by its id. */
+  group: string
   known: Map<string, PullRequest>
   now: number
   showPull: boolean
@@ -140,7 +148,7 @@ function Line({
   const time = timeOf(line, now)
   const { status, tokens, costUsd } = line
   return (
-    <div className="agent-line" data-status={status}>
+    <div className="agent-line" data-status={status} data-flip={line.id} data-group={group}>
       <i className={`agent-dot ${status}`} aria-hidden="true" />
       <div className="agent-main">
         <div className="agent-name">
