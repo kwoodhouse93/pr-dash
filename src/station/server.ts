@@ -5,6 +5,7 @@ import type { Access } from './access.ts'
 import { createBuffer, type SampleBuffer } from './buffer.ts'
 import type { Sampler } from './sampler.ts'
 import type { SessionSampler } from './sessions.ts'
+import type { UsageReader } from './usage.ts'
 import type { WorktreeSampler } from './worktrees.ts'
 
 /** Readers a station streams to at once. PR Dash needs one; the cap keeps a flood of them from exhausting its memory. */
@@ -28,6 +29,7 @@ export function createStation(options: {
   worktreesIntervalMs?: number
   sessions?: SessionSampler
   sessionsIntervalMs?: number
+  usage?: UsageReader
 }): Station {
   const {
     sampler,
@@ -38,6 +40,7 @@ export function createStation(options: {
     worktreesIntervalMs = 5000,
     sessions: sessionSampler,
     sessionsIntervalMs = 5000,
+    usage: usageReader,
   } = options
   const buffer = createBuffer()
   const listeners = new Set<ServerResponse>()
@@ -116,6 +119,17 @@ export function createStation(options: {
     else void admit(request, response, url)
   }
 
+  /** Read when it is asked for, so a machine nobody watches does no work for it. */
+  async function used(response: ServerResponse, since: number) {
+    if (!usageReader) return reply(response, 404, { error: 'Not found.' })
+    try {
+      reply(response, 200, await usageReader.read(since))
+    } catch (error) {
+      console.error('station: reading usage failed', error)
+      reply(response, 500, { error: 'The usage could not be read.' })
+    }
+  }
+
   async function admit(request: IncomingMessage, response: ServerResponse, url: URL) {
     const verdict = await access(request)
     // One that hung up meanwhile would never be taken off the list of streams.
@@ -126,6 +140,7 @@ export function createStation(options: {
     else if (url.pathname === '/samples') reply(response, 200, { samples: buffer.since(Number(url.searchParams.get('since')) || 0) })
     else if (url.pathname === '/worktrees') reply(response, 200, { worktrees: usage })
     else if (url.pathname === '/sessions') reply(response, 200, { sessions })
+    else if (url.pathname === '/usage') void used(response, Number(url.searchParams.get('since')) || 0)
     else if (url.pathname === '/stream') {
       if (listeners.size >= MAX_STREAMS) reply(response, 503, { error: 'Too many readers.' })
       else stream(request, response)

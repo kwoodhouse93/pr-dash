@@ -275,3 +275,41 @@ export type OpenSession = {
   /** What it and its subagents have used, by model. Left out where that is not known, and by an older station. */
   tokens?: ModelTokens[]
 }
+
+/**
+ * What one session used in one hour, with one model and one way of paying. `payer` says who paid and how that is
+ * known, as `program/credential/account`: `claude/login/1a2b3c4d` was used by someone signed in to that account. A part
+ * that the program did not write down is empty, and is never guessed.
+ */
+export type UsageRow = {
+  /** When the hour starts. */
+  hour: number
+  payer: string
+  /** What ran it, as the program itself names it, such as `claude:t3-code`. */
+  tool: string
+  /** The repository's folder, or null where the session worked outside one. */
+  project: string | null
+  session: string
+  model: string
+  input: number
+  cacheRead: number
+  /** Everything written to the cache. `cacheWriteLong` is the part of it kept for an hour, which has a price of its own. */
+  cacheWrite: number
+  cacheWriteLong: number
+  output: number
+}
+
+/** How much of a plan's allowance is gone. `used` is a share, and `minutes` how long the window is. */
+export type PlanWindow = { minutes: number; model: string | null; used: number; resetsAt: number }
+
+/** What an account's plan allows, as its program last heard. `extra` is what is billed on top of the plan, in whole units of its currency. */
+export type PlanLimits = {
+  payer: string
+  plan: string | null
+  readAt: number
+  windows: PlanWindow[]
+  extra: { used: number; limit: number | null; currency: string } | null
+  credits: number | null
+}
+
+export type MachineUsage = { rows: UsageRow[]; limits: PlanLimits[] }

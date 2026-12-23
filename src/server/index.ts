@@ -24,6 +24,7 @@ import { isLoopback } from './origin.ts'
 import { createT3Threads } from './t3-threads.ts'
 import type { PullRequest } from '../shared/types.ts'
 import { startBackgroundSync, startChangeTracker } from './sync.ts'
+import { startUsagePoll } from './usage-poll.ts'
 
 loadEnv()
 
@@ -92,6 +93,7 @@ startAgentWatch(db, agentProviders)
 machines.startWatch()
 machineStreams.start()
 if (history) {
+  startUsagePoll(history, () => machines.list())
   startHistory(history, ({ cloud }) => {
     const listed = machines.list()
     return {

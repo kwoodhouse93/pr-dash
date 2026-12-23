@@ -1,16 +1,14 @@
 /**
  * How many tokens each open session has used, added up from the transcript its program keeps. Only the counts and the
- * model's name are taken from it. A transcript grows to tens of megabytes, so each is read on from where the last read
- * stopped, and a line is only parsed when it holds counts. The files are undocumented: one that cannot be found or read
- * leaves its session without a count.
+ * model's name are taken from it. The files are undocumented: one that cannot be found or read leaves its session
+ * without a count.
  */
 import { existsSync, readdirSync } from 'node:fs'
-import { open } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { ModelTokens, OpenSession } from '../shared/machines.ts'
+import { followLines } from './follow.ts'
 
-const CHUNK = 1024 * 1024
 const DAY_MS = 24 * 60 * 60_000
 
 /** Reads one kind of transcript, a line at a time in order. */
@@ -62,52 +60,17 @@ function codexReader(): Reader {
 type Transcript = { read(): Promise<Map<string, ModelTokens>> }
 
 function followTranscript(file: string, makeReader: () => Reader): Transcript {
-  let offset = 0
-  let rest = Buffer.alloc(0)
-  let reader = makeReader()
   let totals = new Map<string, ModelTokens>()
-
-  const add = (tokens: ModelTokens) => addTo(totals, tokens)
-  function take(line: Buffer) {
-    if (!reader.marks.some((mark) => line.includes(mark))) return
-    let entry: unknown
-    try {
-      entry = JSON.parse(line.toString('utf8'))
-    } catch {
-      return
-    }
-    reader.line(entry, add)
-  }
-
+  const follower = followLines(file, () => {
+    const reader = makeReader()
+    const fresh = new Map<string, ModelTokens>()
+    totals = fresh
+    return { marks: reader.marks, line: (entry) => reader.line(entry, (tokens) => addTo(fresh, tokens)) }
+  })
   return {
     async read() {
-      const handle = await open(file, 'r')
-      try {
-        const { size } = await handle.stat()
-        // Shorter than before, so it was written afresh.
-        if (size < offset) {
-          offset = 0
-          rest = Buffer.alloc(0)
-          reader = makeReader()
-          totals = new Map()
-        }
-        while (offset < size) {
-          const { bytesRead, buffer } = await handle.read(Buffer.allocUnsafe(Math.min(CHUNK, size - offset)), 0, undefined, offset)
-          if (bytesRead === 0) break
-          offset += bytesRead
-          const text = rest.length > 0 ? Buffer.concat([rest, buffer.subarray(0, bytesRead)]) : buffer.subarray(0, bytesRead)
-          let start = 0
-          for (let end = text.indexOf(10); end !== -1; end = text.indexOf(10, start)) {
-            take(text.subarray(start, end))
-            start = end + 1
-          }
-          // Copied, so that the start of a line does not hold on to the whole chunk.
-          rest = Buffer.from(text.subarray(start))
-        }
-        return totals
-      } finally {
-        await handle.close()
-      }
+      await follower.read()
+      return totals
     },
   }
 }

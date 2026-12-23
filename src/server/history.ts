@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ThreadSource } from '../shared/agent-threads.ts'
-import type { ModelTokens } from '../shared/machines.ts'
+import type { MachineUsage, ModelTokens } from '../shared/machines.ts'
 import type { GraphqlBudget, GraphqlSpend } from '../shared/budget.ts'
 import { tokenTotal } from '../shared/tokens.ts'
 import { type Doing, type HistoryDays, type HistorySession, type HistorySpan, type HistoryUsage, USAGE_STEP_MS } from '../shared/history.ts'
@@ -74,11 +74,16 @@ export type History = {
   spend(budget: GraphqlBudget, query: string, points: number): void
   /** What was spent in each of those hours that ended after then, the oldest first. */
   spending(from: number): GraphqlSpend[]
+  /** Writes what a machine says was used in some hours, in place of what it said of them before, and what its plans allow. */
+  use(machine: string, usage: MachineUsage): void
+  /** The latest hour a machine has said anything was used in. */
+  usedUntil(machine: string): number | null
   close(): void
 }
 
 export const MINUTE_MS = 60_000
-const DAY_MS = 24 * 60 * MINUTE_MS
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
 /** How long each minute is kept, and each session. Daily totals are kept for ever. */
 export const MINUTES_KEPT_MS = 30 * DAY_MS
 export const SESSIONS_KEPT_MS = 365 * DAY_MS
@@ -159,6 +164,28 @@ const TABLES = `
     query TEXT NOT NULL,
     points INTEGER NOT NULL,
     PRIMARY KEY (reset_at, query)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS usage_hours (
+    machine TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    session TEXT NOT NULL,
+    model TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    project TEXT NOT NULL,
+    payer TEXT NOT NULL,
+    input INTEGER NOT NULL,
+    cache_read INTEGER NOT NULL,
+    cache_write INTEGER NOT NULL,
+    cache_write_long INTEGER NOT NULL,
+    output INTEGER NOT NULL,
+    PRIMARY KEY (machine, hour, session, model, tool, project, payer)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS plan_hours (
+    payer TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    read_at INTEGER NOT NULL,
+    limits TEXT NOT NULL,
+    PRIMARY KEY (payer, hour)
   ) WITHOUT ROWID;
 `
 
@@ -315,6 +342,20 @@ export function openHistory(file = historyPath()): History {
   const readSpend = db.prepare('SELECT query, points FROM github_spend WHERE reset_at = ?')
   const dropWindows = db.prepare('DELETE FROM github_windows WHERE reset_at < ?')
 
+  const dropUsed = db.prepare('DELETE FROM usage_hours WHERE machine = ? AND hour = ? AND session = ?')
+  const writeUsed = db.prepare(`
+    INSERT INTO usage_hours (machine, hour, session, model, tool, project, payer, input, cache_read, cache_write, cache_write_long, output)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+  // Two machines signed in to one account may each have heard of its plan at a different time.
+  const writePlan = db.prepare(`
+    INSERT INTO plan_hours (payer, hour, read_at, limits) VALUES (?, ?, ?, ?)
+    ON CONFLICT (payer, hour) DO UPDATE SET read_at = excluded.read_at, limits = excluded.limits WHERE excluded.read_at > read_at
+  `)
+  const lastUsed = db.prepare('SELECT max(hour) AS hour FROM usage_hours WHERE machine = ?')
+  const dropOldUsed = db.prepare('DELETE FROM usage_hours WHERE hour < ?')
+  const dropOldPlans = db.prepare('DELETE FROM plan_hours WHERE hour < ?')
+
   function together(write: () => void) {
     db.exec('BEGIN IMMEDIATE')
     try {
@@ -327,6 +368,28 @@ export function openHistory(file = historyPath()): History {
   }
 
   return {
+    use(machine, { rows, limits }) {
+      together(() => {
+        for (const row of rows) dropUsed.run(machine, row.hour, row.session)
+        for (const row of rows)
+          writeUsed.run(
+            machine,
+            row.hour,
+            row.session,
+            row.model,
+            row.tool,
+            row.project ?? '',
+            row.payer,
+            row.input,
+            row.cacheRead,
+            row.cacheWrite,
+            row.cacheWriteLong,
+            row.output,
+          )
+        for (const plan of limits) writePlan.run(plan.payer, Math.floor(plan.readAt / HOUR_MS) * HOUR_MS, plan.readAt, JSON.stringify(plan))
+      })
+    },
+    usedUntil: (machine) => (lastUsed.get(machine) as { hour: number | null }).hour,
     spend({ limit, remaining, resetAt }, query, points) {
       const known = findWindow.get(resetAt, SAME_WINDOW_MS) as { resetAt: number } | undefined
       const window = known?.resetAt ?? resetAt
@@ -394,6 +457,8 @@ export function openHistory(file = historyPath()): History {
         dropSessionMinutes.run(minutesFrom)
         dropMachineMinutes.run(minutesFrom)
         dropWindows.run(at - MINUTES_KEPT_MS)
+        dropOldUsed.run(at - SESSIONS_KEPT_MS)
+        dropOldPlans.run(at - SESSIONS_KEPT_MS)
         dropSessions.run(at - SESSIONS_KEPT_MS, at - SESSIONS_KEPT_MS)
       })
     },

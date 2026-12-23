@@ -6,6 +6,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Sample } from '../src/shared/machines.ts'
 import { createStation, type Station } from '../src/station/server.ts'
+import type { UsageReader } from '../src/station/usage.ts'
 
 /** A sampler whose readings are taken a second apart, starting at 1000. */
 function fakeSampler() {
@@ -28,12 +29,13 @@ afterEach(async () => {
   running = null
 })
 
-async function serve(options: { manifestPath?: string | null; intervalMs?: number } = {}) {
+async function serve(options: { manifestPath?: string | null; intervalMs?: number; usage?: UsageReader } = {}) {
   const station = createStation({
     access: async () => 'allowed',
     sampler: fakeSampler(),
     manifestPath: options.manifestPath ?? null,
     intervalMs: options.intervalMs ?? 10,
+    usage: options.usage,
   })
   const server = createServer(station.handle)
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
@@ -73,6 +75,24 @@ describe('station server', () => {
     expect(samples.map((sample) => sample.at)).toEqual([...samples.map((sample) => sample.at)].sort((a, b) => a - b))
     const all = (await (await fetch(`${base}/samples`)).json()) as { samples: Sample[] }
     expect(all.samples[0].at).toBe(1000)
+  })
+
+  it('gives what was used since then', async () => {
+    const asked: number[] = []
+    const usage = {
+      read: async (since: number) => {
+        asked.push(since)
+        return { rows: [], limits: [] }
+      },
+    }
+    const { base } = await serve({ usage })
+    expect(await (await fetch(`${base}/usage?since=5000`)).json()).toEqual({ rows: [], limits: [] })
+    await fetch(`${base}/usage`)
+    expect(asked).toEqual([5000, 0])
+  })
+
+  it('answers 404 for usage without a reader', async () => {
+    expect((await fetch(`${(await serve()).base}/usage`)).status).toBe(404)
   })
 
   it('streams a sample event each tick', async () => {
