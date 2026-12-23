@@ -5,6 +5,7 @@ import type { AgentChecks, AgentRequest } from '../shared/agents.ts'
 import type { PullDiff, ReviewRequest, StackNeighbour } from '../shared/diff.ts'
 import type { FeedbackPayload } from '../shared/feedback.ts'
 import type { HistoryDay, HistoryDays } from '../shared/history.ts'
+import type { UsageDays, UsageReport } from '../shared/usage.ts'
 import type { QueueSnapshot, StackMethod } from '../shared/queue.ts'
 import type { MachineListing, MachinePowerAction, MachineSuggestion } from '../shared/machine-list.ts'
 import type { RepoCatalog } from '../shared/repos.ts'
@@ -117,6 +118,7 @@ export const api = {
     }),
   agentChecks: () => request<AgentChecks>('/api/agents/checks'),
   history: () => request<HistoryDays>('/api/history'),
+  usage: (days: UsageDays) => request<UsageReport>(`/api/usage?days=${days}`),
   historyDay: (day: string) => request<HistoryDay>(`/api/history/${day}`),
   agentThreads: (shown: boolean) => request<AgentThreads>(`/api/agents/threads${shown ? '?shown=1' : ''}`),
   agentSession: ({ provider, threadId, environmentId }: SessionRef, before: Transcript['earlier'] = null) => {

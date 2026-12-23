@@ -181,6 +181,7 @@ describe('the command box', () => {
       'Activity',
       'Agents',
       'Merge queue',
+      'Usage',
       'Settings',
       'Keyboard shortcuts',
     ])

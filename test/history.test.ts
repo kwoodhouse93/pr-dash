@@ -96,6 +96,15 @@ describe('the history file', () => {
       { session: 'b', payer: 'claude/login/1a2b3c4d', model: 'opus', output: 4 },
     ])
     expect(rows('SELECT read_at FROM plan_hours')).toEqual([{ read_at: hour + 2 }])
+    expect(history.used(hour).map(({ machine, model, output }) => [machine, model, output])).toEqual([
+      ['box', 'opus', 4],
+      ['local', 'haiku', 5],
+      // Both sessions' as one.
+      ['local', 'opus', 13],
+    ])
+    expect(history.used(hour + 1)).toHaveLength(1)
+    expect(history.plans(hour)).toEqual([plan(hour + 2, 20)])
+    expect(history.plans(hour + 3)).toEqual([])
     expect([history.usedUntil('local'), history.usedUntil('box')]).toEqual([hour, hour + HOUR])
     history.tidy(NOON + 366 * DAY)
     expect(rows('SELECT hour FROM usage_hours UNION ALL SELECT hour FROM plan_hours')).toEqual([])

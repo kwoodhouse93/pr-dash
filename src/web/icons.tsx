@@ -134,6 +134,17 @@ const ICONS = {
       </>
     ),
   },
+  usage: {
+    box: 24,
+    width: 1.8,
+    draw: (
+      <>
+        <path d="M5 19a9.5 9.5 0 1 1 14 0" />
+        <path d="M12 13.5 16 9" />
+        <circle cx="12" cy="13.5" r="1.3" />
+      </>
+    ),
+  },
   machines: {
     box: 24,
     width: 1.8,

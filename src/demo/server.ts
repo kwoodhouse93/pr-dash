@@ -39,6 +39,7 @@ import {
   VIEWER,
 } from './data.ts'
 import { demoHistoryDay, demoHistoryDays, demoRecent } from './history.ts'
+import { demoUsage } from './usage.ts'
 import { demoStations, demoTokens } from './machine-feed.ts'
 import { DEMO_IMAGE, demoAnswer, demoSay, demoStop, demoTranscript } from './transcripts.ts'
 
@@ -569,6 +570,7 @@ app.post('/api/agents/session/answer', async (c) => {
 })
 app.get('/api/history', (c) => c.json(demoHistoryDays(Date.now())))
 app.get('/api/history/:day', (c) => c.json(demoHistoryDay(c.req.param('day'), machines, Date.now())))
+app.get('/api/usage', (c) => c.json(demoUsage(Number(c.req.query('days')), Date.now())))
 const machineStreams = createMachineStreams(() => machines, {
   connect: demoStations(Date.now()),
   sessions: (shown, worktrees, open) =>
