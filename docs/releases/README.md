@@ -59,6 +59,7 @@ A T3 Code conversation shows its images: the ones you attached and the ones the 
 ### Also
 
 - A devbox's instance type and hourly price now update by themselves after it is resized, once the devbox reports them. Read again, in Settings, is only for when you do not want to wait.
+- With Christmas snow on, the snowplough button is now in the bottom-right corner, so it no longer covers the Settings cog.
 
 ## 22 December 2026
 
