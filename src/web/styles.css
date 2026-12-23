@@ -71,9 +71,24 @@ a:hover { text-decoration: underline; }
 .page-btn:hover { background: var(--bg-hover); color: var(--text); }
 .page-btn[aria-current] { background: var(--bg-raised); color: var(--text); box-shadow: inset 2px 0 var(--accent); }
 .page-last { margin-top: auto; }
+.page-name { display: none; }
+/* Lies inside the rail, over its padding, so a tab in the desktop app does not cover it. */
+.rail-edge { flex: none; display: none; width: 6px; margin-left: -6px; border-right: 2px solid transparent; cursor: e-resize; }
+.rail-edge:hover { border-color: var(--accent); }
+.page-rail[data-names] + .rail-edge { cursor: w-resize; }
+/* A narrow window needs the room for the page, so there the rail stays as icons. */
+@media (min-width: 901px) {
+  .rail-edge { display: block; }
+  .page-rail[data-names] { width: 164px; }
+  .page-rail[data-names] hr { width: auto; margin: 5px 9px; }
+  .page-rail[data-names] .page-btn { display: flex; align-items: center; gap: 10px; padding: 0 24px 0 9px; font-size: 15px; }
+  .page-rail[data-names] .page-btn svg { flex: none; }
+  .page-rail[data-names] .page-name { display: block; white-space: nowrap; }
+  .page-rail[data-names] .page-dot { top: 14px; right: 10px; }
+}
 /* In the desktop app a tab is laid over the page inside the rail and status bar. Neither says you are on a page then,
    and both stay above a review or dialog left open behind the tab. */
-[data-covered] :is(.page-rail, .status-bar) { position: relative; z-index: 10000; }
+[data-covered] :is(.page-rail, .rail-edge, .status-bar) { position: relative; z-index: 10000; }
 [data-covered] .page-btn[aria-current]:not(:hover) { background: transparent; color: var(--muted); }
 [data-covered] .page-btn[aria-current] { box-shadow: none; }
 [data-covered] .status-slot[aria-pressed="true"]:not(:hover) { background: transparent; }

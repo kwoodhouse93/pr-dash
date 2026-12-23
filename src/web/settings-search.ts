@@ -45,6 +45,7 @@ const ENTRIES: SettingEntry[] = [
   here('releases', 'Release trains', 'staging production deploy deployment ship'),
   here('releases', 'Train config', 'release trains file json deploy'),
   here('appearance', 'Theme', 'dark mode light mode colour color scheme skin'),
+  here('appearance', 'Show page names', 'rail sidebar navigation nav labels icons expand collapse wide layout'),
   here('appearance', 'Animations', 'reduce motion confetti effects'),
   here('appearance', 'Button sounds', 'audio mute volume noise'),
   here('appearance', 'Seasonal themes', 'holiday christmas xmas festive decorations'),

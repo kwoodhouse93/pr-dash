@@ -541,6 +541,8 @@ export function App() {
                       machines={machines}
                       settingsWants={settingsWants}
                       now={now}
+                      names={prefs.railNames}
+                      onNames={(railNames) => setPrefs((current) => ({ ...current, railNames }))}
                     />
                     <div className="app-main">
                       <header className="top">
@@ -632,6 +634,8 @@ export function App() {
                             onPrLinks={(prLinks) => setPrefs((current) => ({ ...current, prLinks }))}
                             theme={prefs.theme}
                             onTheme={(theme) => setPrefs((current) => ({ ...current, theme }))}
+                            railNames={prefs.railNames}
+                            onRailNames={(railNames) => setPrefs((current) => ({ ...current, railNames }))}
                             sounds={prefs.sounds}
                             onSounds={(sounds) => setPrefs((current) => ({ ...current, sounds }))}
                             notifications={prefs.notifications}
