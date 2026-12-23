@@ -1,0 +1,56 @@
+import type { MachineListing } from '../shared/machine-list.ts'
+import type { MachineUsage } from '../shared/machines.ts'
+import { createUsageReader, type UsageReader } from '../station/index.ts'
+import { type History, MINUTE_MS } from './history.ts'
+
+/** How long a station has to answer. Its first read goes through every transcript it has, at half a core. */
+const ANSWER_MS = 2 * MINUTE_MS
+/** Asked for again each time, since a reply begun in one hour may be written down in the next. */
+const AGAIN_MS = 2 * 60 * MINUTE_MS
+
+/**
+ * Asks each machine once a minute what was used there, and writes it down. A machine is asked from the last hour it
+ * told of, so one that was away catches up. A station from before this existed answers 404, and is asked again later.
+ */
+export function startUsagePoll(
+  history: Pick<History, 'use' | 'usedUntil'>,
+  machines: () => MachineListing[],
+  { local = createUsageReader(), fetcher = (...args) => fetch(...args) }: { local?: UsageReader; fetcher?: typeof fetch } = {},
+): () => void {
+  const asking = new Set<string>()
+  const failing = new Set<string>()
+
+  async function ask(machine: MachineListing): Promise<MachineUsage | null> {
+    const until = history.usedUntil(machine.id)
+    const since = until === null ? 0 : until - AGAIN_MS
+    if (machine.host) return local.read(since)
+    const response = await fetcher(`${machine.stationUrl}/usage?since=${since}`, { signal: AbortSignal.timeout(ANSWER_MS) })
+    if (response.status === 404) return null
+    if (!response.ok) throw new Error(`the station answered ${response.status}`)
+    return (await response.json()) as MachineUsage
+  }
+
+  async function poll(machine: MachineListing) {
+    if (asking.has(machine.id)) return
+    asking.add(machine.id)
+    try {
+      const usage = await ask(machine)
+      if (usage) history.use(machine.id, usage)
+      failing.delete(machine.id)
+    } catch (error) {
+      // A machine can be away for days, so it is said once.
+      if (!failing.has(machine.id)) console.error(`usage: ${machine.name} could not be read`, error)
+      failing.add(machine.id)
+    } finally {
+      asking.delete(machine.id)
+    }
+  }
+
+  const beat = () => {
+    for (const machine of machines()) if (machine.host || (machine.shown && machine.stationUrl && machine.power !== 'stopped')) void poll(machine)
+  }
+  beat()
+  const timer = setInterval(beat, MINUTE_MS)
+  timer.unref?.()
+  return () => clearInterval(timer)
+}

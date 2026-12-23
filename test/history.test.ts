@@ -9,11 +9,13 @@ import { dayOf, type History, MINUTE_MS, MINUTES_KEPT_MS, openHistory, type Sess
 import { ANSWER_MS, BEAT_AT_MS, CLOUD_EVERY, machinesInMinute, type Now, sessionsNow, startHistory } from '../src/server/history-recorder.ts'
 import { type AgentThread, NO_THREADS } from '../src/shared/agent-threads.ts'
 import type { MachineListing, MachineReading, MachineSession, MachineTick } from '../src/shared/machine-list.ts'
+import type { PlanLimits, UsageRow } from '../src/shared/machines.ts'
 import type { AgentSession } from '../src/shared/types.ts'
 import { pullRequest } from './support/pull.ts'
 
 const GB = 1024 ** 3
-const DAY = 24 * 60 * MINUTE_MS
+const HOUR = 60 * MINUTE_MS
+const DAY = 24 * HOUR
 const NOON = new Date(2026, 10, 30, 12).getTime()
 
 const moment = (over: Partial<SessionMoment> = {}): SessionMoment => ({
@@ -65,6 +67,39 @@ describe('the history file', () => {
       db.close()
     }
   }
+
+  it('keeps the latest a machine said of a session hour, and of a plan', () => {
+    const hour = Math.floor(NOON / HOUR) * HOUR
+    const row = (over: Partial<UsageRow> = {}): UsageRow => ({
+      hour,
+      payer: 'claude/login/1a2b3c4d',
+      tool: 'claude:cli',
+      project: null,
+      session: 'a',
+      model: 'opus',
+      input: 1,
+      cacheRead: 2,
+      cacheWrite: 3,
+      cacheWriteLong: 1,
+      output: 4,
+      ...over,
+    })
+    const plan = (readAt: number, credits: number): PlanLimits => ({ payer: 'codex/login/x', plan: null, readAt, windows: [], extra: null, credits })
+    expect(history.usedUntil('local')).toBeNull()
+    history.use('local', { rows: [row({ payer: 'claude//' }), row({ session: 'b' })], limits: [plan(hour + 2, 20)] })
+    history.use('box', { rows: [row({ hour: hour + HOUR })], limits: [plan(hour + 1, 30)] })
+    // The same hour again, now known to be paid for another way.
+    history.use('local', { rows: [row({ output: 9 }), row({ output: 5, model: 'haiku' })], limits: [] })
+    expect(rows("SELECT session, payer, model, output FROM usage_hours WHERE machine = 'local' ORDER BY session, model")).toEqual([
+      { session: 'a', payer: 'claude/login/1a2b3c4d', model: 'haiku', output: 5 },
+      { session: 'a', payer: 'claude/login/1a2b3c4d', model: 'opus', output: 9 },
+      { session: 'b', payer: 'claude/login/1a2b3c4d', model: 'opus', output: 4 },
+    ])
+    expect(rows('SELECT read_at FROM plan_hours')).toEqual([{ read_at: hour + 2 }])
+    expect([history.usedUntil('local'), history.usedUntil('box')]).toEqual([hour, hour + HOUR])
+    history.tidy(NOON + 366 * DAY)
+    expect(rows('SELECT hour FROM usage_hours UNION ALL SELECT hour FROM plan_hours')).toEqual([])
+  })
 
   it('counts each minute by what the session was doing, and none twice', () => {
     history.record(NOON, [moment()], [machineMinute(NOON)])

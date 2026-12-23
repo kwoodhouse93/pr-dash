@@ -8,6 +8,7 @@ import { createAccess } from './access.ts'
 import { createSampler } from './sampler.ts'
 import { createSessionSampler } from './sessions.ts'
 import { createStation } from './server.ts'
+import { createUsageReader } from './usage.ts'
 import { createWorktreeSampler } from './worktrees.ts'
 
 const port = Number(process.env.PORT) || STATION_PORT
@@ -24,6 +25,7 @@ const station = createStation({
   manifestPath: process.env.STATION_MANIFEST || null,
   worktrees: createWorktreeSampler(),
   sessions: createSessionSampler(),
+  usage: createUsageReader(),
 })
 const server = createServer(station.handle)
 

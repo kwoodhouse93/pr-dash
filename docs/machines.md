@@ -26,6 +26,17 @@ Codex sessions come from the server that every Codex terminal of a user shares, 
 
 Each Claude Code and Codex session is reported with the tokens it has used, by model. These are added up from the transcript the program keeps, `~/.claude/projects/*/<session>.jsonl` with its `subagents` folder, or `~/.codex/sessions/<day>/rollout-*-<session>.jsonl`. Only the counts and the model's name are taken from it. Each file is read on from where the last read stopped, so 190 MB of them takes about 0.7 s once and then about 17 ms each time. The files are undocumented, so a session whose file is not found or has another shape is reported without tokens. `input` leaves out what was read from the cache or written to it. A session that was forked counts what it carried over too. T3 Code counts no tokens itself: PR Dash gives a thread what the programs in its worktree have used, and nothing when two threads share the worktree or the thread works in the project's own folder. The program closes while a thread is between turns, so a thread that has not worked since PR Dash started has no count until its next turn.
 
+### Usage
+
+`/usage` reads the same transcripts, but those of every session written to in the last 35 days, open or not. Nothing is read until it is asked for. The first read of 2 GB takes about 5 seconds at half a core, and each one after under 0.1 s. Each row is one hour, session, model, repository, tool and way of paying.
+
+- `tool` is what ran the session, as its program names it: `claude:t3-code`, `claude:cli`, `codex:codex-tui`.
+- `payer` is `program/credential/account`, such as `claude/login/1a2b3c4d`. The account is a short hash of its id. Claude Code writes down how a request is signed in as it goes, so a session that changes part way counts under both. Codex says which plan it is on after each reply. **A part that was not written down is empty**, as in `claude//1a2b3c4d`: Claude Code has recorded it only since December 2026. PR Dash never guesses one.
+- Subagents are paid for as their session is, since their own transcripts do not say. What a forked session copied from another is left out.
+- `limits` is what each program last heard of its plan: Claude Code's from `~/.claude.json`, and Codex's from its transcripts. It is only as fresh as that, so each has its `readAt`.
+
+Only counts, times, how it was signed in, and the names of models, tools and repositories are taken, never what was said.
+
 Settings, as environment variables:
 
 | Variable | Default | |
@@ -55,6 +66,7 @@ Routes:
 | `GET /samples?since=<ms>` | `{ "samples": [...] }`: readings newer than `since`, oldest first, from the last 15 minutes. Without `since`, all of them |
 | `GET /worktrees` | `{ "worktrees": [...] }`: memory and CPU by git worktree, and Docker's containers as one, measured every 5 seconds |
 | `GET /sessions` | `{ "sessions": [...] }`: the Claude Code and Codex sessions open on the machine, each with its `harness`, `claude` or `codex`, and its `tokens` where they are known |
+| `GET /usage?since=<ms>` | `{ "rows": [...], "limits": [...] }`: the tokens used in each hour from `since`, and what each plan signed in to here allows. See [Usage](#usage) |
 | `GET /stream` | Server-sent events: one `sample` event a second, each a JSON reading, and one `worktrees` event every 5 seconds, and one `sessions` event when those sessions change, each starting with the latest |
 
 Any other route is 404. A station sends no CORS headers and refuses any request carrying an `Origin` header with 403: only PR Dash's server reads it, and refusing browsers stops a website open on a tailnet device from reading the wake URL. `/stream` takes at most 8 readers at once and answers 503 beyond that.
