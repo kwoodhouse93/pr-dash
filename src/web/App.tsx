@@ -37,6 +37,7 @@ import type { SettingEntry } from './settings-search.ts'
 import { fold, setSoundsEnabled } from './sounds.ts'
 import { StatusBar } from './status-bar.tsx'
 import { pressBox, QUEUE_BUTTON, sendOff } from './send-off.ts'
+import { TodayTally } from './today-tally.tsx'
 import { applyAnimations } from './animations.ts'
 import { applyTheme } from './theme.ts'
 import { RepoMarksProvider } from './repo-mark.tsx'
@@ -61,7 +62,6 @@ import { ReleasesPage, TrainSourceSetting } from './trains.tsx'
 import { useSnapshot } from './use-snapshot.ts'
 import { activeChristmas, chosenThisYear, offerChristmas, switchChristmas } from '../shared/christmas.ts'
 import {
-  AgentCandles,
   askLightsIntro,
   ChristmasProvider,
   ChristmasSettings,
@@ -69,7 +69,6 @@ import {
   SnowploughButton,
   FairyLights,
   FestiveButton,
-  MergeTrees,
   useChristmasEffects,
 } from './christmas.tsx'
 
@@ -557,28 +556,14 @@ export function App() {
                               }}
                             />
                           ) : null}
-                          {listPage && christmas?.trees && mergedToday.length > 0 ? (
-                            <button
-                              type="button"
-                              className="tool-btn"
-                              aria-label={`${mergedToday.length} merged today`}
-                              title={`${mergedToday.length} merged today`}
-                              onClick={() => openActivity('pulls')}
-                            >
-                              <MergeTrees count={mergedToday.length} />
-                            </button>
-                          ) : null}
-                          {listPage && christmas?.candles && agentsToday > 0 ? (
-                            <button
-                              type="button"
-                              className="tool-btn"
-                              aria-label={`${agentsToday} agents started today`}
-                              title={`${agentsToday} agents started today`}
-                              onClick={() => openActivity('agents')}
-                            >
-                              <AgentCandles count={agentsToday} />
-                            </button>
-                          ) : null}
+                          <TodayTally
+                            merged={mergedToday}
+                            reviewed={reviewedToday}
+                            agents={agentsToday}
+                            trees={christmas?.trees ?? false}
+                            candles={christmas?.candles ?? false}
+                            onOpen={openActivity}
+                          />
                         </div>
                       </header>
                       {listPage ? (
