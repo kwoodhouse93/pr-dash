@@ -312,4 +312,20 @@ export type PlanLimits = {
   credits: number | null
 }
 
-export type MachineUsage = { rows: UsageRow[]; limits: PlanLimits[] }
+/**
+ * The conversation Claude keeps ready for a session's next reply. Each reply renews it. After `until` it is gone, and
+ * the next reply reads all of `tokens` afresh, which costs many times as much, or takes that much more of a plan.
+ */
+export type SessionCache = {
+  session: string
+  tool: string
+  /** The git worktree the session was started in. Null outside one. */
+  worktree: string | null
+  /** When it was last renewed. */
+  at: number
+  until: number
+  tokens: number
+}
+
+/** `caches` has the ones not yet gone, and is left out by an older station. */
+export type MachineUsage = { rows: UsageRow[]; limits: PlanLimits[]; caches?: SessionCache[] }

@@ -17,6 +17,27 @@ export function PullChip({ pull: { repo, number }, known }: { pull: AgentLine['p
   )
 }
 
+/** Less than this left is worth hurrying for. */
+const SOON_MS = 10 * 60_000
+
+/** How long Claude stays ready for the next reply, as a ring that empties, and how much it would read again after. */
+export function ColdIn({ cache: { at, until, tokens }, now }: { cache: NonNullable<AgentLine['cache']>; now: number }) {
+  const left = until - now
+  const minutes = `${Math.max(1, Math.floor(left / 60_000))}m`
+  const size = formatTokens(tokens)
+  return (
+    <span className="agent-cold" data-soon={left < SOON_MS ? '' : undefined} title={`Goes cold in ${minutes}. A reply after that reads ${size} tokens again.`}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" />
+        <circle cx="8" cy="8" r="6" pathLength="1" strokeDasharray={`${Math.min(1, left / (until - at))} 1`} />
+      </svg>
+      <span className="visually-hidden">Goes cold in </span>
+      {minutes}
+      <small>{size}</small>
+    </span>
+  )
+}
+
 const WINDOW_MS = 2 * 60 * 60_000
 
 /** What a session was doing over the last two hours. */

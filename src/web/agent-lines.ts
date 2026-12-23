@@ -18,7 +18,7 @@ import { formatAgo, formatDuration } from './format.ts'
 export type AgentItem = { pr: PullRequest; session: AgentSession }
 
 /** What the Agents page is grouped by. */
-export type AgentsGroup = 'state' | 'machine' | 'pull'
+export type AgentsGroup = 'state' | 'cold' | 'machine' | 'pull'
 
 /** A line of the Agents page: a session started here, with what its provider's own list says of it, or one that only its provider lists. */
 export type AgentLine = {
@@ -41,6 +41,8 @@ export type AgentLine = {
   /** What it was doing over the last day, as far as is known. */
   spans: HistorySpan[]
   tokens: ModelTokens[] | null
+  /** What Claude still has ready for the next reply. Null once it has gone, and while the session is at work, which renews it. */
+  cache: NonNullable<AgentThread['cache']> | null
   costUsd: number | null
   item: AgentItem | null
   thread: AgentThread | null
@@ -88,6 +90,10 @@ function saysOf(status: ShownStatus, session: AgentSession | null, thread: Agent
   }
 }
 
+function cacheOf(status: ShownStatus, cache: AgentThread['cache'], now: number): AgentLine['cache'] {
+  return cache && cache.until > now && status !== 'creating' && status !== 'running' ? cache : null
+}
+
 /** The stretches of a session, carried on to now while it is going. A cloud session has no minutes, so it is one stretch of work. */
 function spansOf(line: Pick<AgentLine, 'status' | 'startedAt' | 'endedAt' | 'place'>, known: HistorySpan[] | undefined, now: number): HistorySpan[] {
   if (line.place === 'Cloud') return [{ from: line.startedAt, to: line.endedAt ?? now, doing: 'working' }]
@@ -127,6 +133,7 @@ export function agentLines(items: AgentItem[], { threads, stopped = [], machines
       endedAt,
       spans: spansOf({ status, startedAt, endedAt, place }, recent[key], now),
       tokens: thread?.tokens ?? null,
+      cache: cacheOf(status, (thread ?? threadOf(session, stopped))?.cache, now),
       costUsd: thread?.costUsd ?? null,
       item,
       thread,
@@ -152,6 +159,7 @@ export function agentLines(items: AgentItem[], { threads, stopped = [], machines
       endedAt,
       spans: spansOf({ status, startedAt, endedAt, place }, recent[key], now),
       tokens: thread.tokens ?? null,
+      cache: cacheOf(status, thread.cache, now),
       costUsd: thread.costUsd,
       item: null,
       thread,
@@ -212,9 +220,18 @@ export type AgentGroup = { id: string; title: string; pull: AgentLine['pulls'][n
 
 /**
  * The lines under their headings. The ones most in need of you are first in each, and the headings follow the same order.
+ * By `cold`, the ones Claude is still ready for come first, the soonest to go cold at the top, ended or not.
  * The recent ones come after all of them under a heading of their own, whatever the page is grouped by, the last to stop first.
  */
 export function groupLines(lines: AgentLine[], by: AgentsGroup): AgentGroup[] {
+  if (by === 'cold') {
+    const ready = lines.filter((line) => line.cache).sort((left, right) => left.cache!.until - right.cache!.until)
+    const rest = groupLines(
+      lines.filter((line) => !line.cache),
+      'state',
+    )
+    return ready.length > 0 ? [{ id: 'cold', title: 'Going cold', pull: null, lines: ready }, ...rest] : rest
+  }
   const recent = lines.filter((line) => line.recent).sort((left, right) => (right.endedAt ?? 0) - (left.endedAt ?? 0))
   const groups = groupCurrent(
     lines.filter((line) => !line.recent),

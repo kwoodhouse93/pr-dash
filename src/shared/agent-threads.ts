@@ -1,5 +1,5 @@
 import { LOCAL_ENVIRONMENT, providerLabel, sessionActive } from './agents.ts'
-import type { ModelTokens, OpenSession } from './machines.ts'
+import type { ModelTokens, OpenSession, SessionCache } from './machines.ts'
 import type { HistorySpan } from './history.ts'
 import type { AgentActivity, AgentProviderId, AgentSession, AgentSessionStatus } from './types.ts'
 
@@ -40,6 +40,8 @@ export type AgentThread = {
   /** What it has used, by model, where that is known. */
   tokens?: ModelTokens[]
   branch?: string | null
+  /** What Claude still has ready for its next reply, where that is known. */
+  cache?: Pick<SessionCache, 'at' | 'until' | 'tokens'>
   /** What it is doing, what it last said, or what it asks, where its provider says. */
   activity?: AgentActivity | null
 }

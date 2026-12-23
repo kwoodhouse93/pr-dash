@@ -17,6 +17,7 @@ import { validRepoMark } from '../shared/repo-marks.ts'
 import type { AgentProviderId, AgentSession, PullRequest, Snapshot } from '../shared/types.ts'
 import type { Answers } from '../shared/transcript.ts'
 import type { MachineListing } from '../shared/machine-list.ts'
+import type { SessionCache } from '../shared/machines.ts'
 import {
   mergedPulls,
   activity,
@@ -462,7 +463,7 @@ const t3Threads: T3LiveThread[] = [
     title: 'See the guest checkout form through review',
     status: 'paused',
     pulls: snap.pullRequests.filter((pr) => pr.number === 812).map(({ repo, number }) => ({ repo, number })),
-    worktree: null,
+    worktree: '/Users/ada/worktrees/web/guest-checkout',
     activity: { note: 'The checks are green. Waiting for a review.', doing: null },
     url: 'https://t3.example/threads/local/demo-watch',
     createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
@@ -475,18 +476,20 @@ const t3Stopped: T3StoppedThread[] = [
     threadId: 'demo-rounding',
     environmentId: 'env-studio',
     title: 'Why do two invoices round differently?',
+    worktree: '/home/ada/worktrees/api/rounding',
     status: 'finished',
     pulls: [],
     branch: null,
     activity: { note: 'One rounds each line and the other rounds the total. `invoiceTotal` should do the rounding for both.', doing: null },
     url: 'https://t3.example/threads/env-studio/demo-rounding',
-    createdAt: minutesAgo(94),
-    endedAt: minutesAgo(68),
+    createdAt: minutesAgo(78),
+    endedAt: minutesAgo(52),
   },
   {
     threadId: 'demo-fonts',
     environmentId: null,
     title: 'Load the fonts from our own server',
+    worktree: null,
     status: 'cancelled',
     pulls: [],
     branch: 'chore/self-host-fonts',
@@ -499,6 +502,7 @@ const t3Stopped: T3StoppedThread[] = [
     threadId: 'demo-seeds',
     environmentId: 'env-studio',
     title: 'Speed up seeding the test database',
+    worktree: null,
     status: 'finished',
     pulls: [],
     branch: 'chore/faster-seeds',
@@ -526,6 +530,24 @@ const cloudSessions: AgentThread[] = [
   },
 ]
 const sessionTokens = createSessionTokens()
+/** What Claude still has ready, by machine: how long ago each was last used, and its size. */
+function demoCaches(): Map<string, SessionCache[]> {
+  const cache = (session: string, tool: string, worktree: string, minutes: number, tokens: number): SessionCache => {
+    const at = Date.now() - minutes * 60_000
+    return { session, tool, worktree, at, until: at + 60 * 60_000, tokens }
+  }
+  return new Map([
+    [
+      'devbox-ada',
+      [
+        cache('demo-ledger-engine', 'claude:t3-code', '/home/ada/worktrees/ledger/import', 6, 148_000),
+        cache('demo-rounding-engine', 'claude:t3-code', '/home/ada/worktrees/api/rounding', 52, 213_000),
+      ],
+    ],
+    ['devbox-milton', [cache('demo-claude', 'claude:cli', '/home/milton/code/ledger', 19, 96_000)]],
+    ['local', [cache('demo-watch-engine', 'claude:t3-code', '/Users/ada/worktrees/web/guest-checkout', 34, 306_000)]],
+  ])
+}
 app.get('/api/agents/threads', (c) =>
   c.json({
     recent: demoRecent(Date.now()),
@@ -541,6 +563,7 @@ app.get('/api/agents/threads', (c) =>
         open: machineStreams.open(),
         pulls: everyPull(),
         tokens: sessionTokens,
+        caches: demoCaches(),
       },
       t3Origins(),
       machines,

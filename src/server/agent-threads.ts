@@ -2,10 +2,11 @@ import type { AgentThread, AgentThreads } from '../shared/agent-threads.ts'
 import { sessionKey } from '../shared/agent-threads.ts'
 import { AGENT_PROVIDERS, isCloudProvider, LOCAL_ENVIRONMENT, providerEnabled, t3ThreadUrl } from '../shared/agents.ts'
 import { HOST_MACHINE_ID, type MachineListing } from '../shared/machine-list.ts'
-import type { OpenSession } from '../shared/machines.ts'
+import type { OpenSession, SessionCache } from '../shared/machines.ts'
 import type { AgentRouting, PullRequest } from '../shared/types.ts'
 import type { CloudSessions } from './cloud-sessions.ts'
 import { machineOf, startedByHand, t3Machines } from './machine-sessions.ts'
+import { threadCaches } from './session-caches.ts'
 import type { SessionTokens } from './session-tokens.ts'
 import type { T3Threads } from './t3-threads.ts'
 
@@ -25,7 +26,14 @@ function nameOf(environmentId: string | null, machines: MachineListing[], t3Orig
  * not in Settings. With `activity`, as for the page itself, the T3 Code threads that stopped lately are given too.
  */
 export function agentThreads(
-  from: { t3?: T3Threads; cloud?: CloudSessions; open?: Map<string, OpenSession[]>; pulls?: PullRequest[]; tokens?: SessionTokens },
+  from: {
+    t3?: T3Threads
+    cloud?: CloudSessions
+    open?: Map<string, OpenSession[]>
+    pulls?: PullRequest[]
+    tokens?: SessionTokens
+    caches?: Map<string, SessionCache[]>
+  },
   t3Origins: Record<string, string>,
   machines: MachineListing[],
   routing: AgentRouting | null = null,
@@ -46,20 +54,25 @@ export function agentThreads(
   })
   const live = from.t3?.going(environments, { activity }) ?? []
   const used = from.tokens?.ofThreads(live, from.open ?? new Map(), machines, t3Origins)
+  const ended = activity ? (from.t3?.stopped(environments) ?? []) : null
+  const ready = threadCaches([...live, ...(ended ?? [])], from.caches ?? new Map(), machines, t3Origins)
+  const cacheOf = (cache: SessionCache | undefined) => (cache ? { cache: { at: cache.at, until: cache.until, tokens: cache.tokens } } : {})
+  const readyFor = (thread: { environmentId: string | null; threadId: string }) => cacheOf(ready.get(sessionKey('t3', thread.environmentId, thread.threadId)))
   const going = live.map(({ worktree: _, status, ...thread }) => ({
     ...thread,
     ...placed(thread),
     status: status === 'working' ? ('running' as const) : status,
     tookMs: null,
     tokens: used?.get(sessionKey('t3', thread.environmentId, thread.threadId)),
+    ...readyFor(thread),
   }))
-  const stopped = activity
-    ? (from.t3?.stopped(environments) ?? []).map(({ endedAt, ...thread }) => ({
-        ...thread,
-        ...placed(thread),
-        tookMs: Math.max(0, Date.parse(endedAt) - Date.parse(thread.createdAt)),
-      }))
-    : null
+  const stopped =
+    ended?.map(({ endedAt, worktree: _, settled: __, ...thread }) => ({
+      ...thread,
+      ...placed(thread),
+      tookMs: Math.max(0, Date.parse(endedAt) - Date.parse(thread.createdAt)),
+      ...readyFor(thread),
+    })) ?? null
   const t3Listed = t3Machines(from.t3?.listed(environments) ?? [], machines, t3Origins)
   const open = startedByHand(from.open ?? new Map(), from.pulls ?? [], t3Listed).map(
     ({ machine, session, pull }): AgentThread => ({
@@ -76,6 +89,7 @@ export function agentThreads(
       tookMs: null,
       costUsd: null,
       tokens: session.tokens,
+      ...cacheOf(from.caches?.get(machine)?.find((cache) => session.harness === 'claude' && cache.session === session.id)),
       branch: session.branch,
     }),
   )

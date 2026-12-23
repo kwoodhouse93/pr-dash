@@ -20,7 +20,13 @@ export type UsageReport = {
 }
 
 const PROGRAMS: Record<string, string> = { claude: 'Claude', codex: 'Codex' }
-const TOOLS: Record<string, string> = { 'claude:cli': 'Claude Code', 'claude:claude-desktop': 'Claude app', 'codex:codex-tui': 'Codex' }
+const TOOLS: Record<string, string> = {
+  'claude:cli': 'Claude Code',
+  'claude:sdk-cli': 'Claude Code, headless',
+  'claude:claude-desktop': 'Claude app',
+  'claude:agent-orchestrator': 'Orchestrator',
+  'codex:codex-tui': 'Codex',
+}
 
 /** A tool by the name people know it by, or by what its program calls it. */
 export function toolName(tool: string): string {

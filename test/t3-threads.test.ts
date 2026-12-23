@@ -80,7 +80,7 @@ describe('reading threads', () => {
       if (name === 't3_thread_read') {
         const id = String(args.threadId)
         return {
-          thread: { branch: `feat/${id}` },
+          thread: { branch: `feat/${id}`, worktreePath: `/w/${id}` },
           items: [
             { type: 'assistant_message', runId: 'r', position: 1, text: `Did ${id}.`, updatedAt: at(did[id]!) },
             { type: 'checkpoint', runId: null, position: 2, updatedAt: at(changed[id]!) },
@@ -88,7 +88,7 @@ describe('reading threads', () => {
         }
       }
       if ((args.statuses as string[]).includes('running')) return { threads: [] }
-      if (args.cursor === 1) return { threads: [row('tidied', { status: 'interrupted' }), row('old'), row('far')], nextCursor: 2 }
+      if (args.cursor === 1) return { threads: [row('tidied', { status: 'interrupted', settled: true }), row('old'), row('far')], nextCursor: 2 }
       return { threads: [row('asked'), { ...row('asked'), threadId: 'never', latestRunId: null }], nextCursor: 1 }
     })
     clock.now = 9 * day
@@ -103,7 +103,7 @@ describe('reading threads', () => {
       ['tidied', 'cancelled', at(8.5 * day)],
       ['asked', 'finished', at(8 * day)],
     ])
-    expect(stopped(['env'])[0]).toMatchObject({ branch: 'feat/tidied', activity: { note: 'Did tidied.' } })
+    expect(stopped(['env'])[0]).toMatchObject({ branch: 'feat/tidied', worktree: '/w/tidied', settled: true, activity: { note: 'Did tidied.' } })
     expect([calls('t3_thread_list'), calls('t3_thread_read')]).toEqual([4, 3])
     clock.now += STOPPED_READ_MS
     threads(['env'], { activity: true })

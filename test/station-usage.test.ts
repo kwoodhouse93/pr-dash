@@ -92,6 +92,25 @@ describe('usage in Claude Code transcripts', () => {
   })
 })
 
+describe('what Claude has ready for the next reply', () => {
+  const ago = (minutes: number) => ({ timestamp: new Date(TEN - minutes * 60_000).toISOString() })
+  const usage = (over: object) => ({ message: { id: JSON.stringify(over), model: 'opus', usage: { input_tokens: 1, output_tokens: 1, ...over } } })
+  const hour = usage({ cache_creation_input_tokens: 10, cache_creation: { ephemeral_1h_input_tokens: 10 } })
+  const brief = usage({ cache_creation_input_tokens: 10, cache_creation: { ephemeral_5m_input_tokens: 10 } })
+  const reread = usage({ cache_read_input_tokens: 500 })
+
+  it('lasts as long as it was last written for, from the last reply, and is not given once it has gone', async () => {
+    mkdirSync(path.join(home, 'ledger/.git'), { recursive: true })
+    const cwd = path.join(home, 'ledger/src')
+    write('projects/p/kept.jsonl', [reply('', 0, { ...hour, ...ago(50), cwd }), reply('', 0, { ...reread, ...ago(20) })])
+    write('projects/p/kept/subagents/agent-1.jsonl', [reply('', 0, { ...hour, ...ago(1) })])
+    write('projects/p/brief.jsonl', [reply('', 0, { ...hour, ...ago(9) }), reply('', 0, { ...brief, ...ago(6) })])
+    write('projects/p/unsaid.jsonl', [reply('', 0, { ...reread, ...ago(1) })])
+    const at = TEN - 20 * 60_000
+    expect((await read()).caches).toEqual([{ session: 'kept', tool: 'claude:t3-code', worktree: path.join(home, 'ledger'), at, until: at + HOUR, tokens: 502 }])
+  })
+})
+
 describe('usage in Codex transcripts', () => {
   const at = (minutes: number) => new Date(TEN + minutes * 60_000).toISOString()
   const usage = { input_tokens: 1000, cached_input_tokens: 900, cache_write_input_tokens: 40, output_tokens: 8 }

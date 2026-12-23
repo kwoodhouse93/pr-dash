@@ -20,8 +20,9 @@ afterEach(() => {
 function start(machines: MachineListing[], fetcher: (url: string) => Promise<Response>, usedUntil: number | null = null) {
   const use = vi.fn()
   const local = { read: vi.fn(async () => NOTHING) }
-  stop = startUsagePoll({ use, usedUntil: () => usedUntil }, () => machines, { local, fetcher: ((url: string) => fetcher(url)) as typeof fetch })
-  return { use, local }
+  const poll = startUsagePoll({ use, usedUntil: () => usedUntil }, () => machines, { local, fetcher: ((url: string) => fetcher(url)) as typeof fetch })
+  stop = poll.stop
+  return { use, local, caches: poll.caches }
 }
 
 it('asks each machine that is up from shortly before the last hour it told of', async () => {
@@ -41,6 +42,13 @@ it('asks each machine that is up from shortly before the last hour it told of', 
   expect(urls).toEqual([`https://box/usage?since=${8 * HOUR}`])
   expect(local.read).toHaveBeenCalledWith(8 * HOUR)
   expect(use.mock.calls.map(([id]) => id).sort()).toEqual(['box', 'local'])
+})
+
+it('has what each machine said last of its caches, none from an older station', async () => {
+  const cache = { session: 's', tool: 'claude:cli', worktree: null, at: 1, until: 2, tokens: 3 }
+  const { caches } = start([machine('box'), machine('older')], async (url) => Response.json(url.includes('older') ? NOTHING : { ...NOTHING, caches: [cache] }))
+  await vi.advanceTimersByTimeAsync(1)
+  expect(Object.fromEntries(caches())).toEqual({ box: [cache], older: [] })
 })
 
 it('does not ask again while a machine is still answering', async () => {

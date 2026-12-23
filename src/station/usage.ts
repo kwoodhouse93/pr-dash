@@ -8,13 +8,15 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { MachineUsage, PlanLimits, PlanWindow, UsageRow } from '../shared/machines.ts'
+import type { MachineUsage, PlanLimits, PlanWindow, SessionCache, UsageRow } from '../shared/machines.ts'
 import { followLines, type LineReader } from './follow.ts'
 import { worktreeRoot } from './worktrees.ts'
 
 const HOUR_MS = 60 * 60_000
 /** How far back transcripts are read. Claude Code deletes its own after 30 days unless told otherwise. */
 export const USAGE_KEPT_MS = 35 * 24 * HOUR_MS
+/** How long Claude keeps a cache that was not asked to last an hour. */
+const BRIEF_MS = 5 * 60_000
 /** Reading is not repeated for anyone asking again sooner than this. */
 const FRESH_MS = 30_000
 
@@ -51,8 +53,16 @@ const sum = (left: UsageRow, right: UsageRow): UsageRow => ({
 /** How a session's requests are signed in. Its subagents' transcripts do not say, so they go by the session's. */
 type SignIn = { provider: string; credential: string; account: string }
 
-function claudeReader(rows: Rows, session: string, signIn: SignIn, projectOf: (cwd: string | null) => string | null): LineReader {
+function claudeReader(
+  rows: Rows,
+  session: string,
+  signIn: SignIn,
+  projectOf: (cwd: string | null) => string | null,
+  onCache: (cache: SessionCache) => void,
+): LineReader {
   let last: unknown = null
+  let home: string | null = null
+  let lasts: number | null = null
   return {
     marks: ['"usage"', '"api-request-route"', '"session-owner"'],
     line(entry) {
@@ -69,10 +79,19 @@ function claudeReader(rows: Rows, session: string, signIn: SignIn, projectOf: (c
       if (!usage || typeof model !== 'string' || model.startsWith('<') || id === last || forkedFrom) return
       last = id
       const used = record(usage)
+      home ??= text(cwd)
+      const at = Date.parse(String(timestamp))
+      // How long it is kept is only said when some is written, and stays so until it is said again.
+      const written = count(used.cache_creation_input_tokens)
+      if (written > 0) lasts = count(record(used.cache_creation).ephemeral_1h_input_tokens) > 0 ? HOUR_MS : BRIEF_MS
+      if (lasts !== null) {
+        const tokens = count(used.input_tokens) + count(used.cache_read_input_tokens) + written + count(used.output_tokens)
+        onCache({ session, tool: `claude:${text(entrypoint) ?? ''}`, worktree: home, at, until: at + lasts, tokens })
+      }
       const direct = signIn.provider === '' || signIn.provider === 'anthropic' || signIn.provider === 'unrecorded'
       addRow(
         rows,
-        Date.parse(String(timestamp)),
+        at,
         {
           payer: `claude/${direct ? signIn.credential : signIn.provider}/${signIn.account}`,
           tool: `claude:${text(entrypoint) ?? ''}`,
@@ -83,7 +102,7 @@ function claudeReader(rows: Rows, session: string, signIn: SignIn, projectOf: (c
         {
           input: count(used.input_tokens),
           cacheRead: count(used.cache_read_input_tokens),
-          cacheWrite: count(used.cache_creation_input_tokens),
+          cacheWrite: written,
           cacheWriteLong: count(record(used.cache_creation).ephemeral_1h_input_tokens),
           output: count(used.output_tokens),
         },
@@ -231,6 +250,7 @@ export function createUsageReader(options: { claudeHome?: string; claudeFile?: s
   const files = new Map<string, Followed>()
   const signIns = new Map<string, SignIn>()
   const codexPlans = new Map<string, PlanLimits>()
+  const caches = new Map<string, SessionCache>()
   const projects = new Map<string, string | null>()
   let reading: Promise<void> | null = null
   let readAt = -Infinity
@@ -256,7 +276,9 @@ export function createUsageReader(options: { claudeHome?: string; claudeFile?: s
     const home = `${project}/${session}`
     const signIn = signIns.get(home) ?? { provider: '', credential: '', account: '' }
     signIns.set(home, signIn)
-    return followed(file, (rows) => claudeReader(rows, session, signIn, projectOf))
+    // A subagent has a cache of its own, which nobody comes back to.
+    const own = first.endsWith('.jsonl')
+    return followed(file, (rows) => claudeReader(rows, session, signIn, projectOf, (cache) => own && caches.set(session, cache)))
   }
 
   async function readAll() {
@@ -298,7 +320,12 @@ export function createUsageReader(options: { claudeHome?: string; claudeFile?: s
         }
       }
       const claudePlan = claudeLimits(claudeFile)
-      return { rows: [...rows.values()], limits: [...(claudePlan ? [claudePlan] : []), ...codexPlans.values()] }
+      for (const [session, cache] of caches) if (cache.until <= now()) caches.delete(session)
+      return {
+        rows: [...rows.values()],
+        limits: [...(claudePlan ? [claudePlan] : []), ...codexPlans.values()],
+        caches: [...caches.values()].map((cache) => ({ ...cache, worktree: cache.worktree && worktreeRoot(cache.worktree) })),
+      }
     },
   }
 }

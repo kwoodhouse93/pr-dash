@@ -7,6 +7,7 @@ import type { History } from '../history.ts'
 import type { MachineStreams } from '../machine-streams.ts'
 import type { Machines } from '../machines.ts'
 import type { SessionTokens } from '../session-tokens.ts'
+import type { SessionCache } from '../../shared/machines.ts'
 import type { T3Threads } from '../t3-threads.ts'
 import type { CloudSessions } from '../cloud-sessions.ts'
 import { tagOf } from '../tag.ts'
@@ -17,6 +18,7 @@ import { tagOf } from '../tag.ts'
  * `machineStreams` the one following each machine's station. `t3Threads` gives the threads going in T3 Code, and `cloudSessions` the user's
  * own at Inspect and Grok Build. `history` is what ran before, or left out where its file could not be opened.
  * `sessionTokens` tells what each T3 Code thread has used.
+ * `caches` is the conversations Claude still has ready on each machine.
  * `trainsFile` is where the last read of the release trains is kept.
  */
 export type RouteOptions = {
@@ -28,6 +30,7 @@ export type RouteOptions = {
   cloudSessions?: CloudSessions
   history?: History
   sessionTokens?: SessionTokens
+  caches?: () => Map<string, SessionCache[]>
   trainsFile?: string
 }
 

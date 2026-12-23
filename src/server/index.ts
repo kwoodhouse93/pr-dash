@@ -67,6 +67,7 @@ try {
   console.error('history: could not be opened, so nothing is kept', error)
 }
 keepSpending(history ?? null)
+const usagePoll = history ? startUsagePoll(history, () => machines.list()) : null
 const app = createApp(db, {
   loopbackOnly: isLoopback(hostname),
   address: `http://${hostname}:${port}`,
@@ -76,6 +77,7 @@ const app = createApp(db, {
   cloudSessions,
   history,
   sessionTokens,
+  caches: usagePoll?.caches,
   trainsFile: path.join(path.dirname(databasePath()), 'trains.json'),
 })
 
@@ -93,7 +95,6 @@ startAgentWatch(db, agentProviders)
 machines.startWatch()
 machineStreams.start()
 if (history) {
-  startUsagePoll(history, () => machines.list())
   startHistory(history, ({ cloud }) => {
     const listed = machines.list()
     return {
