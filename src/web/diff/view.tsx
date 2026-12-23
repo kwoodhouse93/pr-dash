@@ -37,7 +37,7 @@ import { type Composer, type DiffActions, DiffActionsContext, FileDiff, LARGE_FI
 import { cardElement, clearMatches, type FindMatch, type FindResult, findMatches, findPattern, matchElements, paintMatches } from './find.ts'
 import { FindBar } from './find-bar.tsx'
 import { Resizer } from './resize.tsx'
-import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, unsentOn, useDiffPrefs, useDrafts, useViewed } from './store.ts'
+import { EMPTY_DRAFTS, isViewed, PANEL_WIDTH, pendingCount, readingPlaces, unsentOn, useDiffPrefs, useDrafts, useViewed } from './store.ts'
 import { reviewMark, StackStrip } from './stack-strip.tsx'
 import { About } from './about.tsx'
 import { FileTree } from './tree.tsx'
@@ -78,6 +78,8 @@ type DiffViewProps = {
   loadDiff?: (pr: PullRequest) => Promise<PullDiff>
   /** Opened from another pull request in its stack, so the page is already up and does not slide in. */
   switched?: boolean
+  /** Come back to with Back or Forward, so it opens where it was being read. */
+  resumed?: boolean
   /** A pull request on neither list that has merged or closed. */
   outcome?: 'merged' | 'closed' | null
   /** A thread or comment to show once the changes and comments have loaded. */
@@ -96,6 +98,7 @@ export function DiffView({
   onOpen,
   loadDiff = readDiff,
   switched = false,
+  resumed = false,
   outcome = null,
   focus = null,
 }: DiffViewProps) {
@@ -123,10 +126,11 @@ export function DiffView({
   const storedTour = useStoredTour(pr)
   // A pull request still waiting on your first review opens on what it is for: its tour when it has one.
   const [firstLook] = useState(() => reviewMark(pr, viewer) === 'unreviewed')
-  const [tab, setTab] = useState<PanelTab>(firstLook ? (tourNow.kind === 'ready' ? 'tour' : 'about') : 'comments')
+  const [kept] = useState(() => (resumed ? readingPlaces.get(pr.key) : undefined))
+  const [tab, setTab] = useState<PanelTab>((kept?.tab as PanelTab | undefined) ?? (firstLook ? (tourNow.kind === 'ready' ? 'tour' : 'about') : 'comments'))
   useEffect(() => {
-    if (firstLook) setPrefs({ talk: true })
-  }, [firstLook, setPrefs])
+    if (firstLook && !kept) setPrefs({ talk: true })
+  }, [firstLook, kept, setPrefs])
   const [talkLeaving, setTalkLeaving] = useState(false)
   const hidePanel = useCallback(() => {
     setTalkLeaving(true)
@@ -232,7 +236,10 @@ export function DiffView({
           if (isViewed(viewedFiles, file) || file.status === 'removed') continue
           if (lines <= LARGE_FILE_LINES && total <= OPEN_TOTAL_LINES) shown.add(file.path)
         }
-        setOpen(shown)
+        if (kept?.headSha !== loaded.headSha) return setOpen(shown)
+        setOpen(new Set(kept.open))
+        const patch = kept.composer && loaded.files.find((file) => file.path === kept.composer?.path)?.patch
+        if (kept.composer && patch) composeAt(kept.composer.path, shownLines(patch), kept.composer.anchor, kept.composer.draftId, kept.composer.initial)
       })
       .catch((caught: unknown) => {
         if (!cancel) setError(caught instanceof Error ? caught.message : 'Could not load the changes')
@@ -361,6 +368,53 @@ export function DiffView({
       if (frame) cancelAnimationFrame(frame)
     }
   }, [files])
+
+  // Kept as it changes, since by the time the page closes there is nothing left to measure.
+  const typed = useRef('')
+  const settling = useRef(kept !== undefined)
+  const keepPlace = useRef(() => {})
+  keepPlace.current = () => {
+    const scroller = main.current
+    if (!diff || !scroller || settling.current) return
+    const section = active ? sections.current.get(active) : undefined
+    readingPlaces.set(pr.key, {
+      headSha: diff.headSha,
+      path: active,
+      offset: scroller.scrollTop - (section?.offsetTop ?? 0),
+      open,
+      tab,
+      composer: composer && typed.current.trim() ? { ...composer, dragging: false, initial: typed.current } : null,
+    })
+  }
+  useEffect(() => keepPlace.current(), [diff, active, open, tab, composer])
+  useEffect(() => {
+    const scroller = main.current
+    const keep = () => keepPlace.current()
+    scroller?.addEventListener('scroll', keep, { passive: true })
+    return () => scroller?.removeEventListener('scroll', keep)
+  }, [])
+  // Comments and a tour arrive after the changes and move them, so the place is found again after each, until you move.
+  useEffect(() => {
+    if (!kept || !settling.current || files.length === 0) return
+    // Twice, so the files have been drawn at the height they open at.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const section = kept.path ? sections.current.get(kept.path) : undefined
+        if (settling.current && section && main.current) main.current.scrollTop = section.offsetTop + kept.offset
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [kept, files, feedback])
+  useEffect(() => {
+    const settle = () => {
+      settling.current = false
+    }
+    const moves = ['wheel', 'pointerdown', 'keydown'] as const
+    for (const move of moves) window.addEventListener(move, settle, { capture: true, passive: true })
+    return () => {
+      for (const move of moves) window.removeEventListener(move, settle, { capture: true })
+    }
+  }, [])
 
   // Find reads the diff as loaded, so folded files are searched too, and opens the file a match is in.
   const [finding, setFinding] = useState(false)
@@ -627,19 +681,25 @@ export function DiffView({
     }
   }, [dragging])
 
-  /** Opens the comment box on these lines, to write a new comment or change the pending one given. */
-  function composeAt(path: string, lines: DiffLine[], anchor: DiffAnchor, draft: DraftComment | null) {
+  /** The lines of a patch as they are drawn, with whitespace-only changes folded or not. */
+  function shownLines(patch: string): DiffLine[] {
+    return prefs.whitespace ? parsePatch(patch) : ignoreWhitespace(parsePatch(patch))
+  }
+
+  /** Opens the comment box on these lines, to write a new comment or change the pending one with this id. */
+  function composeAt(path: string, lines: DiffLine[], anchor: DiffAnchor, draftId: string | null, initial = '') {
     const rows = anchorRows(lines, anchor)
     if (!rows) return
     const { side, line, startLine } = anchor
+    typed.current = initial
     setComposer({
       path,
       side,
       origin: rows.from,
       ...rows,
       anchor: { path, side, line, startLine },
-      draftId: draft?.id ?? null,
-      initial: draft?.body ?? '',
+      draftId,
+      initial,
       dragging: false,
     })
   }
@@ -651,6 +711,7 @@ export function DiffView({
       const origin = extend && composer?.path === path && composer.side === side && composer.draftId === null ? composer.origin : index
       const anchor = spanAnchor(path, lines, origin, index, side)
       if (!anchor) return
+      typed.current = ''
       const [from, to] = anchor.startLine === null ? [index, index] : [Math.min(origin, index), Math.max(origin, index)]
       setComposer({ path, side, origin: anchor.startLine === null ? index : origin, from, to, anchor, draftId: null, initial: '', dragging: drag })
     },
@@ -661,12 +722,16 @@ export function DiffView({
       if (!anchor || (anchor.startLine === null && index !== composer.origin)) return
       setComposer({ ...composer, from: Math.min(composer.origin, index), to: Math.max(composer.origin, index), anchor })
     },
-    onEdit: (path, lines, draft) => composeAt(path, lines, draft, draft),
+    onEdit: (path, lines, draft) => composeAt(path, lines, draft, draft.id, draft.body),
     tourLength: tour?.steps.length ?? 0,
     onStep: moveStep,
     onStepComment: (path, lines, step) => composeAt(path, lines, step, null),
     onDelete: (id) => saveDrafts({ ...drafts, comments: drafts.comments.filter((item) => item.id !== id) }),
     onCancel: () => setComposer(null),
+    onTyped: (text) => {
+      typed.current = text
+      keepPlace.current()
+    },
     onSave: (text) => {
       if (!composer || !diff) return
       const comment: DraftComment = { ...composer.anchor, id: composer.draftId ?? crypto.randomUUID(), body: text }

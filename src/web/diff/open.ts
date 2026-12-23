@@ -4,9 +4,12 @@ import { buildStacks, reviewLine, stackOf } from '../../shared/stacks.ts'
 import type { PullRequest } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import type { ReviewFocus } from '../pr-links.tsx'
-import { toastError } from '../toasts.tsx'
+import { toastError, toastUnsent } from '../toasts.tsx'
+import { unsentOn } from './store.ts'
 
-type ReviewPage = {
+export type ReviewPage = {
+  /** The pull request asked for, which `pr` is once it is known. */
+  key: string | null
   pr: PullRequest | undefined
   /** Set when the pull request is on neither list and has merged or closed. */
   outcome: Exclude<PullState, 'open'> | null
@@ -17,22 +20,34 @@ type ReviewPage = {
   /** Open pull requests the stack sits on that are not on the lists, closest to the trunk first. */
   below: StackNeighbour[]
   switched: boolean
+  /** Come back to, so the page opens where it was being read. */
+  resumed: boolean
+  /** The last pull request that could not be read from GitHub, until another is opened. */
+  unreadable: string | null
   /** What to show once the page has loaded, when it was opened from a thread or comment. */
   focus: ReviewFocus | null
   open: (key: string, focus?: ReviewFocus) => void
   step: (key: string) => void
   close: () => void
+  /** Closes the page for somewhere else, saying which comments are still to be sent. */
+  leave: () => void
+  /** Goes back or forward to this pull request, or to none. */
+  restore: (key: string | null) => void
   /** Reads a pull request on neither list again, as after a review. */
   reload: () => void
   loadDiff: (pr: PullRequest) => Promise<PullDiff>
 }
 
+type Shown = { key: string; switched: boolean; resumed?: boolean; focus?: ReviewFocus }
+
 /**
  * Which pull request the review page shows, and the stack it sits in. Changes are kept while the page is open, by
  * when the pull request last changed, so stepping back and forth along a stack reads each one once.
+ * `ready` is false until the lists are known, and `first` is the pull request the page's address names.
  */
-export function useReviewPage(prByKey: Map<string, PullRequest>): ReviewPage {
-  const [shown, setShown] = useState<{ key: string; switched: boolean; focus?: ReviewFocus } | null>(null)
+export function useReviewPage(prByKey: Map<string, PullRequest>, ready: boolean, first: string | null): ReviewPage {
+  const [shown, setShown] = useState<Shown | null>(() => (first ? { key: first, switched: false } : null))
+  const [unreadable, setUnreadable] = useState<string | null>(null)
   // A pull request on neither list, read from GitHub when it is opened.
   const [outside, setOutside] = useState<{ key: string; pull: PullRequest; state: PullState } | null>(null)
   const diffs = useRef(new Map<string, Promise<PullDiff>>())
@@ -80,51 +95,74 @@ export function useReviewPage(prByKey: Map<string, PullRequest>): ReviewPage {
     return read
   }, [])
 
-  const readOutside = useCallback((key: string) => {
-    api
-      .pull(key)
-      .then((found) => {
-        if (shownKey.current === key) setOutside({ key, pull: found.pull, state: found.state })
-      })
-      .catch((error: unknown) => {
-        if (shownKey.current !== key) return
-        setShown(null)
-        const url = githubUrl(key)
-        toastError(error instanceof Error ? error.message : String(error), {
-          heading: `Could not open ${key}`,
-          onRetry: () => {
-            setShown({ key, switched: false })
-            readOutside(key)
-          },
-          alsoOffer: url ? { label: 'Open on GitHub', onClick: () => window.open(url, '_blank', 'noreferrer') } : undefined,
-        })
-      })
+  const show = useCallback((next: Shown) => {
+    setUnreadable(null)
+    setShown(next)
   }, [])
 
-  const show = useCallback(
-    (key: string, switched: boolean, focus?: ReviewFocus) => {
-      setShown({ key, switched, focus })
-      if (!listed.current.has(key)) readOutside(key)
+  const readOutside = useCallback(
+    (key: string) => {
+      api
+        .pull(key)
+        .then((found) => {
+          if (shownKey.current === key) setOutside({ key, pull: found.pull, state: found.state })
+        })
+        .catch((error: unknown) => {
+          if (shownKey.current !== key) return
+          setShown(null)
+          setUnreadable(key)
+          const url = githubUrl(key)
+          toastError(error instanceof Error ? error.message : String(error), {
+            heading: `Could not open ${key}`,
+            onRetry: () => show({ key, switched: false }),
+            alsoOffer: url ? { label: 'Open on GitHub', onClick: () => window.open(url, '_blank', 'noreferrer') } : undefined,
+          })
+        })
     },
-    [readOutside],
+    [show],
   )
 
+  const missing = ready && !pr
+  useEffect(() => {
+    if (shown && missing) readOutside(shown.key)
+  }, [shown, missing, readOutside])
+
+  const close = useCallback(() => {
+    diffs.current.clear()
+    setBelow(null)
+    setShown(null)
+    setOutside(null)
+  }, [])
+  const open = useRef<PullRequest[]>([])
+  open.current = stack.length > 0 ? stack : pr ? [pr] : []
+  const leave = useCallback(() => {
+    toastUnsent(unsentOn(open.current))
+    close()
+  }, [close])
+
   return {
+    key: shown?.key ?? null,
     pr,
     outcome: pr && !prByKey.has(pr.key) && fromOutside && fromOutside.state !== 'open' ? fromOutside.state : null,
     opening: Boolean(shown && !pr),
     stack,
     below: below && below.key === gapKey ? below.prs : [],
     switched: shown?.switched ?? false,
+    resumed: shown?.resumed ?? false,
+    unreadable,
     focus: shown?.focus ?? null,
-    open: useCallback((key: string, focus?: ReviewFocus) => show(key, false, focus), [show]),
-    step: useCallback((key: string) => show(key, true), [show]),
-    close: useCallback(() => {
-      diffs.current.clear()
-      setBelow(null)
-      setShown(null)
-      setOutside(null)
-    }, []),
+    open: useCallback((key: string, focus?: ReviewFocus) => show({ key, switched: false, focus }), [show]),
+    step: useCallback((key: string) => show({ key, switched: true }), [show]),
+    close,
+    leave,
+    restore: useCallback(
+      (key: string | null) => {
+        if (key === shownKey.current) return
+        if (key) show({ key, switched: true, resumed: true })
+        else leave()
+      },
+      [show, leave],
+    ),
     reload: useCallback(() => {
       const key = shownKey.current
       if (key && !listed.current.has(key)) readOutside(key)

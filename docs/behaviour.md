@@ -8,6 +8,8 @@ The server uses `GITHUB_TOKEN` or `GH_TOKEN` when set, and otherwise `gh auth to
 
 Sort, filters, and which stacks are expanded are remembered in this browser. The address also carries the open page and its filters, so a filtered list can be bookmarked; a link that names a filter replaces the saved filters for that page.
 
+Back and Forward go between pages. Each page, side of Activity or Agents, open session, group of Settings and open review is a step; filtering and sorting are not. Closing a review is a step too, so Back opens it again. A review gone back to opens at the place it was being read, with the same files open and any comment that was being written, until the dashboard is loaded again. The address names an open review as `pull=owner/repo#n`, so loading the page again keeps it open. In the desktop app, Back (⌘[) and Forward (⌘]) follow one trail through the dashboard's pages, the tabs and the pages in each tab, in the order they were looked at. A closed tab drops out of the trail, a tab put away after half an hour keeps only the page it was on, and the trail starts again when the app does.
+
 ## Keyboard
 
 ⌘K, or Ctrl+K off a Mac, opens the command box from anywhere on the dashboard, including the review page and a field you are typing in, but not over another dialog. With nothing typed it lists a few pull requests and agents waiting on you, then the pages. Typing finds pages, pull requests on either list by title, number, repository or Linear issue, and settings, with the best match first. The arrow keys move, Enter goes there, and Escape or ⌘K closes it. A pull request opens where its title in the list would, and a setting is marked on its page. In a GitHub or Linear tab of the desktop app, ⌘K belongs to that site.

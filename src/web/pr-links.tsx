@@ -107,7 +107,8 @@ export const OpenReviewContext = createContext<ReviewOpener>({ open: () => {}, s
 export function useOpenFromFrame<Page>(onPage: (page: Page) => void): (page: Page) => void {
   const review = useContext(OpenReviewContext)
   return (page) => {
-    if (review.shown) review.close()
+    // One still being read has yet to show, and would come up over the page.
+    review.close()
     onPage(page)
     bringForward()
   }

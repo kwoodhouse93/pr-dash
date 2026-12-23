@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import type { DiffFile, DraftComment } from '../../shared/diff.ts'
+import type { Composer } from './file.tsx'
 
 // What the review page keeps in this browser: the review being written, the files marked viewed, and how the
 // diff is laid out. None of it goes to the server until the review is sent.
@@ -85,6 +86,20 @@ export function useViewed(prKey: string): [Record<string, string>, (file: DiffFi
 export function isViewed(viewed: Record<string, string>, file: DiffFile): boolean {
   return viewed[file.path] === patchPrint(file)
 }
+
+/** Where a pull request was being read, for coming back to it. Kept until the page is loaded again. */
+export type ReadingPlace = {
+  headSha: string
+  /** The file at the top, and how far into it. */
+  path: string | null
+  offset: number
+  open: Set<string>
+  tab: string
+  /** The comment box that was open, with what had been typed in it as `initial`. */
+  composer: Composer | null
+}
+
+export const readingPlaces = new Map<string, ReadingPlace>()
 
 export type DiffLayout = 'split' | 'unified'
 

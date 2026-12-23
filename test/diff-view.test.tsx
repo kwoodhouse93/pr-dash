@@ -183,6 +183,20 @@ describe('review page', () => {
     expect(document.querySelector('.dv-expand-button')).toBeNull()
   })
 
+  it('comes back to a half-written comment with Back, and opens clean otherwise', async () => {
+    await render('ada')
+    await click(document.querySelector('[aria-label="Comment on src/cart.ts line 1"]'))
+    await type(editorField('Comment'), 'Is this still')
+    act(() => root?.unmount())
+
+    await render('ada', { resumed: true })
+    expect(document.querySelector('.dv-composer')?.textContent).toContain('Is this still')
+    act(() => root?.unmount())
+
+    await render('ada')
+    expect(document.querySelector('.dv-composer')).toBeNull()
+  })
+
   it('picks the lines a comment covers by dragging from the + button, and opens the box on release', async () => {
     await render('ada')
     const plus = document.querySelector('[aria-label="Comment on src/cart.ts line 1"]')

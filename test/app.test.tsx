@@ -27,6 +27,9 @@ const server = vi.hoisted(() => ({
   keptTrains: vi.fn(async () => null),
   machines: vi.fn(),
   agentThreads: vi.fn(),
+  pull: vi.fn(),
+  pullDiff: vi.fn(),
+  pullFeedback: vi.fn(),
 }))
 
 vi.mock('../src/web/api.ts', async (original) => ({
@@ -132,6 +135,64 @@ describe('the dashboard', () => {
     expect(button.querySelector('.pip')?.className).toBe('pip fresh')
     await act(async () => button.click())
     expect(server.refresh).toHaveBeenCalledWith('mine', false, true)
+  })
+
+  /** Goes to a step the page left in the history, as the browser's Back and Forward do. */
+  async function travel(state: unknown, search: string) {
+    history.replaceState(state, '', `/${search}`)
+    await act(async () => window.dispatchEvent(new PopStateEvent('popstate', { state })))
+    await settle()
+  }
+
+  it('leaves a step in the history for each page and review, and goes back to them', async () => {
+    server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
+    server.pullDiff.mockResolvedValue({ files: [], filesTruncated: false, headSha: 'abc' })
+    server.pullFeedback.mockReturnValue(new Promise(() => {}))
+    const push = vi.spyOn(history, 'pushState')
+    const host = await open()
+    expect(push).not.toHaveBeenCalled()
+    const page = (name: string) => act(async () => host.querySelector<HTMLButtonElement>(`.page-btn[title^="${name}"]`)!.click())
+
+    await act(async () => host.querySelector<HTMLElement>('tr[data-row] a[href$="/pull/1"]')!.click())
+    await settle()
+    expect(document.querySelector('.dv-page')).not.toBeNull()
+    expect(location.search).toBe('?pull=initech%2Ffrontend%231')
+    const reviewing = history.state
+
+    await page('Merge queue')
+    expect(document.querySelector('.dv-page')).toBeNull()
+    expect(location.search).toBe('?view=queue')
+    expect(push).toHaveBeenCalledTimes(2)
+    await page('Merge queue')
+    expect(push).toHaveBeenCalledTimes(2)
+
+    await travel(reviewing, '?pull=initech%2Ffrontend%231')
+    expect(document.querySelector('.dv-page')).not.toBeNull()
+    expect(host.querySelector('.page-btn[aria-current]')?.getAttribute('title')).toBe('My PRs')
+    expect(push).toHaveBeenCalledTimes(2)
+    push.mockRestore()
+  })
+
+  it('opens the review its address names once the lists are known', async () => {
+    history.replaceState(null, '', '/?pull=initech%2Ffrontend%231')
+    server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
+    server.pullDiff.mockResolvedValue({ files: [], filesTruncated: false, headSha: 'abc' })
+    server.pullFeedback.mockReturnValue(new Promise(() => {}))
+    await open()
+    expect(document.querySelector('.dv-page')).not.toBeNull()
+    expect(server.pull).not.toHaveBeenCalled()
+  })
+
+  it('writes over the step of a review that cannot be opened, so back does not try it again', async () => {
+    server.snapshot.mockResolvedValue(snapshot({ mineSyncedAt: new Date().toISOString() }))
+    server.pull.mockRejectedValue(new Error('Not found'))
+    await open()
+    const push = vi.spyOn(history, 'pushState')
+    await travel({ place: { page: 'mine', side: null, session: null, review: 'acme/gone#9' } }, '?pull=acme%2Fgone%239')
+    expect(server.pull).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+    expect(location.search).toBe('')
+    push.mockRestore()
   })
 
   it('opens a page from its slot in the status bar', async () => {

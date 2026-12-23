@@ -4,6 +4,10 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 ## 23 December 2026
 
+### Back and forward between pages
+
+Back and Forward move between the pages of the dashboard, a session, a group of Settings and an open review, in a browser or the desktop app. A review comes back at the line you were reading, with a comment you had begun still in its box, so you can look at the merge queue and return. In the desktop app they also move between tabs, in the order you looked at them: ⌘[ and ⌘], or the arrows at the top.
+
 ### What spends the GitHub budget
 
 Settings, under Sync, says what the GitHub budget went on: each kind of thing PR Dash reads, and everything else signed in as you, such as agents and other machines. Below that are the busiest hours of the last day, so an hour that ran out can still be looked into once it is over.
