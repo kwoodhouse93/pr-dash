@@ -18,6 +18,7 @@ import { ManageInitiatives } from './editors.tsx'
 import { FilterBar, activeFilterLabels } from './filter-bar.tsx'
 import { CommandBox } from './command-box.tsx'
 import { MachinesPage } from './machines.tsx'
+import { UsagePage } from './usage.tsx'
 import { MenuProvider } from './menus.tsx'
 import { useReviewPage } from './diff/open.ts'
 import { atPlace, placeIn, placeOf, recordPlace } from './places.ts'
@@ -752,6 +753,7 @@ export function App() {
                             onSession={(agentsSession) => setPrefs((current) => ({ ...current, page: 'agents', agentsView: 'now', agentsSession }))}
                           />
                         ) : null}
+                        {page === 'usage' ? <UsagePage /> : null}
                         {page === 'releases' ? (
                           <ReleasesPage
                             trains={trains}

@@ -41,7 +41,8 @@ export function historyDay(day: string, record: DayRecord, machines: MachineList
 
 const onlyIdle = (session: HistorySession) => session.working + session.waiting === 0 && session.spans.some((span) => span.doing === 'idle')
 
-function kept(history: History | undefined): History {
+/** The history, or why there is none. */
+export function kept(history: History | undefined): History {
   if (!history) throw new Refused('The history file could not be opened. The log PR Dash writes as it starts says why.', 503)
   return history
 }

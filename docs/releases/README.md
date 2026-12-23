@@ -8,6 +8,12 @@ What changed in PR Dash, newest first, with a section for each day that changed 
 
 Back and Forward move between the pages of the dashboard, a session, a group of Settings and an open review, in a browser or the desktop app. A review comes back at the line you were reading, with a comment you had begun still in its box, so you can look at the merge queue and return. In the desktop app they also move between tabs, in the order you looked at them: ⌘[ and ⌘], or the arrows at the top.
 
+### Usage
+
+A new page on the rail shows how much of each Claude and ChatGPT plan your agents have used, when each limit resets and what has been billed on top. Below that is where the tokens went over 7 or 30 days, by repository, model, machine, tool or account, valued at API prices, and which account each tool runs on. A devbox is counted once its station is updated.
+
+![The Usage page, with two plans' limits and what each repository used](media/2026-12-23/usage.png)
+
 ### What spends the GitHub budget
 
 Settings, under Sync, says what the GitHub budget went on: each kind of thing PR Dash reads, and everything else signed in as you, such as agents and other machines. Below that are the busiest hours of the last day, so an hour that ran out can still be looked into once it is over.

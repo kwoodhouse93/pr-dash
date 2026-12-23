@@ -7,7 +7,8 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ThreadSource } from '../shared/agent-threads.ts'
-import type { MachineUsage, ModelTokens } from '../shared/machines.ts'
+import type { MachineUsage, ModelTokens, PlanLimits } from '../shared/machines.ts'
+import type { CloudUsage, UsageTotal } from '../shared/usage.ts'
 import type { GraphqlBudget, GraphqlSpend } from '../shared/budget.ts'
 import { tokenTotal } from '../shared/tokens.ts'
 import { type Doing, type HistoryDays, type HistorySession, type HistorySpan, type HistoryUsage, USAGE_STEP_MS } from '../shared/history.ts'
@@ -78,6 +79,12 @@ export type History = {
   use(machine: string, usage: MachineUsage): void
   /** The latest hour a machine has said anything was used in. */
   usedUntil(machine: string): number | null
+  /** What was used from then on, with each machine by its id. */
+  used(from: number): UsageTotal[]
+  /** The last that was heard of each plan since then. */
+  plans(from: number): PlanLimits[]
+  /** What each provider says of its sessions started since then. */
+  reported(from: number): CloudUsage[]
   close(): void
 }
 
@@ -353,6 +360,16 @@ export function openHistory(file = historyPath()): History {
     ON CONFLICT (payer, hour) DO UPDATE SET read_at = excluded.read_at, limits = excluded.limits WHERE excluded.read_at > read_at
   `)
   const lastUsed = db.prepare('SELECT max(hour) AS hour FROM usage_hours WHERE machine = ?')
+  const readUsed = db.prepare(`
+    SELECT payer, tool, NULLIF(project, '') AS project, machine, model, sum(input) AS input, sum(cache_read) AS cacheRead,
+      sum(cache_write) AS cacheWrite, sum(cache_write_long) AS cacheWriteLong, sum(output) AS output
+    FROM usage_hours WHERE hour >= ? GROUP BY payer, tool, usage_hours.project, machine, model
+  `)
+  const readPlans = db.prepare('SELECT limits, max(read_at) FROM plan_hours WHERE read_at >= ? GROUP BY payer ORDER BY payer')
+  const readReported = db.prepare(`
+    SELECT source, count(*) AS sessions, sum(reported_cost_usd) AS costUsd, sum(NULLIF(token_count, 0)) AS tokens
+    FROM sessions WHERE started_at >= ? GROUP BY source ORDER BY source
+  `)
   const dropOldUsed = db.prepare('DELETE FROM usage_hours WHERE hour < ?')
   const dropOldPlans = db.prepare('DELETE FROM plan_hours WHERE hour < ?')
 
@@ -389,6 +406,9 @@ export function openHistory(file = historyPath()): History {
         for (const plan of limits) writePlan.run(plan.payer, Math.floor(plan.readAt / HOUR_MS) * HOUR_MS, plan.readAt, JSON.stringify(plan))
       })
     },
+    used: (from) => readUsed.all(from) as UsageTotal[],
+    plans: (from) => (readPlans.all(from) as { limits: string }[]).map((row) => JSON.parse(row.limits) as PlanLimits),
+    reported: (from) => readReported.all(from) as CloudUsage[],
     usedUntil: (machine) => (lastUsed.get(machine) as { hour: number | null }).hour,
     spend({ limit, remaining, resetAt }, query, points) {
       const known = findWindow.get(resetAt, SAME_WINDOW_MS) as { resetAt: number } | undefined

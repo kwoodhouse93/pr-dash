@@ -65,7 +65,7 @@ export function AgentsTabs({ view, onView, children }: { view: AgentsView; onVie
 }
 
 /** Reads something now and once a minute, which is how often it is written. What was read stands when a later read fails. */
-function useEachMinute<T>(read: (() => Promise<T>) | null, of: string): { value: T | null; error: string | null } {
+export function useEachMinute<T>(read: (() => Promise<T>) | null, of: string): { value: T | null; error: string | null } {
   const [state, setState] = useState<{ of: string; value: T | null; error: string | null }>({ of, value: null, error: null })
   useEffect(() => {
     if (!read) return
@@ -76,7 +76,7 @@ function useEachMinute<T>(read: (() => Promise<T>) | null, of: string): { value:
         const value = await read()
         if (!stopped) setState({ of, value, error: null })
       } catch (caught) {
-        const error = caught instanceof Error ? caught.message : 'Could not read the history'
+        const error = caught instanceof Error ? caught.message : 'Could not read it'
         if (!stopped) setState((current) => ({ of, value: current.of === of ? current.value : null, error }))
       }
     }

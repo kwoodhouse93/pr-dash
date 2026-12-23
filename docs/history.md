@@ -4,7 +4,7 @@ PR Dash writes down what ran, where and for how long, once a minute for as long 
 
 The file can be deleted while PR Dash is closed. That loses the past and nothing else. The code is `src/server/history.ts` (the file) and `src/server/history-recorder.ts` (what goes in it).
 
-It is shown under **History** on the Agents page: a column for each of the last 30 days, and the timeline of the day picked (`src/web/history.tsx`). `/api/history` gives the days and `/api/history/:day` one of them. Today and yesterday are added up as they are read, so they are never behind. Nothing shows the totals from before those 30 days yet. The **Now** side draws each session's last two hours from it, and says how long the session has been working or waiting: `/api/agents/threads?shown=1` gives the last 24 hours as `recent`.
+The sessions and machines are shown under **History** on the Agents page: a column for each of the last 30 days, and the timeline of the day picked (`src/web/history.tsx`). `/api/history` gives the days and `/api/history/:day` one of them. Today and yesterday are added up as they are read, so they are never behind. Nothing shows the totals from before those 30 days yet. The **Now** side draws each session's last two hours from it, and says how long the session has been working or waiting: `/api/agents/threads?shown=1` gives the last 24 hours as `recent`.
 
 | Table | One row for | Kept for |
 |---|---|---|
@@ -23,7 +23,7 @@ With five sessions going around the clock on three machines it comes to about 20
 - A session is known by its provider, environment and id there, so one that PR Dash started and T3 Code also lists is one row.
 - Cloud agents have no minutes. They count on the day they started, for as long as their provider says they took, so a gap here loses nothing.
 - `reported_cost_usd` is only ever what a provider says a session cost, which today is Inspect. It is never worked out from tokens: usage at API prices is not what a subscription bills.
-- `tokens` is what a session had used when it was last seen, by model, for Claude Code, Codex and the T3 Code threads that run them. It is for the whole session and not for a day of it. No price is put on it.
+- `tokens` is what a session had used when it was last seen, by model, for Claude Code, Codex and the T3 Code threads that run them. It is for the whole session and not for a day of it. No price is put on it. The Usage page values `usage_hours` at API prices as it is read, and says so; nothing keeps that figure.
 - `usage_hours` comes from each machine's transcripts (`src/server/usage-poll.ts`), asked for once a minute from the last hour it told of. A machine that was away, or PR Dash being closed, loses nothing: transcripts go back about 30 days. What a machine says of a session's hour replaces what it said before. Cloud agents are not in it. Do not add it to `sessions.tokens`, which counts the same tokens another way. [Usage](machines.md#usage) says how the way of paying is known.
 - Days are the local ones. The last four are added up again every hour, since a cloud session is listed for three days after it ends.
 - An agent sharing a worktree with another has no memory or CPU of its own.

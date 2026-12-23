@@ -19,6 +19,7 @@ export const PAGE_NAMES: Record<DashboardPage, string> = {
   releases: 'Releases',
   queue: 'Merge queue',
   machines: 'Machines',
+  usage: 'Usage',
   settings: 'Settings',
 }
 
@@ -30,6 +31,7 @@ export const PAGE_ICONS: Record<DashboardPage, IconName> = {
   releases: 'train',
   queue: 'queue',
   machines: 'machines',
+  usage: 'usage',
   settings: 'settings',
 }
 
@@ -80,6 +82,7 @@ export function PageRail({
         {trains?.source || page === 'releases' ? <PageButton {...at('releases')} {...dotFor(releasesStatus(trains, now))} /> : null}
         <PageButton {...at('queue')} className="queue-tool" {...dotFor(queueStatus(queue))} />
         {machines && wantsMachines(machines) ? <MachinesPageButton machines={machines} {...at('machines')} /> : null}
+        <PageButton {...at('usage')} />
         <PageButton {...at('settings')} className="page-last" dot={settingsWants ? 'waiting' : null} says={settingsWants} />
       </nav>
       {/* Settings has a switch for the same thing, for the keyboard and for screen readers. */}
